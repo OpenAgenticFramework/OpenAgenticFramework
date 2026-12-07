@@ -91,9 +91,8 @@ flowchart LR
 **1. Design your agents and workflows.** In the **studio**, the web page
 ([oaf-ui](https://openagenticframework.github.io/oaf-ui/)), you describe a job in plain words and
 the built-in assistant builds it, or you draw the steps yourself. Programs can do the same through
-the **control centre** ([oaf-api](https://openagenticframework.github.io/oaf-api/)), the
-[Python](https://openagenticframework.github.io/oaf-sdk-python/) and
-[TypeScript](https://openagenticframework.github.io/oaf-sdk-typescript/) SDKs, or MCP.
+the **control centre** ([oaf-api](https://openagenticframework.github.io/oaf-api/)) and its REST
+API; Python and TypeScript SDKs and MCP are planned and not released yet.
 
 **2. Package it so it can go anywhere.** A finished agent or workflow becomes a **bundle**: one
 signed file with everything it needs and no passwords inside. Install it in another workspace, give
@@ -109,8 +108,8 @@ boxes run on whatever you have:
 
 - **Docker** on a single machine, like a laptop or one cloud server;
 - **Kubernetes**, on your own cluster or any cloud provider's;
-- **your own computers**, next to your data, through the
-  [remote runner](https://openagenticframework.github.io/oaf-remote-runner/).
+- **your own computers**, next to your data, through the remote runner (planned, not released
+  yet).
 
 Inside the box, the agent can use any AI model from any provider, through the **agent engines**
 ([oaf-engines](https://openagenticframework.github.io/oaf-engines/)): a small built-in one, or
@@ -141,7 +140,8 @@ the rest.
 | If you want to… | Read |
 |---|---|
 | know what it does, in plain words | [Product overview](product.md) |
-| install it and try the parts that work today | [Getting started](getting-started.md) |
+| install it and build a first agent (the quickstart) | [Getting started](getting-started.md) |
+| build every image yourself from the public source | [Build everything from source](operations/install.md#build-everything-from-source) |
 
 ---
 

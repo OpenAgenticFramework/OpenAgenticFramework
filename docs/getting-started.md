@@ -5,18 +5,112 @@ nav_order: 3
 
 # Getting started
 
-You need a 64-bit x86 Linux machine with at least 4 GB of memory, 20 GB of free disk and Docker
-Engine 26 or later. No account or credential is needed: the repository and the images are public.
+This is the quickstart: from an empty machine to a first agent that answers. Each step links to the
+page with the details.
 
-Follow the [install guide](operations/install.md) to check host requirements, select a release
-(the newest is listed on the
-[Releases page](https://github.com/OpenAgenticFramework/OpenAgenticFramework/releases)), and start
-the platform with Docker Compose. The guide covers network settings, the one-time setup link, the
-runner check, troubleshooting, removing the install and where to report a problem.
+## What you need
 
-After setup, open the web UI at <http://localhost:8080> if you kept the default port and are on the
-Docker host. For a different host or port, use the address you configured during installation.
+- A 64-bit x86 (amd64) Linux machine with at least 4 GB of memory and 20 GB of free disk.
+- Docker Engine 26 or later with Compose 2.26 or later (`docker compose`, not `docker-compose`).
+- `git` and `curl`.
+- Ports 8080 (web UI) and 8000 (API) free.
+- A key for an AI provider, or an Ollama server you run yourself.
 
-- [Operator guide](operations/README.md) covers deployment and maintenance.
-- [How it works](how-it-works.md) describes the services and how they communicate.
-- [Developer guide](development.md) covers working on the platform locally.
+No account, SSH key or registry login is needed. [What the host needs](operations/install.md#what-the-host-needs)
+has the full list.
+
+## 1. Get the files
+
+```bash
+git clone https://github.com/OpenAgenticFramework/OpenAgenticFramework.git
+cd OpenAgenticFramework
+TAG=$(git tag --list 'v20*' --sort=-version:refname | head -n 1)
+[ -z "$TAG" ] || git checkout "$TAG"   # the newest release, if one is tagged; otherwise main
+```
+
+## 2. If you browse from another machine, set the addresses first
+
+The defaults assume you open the UI on the server itself, at `localhost`. If you will use a browser
+on another machine, create a `.env` file next to `compose.yaml` **before the first start**, with
+the server's address (here `192.0.2.10`) and your ports:
+
+```bash
+OAF_UI_ORIGIN=http://192.0.2.10:8080
+OAF_ALLOWED_ORIGINS=["http://192.0.2.10:8080"]
+OAF_API_BASE_URL=http://192.0.2.10:8000
+OAF_API_PUBLIC_ORIGIN=http://192.0.2.10:8000
+```
+
+Other settings, such as different ports, are under [Settings](operations/install.md#settings).
+
+## 3. Start it
+
+```bash
+docker compose up -d
+```
+
+The first start downloads the images, so how long it takes depends on your network.
+
+**The platform images in `ghcr.io/openagenticframework` are not public yet.** Until they are,
+`docker compose up -d` stops with `denied` on the first image pull. Build the images yourself
+instead, then continue at step 4 from the folder that build uses:
+[Build everything from source](operations/install.md#build-everything-from-source).
+
+Check that it is up:
+
+```bash
+docker compose ps
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/readyz   # 200
+```
+
+## 4. Keep the maintenance password
+
+The first start prints the password of the `oaf_maint` database login once, and stores it nowhere.
+Copy it into your own password manager now:
+
+```bash
+docker compose logs --no-log-prefix bootstrap
+```
+
+You need it later, for example to get a new setup link.
+
+## 5. Sign in for the first time
+
+Get the one-time setup link:
+
+```bash
+docker compose logs --no-log-prefix first-boot
+```
+
+Open it in a browser. Setup takes you through its steps in order: your account and two-factor
+verification, a backup of the master key, your AI provider, sign-in options and an isolation check.
+[First sign-in](operations/first-run.md) describes each one.
+
+- **OpenAI and most other hosted providers need an egress allowlist entry** before setup's provider
+  test can reach them. Read [Add an AI provider key](operations/provider-key.md) before step 4.
+- **The isolation check** (step 6) can fail on a host firewall. [Check the runner](operations/runner-check.md)
+  shows what to allow.
+- **The link expired, or names the wrong address?** Fix the addresses (step 2 above), then print a
+  new link. It asks for the maintenance password:
+
+  ```bash
+  docker compose run --rm --no-deps first-boot oaf-admin setup-link
+  ```
+
+## 6. Create your first agent
+
+After setup you land on **Home**, signed in.
+
+- **With the assistant:** on Home, give the assistant an AI provider and model, then choose
+  **Build an agent** and say in plain words what the agent should do.
+  [The assistant](user/en/assistant.md) shows how.
+- **By hand:** open **Agents**, choose **New agent**, give it instructions and a model, and
+  **Publish** it. Then start a **New chat** with it. [Agents](user/en/agents.md) covers every tab.
+
+## Next
+
+- [Install](operations/install.md): settings, troubleshooting, stopping and removing the install.
+- [Operator guide](operations/README.md): backups, upgrades and maintenance.
+- [How it works](how-it-works.md): the services and how they talk to each other.
+- [Developer guide](development.md): working on the code.
+- **Found a problem?** [Open an issue](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/new?template=bug_report.md).
