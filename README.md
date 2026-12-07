@@ -63,9 +63,9 @@ docker compose logs --no-log-prefix bootstrap    # the maintenance password, sho
 docker compose logs --no-log-prefix first-boot   # your one-time setup link
 ```
 
-**The platform images in `ghcr.io/openagenticframework` are not public yet.** Until they are,
-`docker compose up -d` stops with `denied` on the first image pull. Build the images yourself
-instead: [Build everything from source](docs/operations/install.md#build-everything-from-source).
+The platform images are public in `ghcr.io/openagenticframework` and need no login. To build
+every image yourself from this source instead, see
+[Build everything from source](docs/operations/install.md#build-everything-from-source).
 
 That is the short version. [Getting started](docs/getting-started.md) is the quickstart, from an
 empty machine to a first agent. The [install guide](docs/operations/install.md) has the details: it

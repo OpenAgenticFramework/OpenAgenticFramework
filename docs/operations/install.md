@@ -44,9 +44,8 @@ Later: [Upgrade and rollback](upgrade-rollback.md), [Backup and restore](backup-
   PostgreSQL and BusyBox images), and to the AI provider you will use.
 - **No account or credential to download anything.** The repository is public: `git clone` works
   without signing in to GitHub, and no SSH key or registry login is used.
-  **The platform images in `ghcr.io/openagenticframework` are not public yet.** Until they are,
-  `docker compose up` stops with `denied` on the first image pull; build the images yourself with
-  [Build everything from source](#build-everything-from-source).
+  The platform images in `ghcr.io/openagenticframework` are public and need no login. Engine A's
+  image is the exception: it is opt-in and not public (see [Start it](#start-it)).
 - **Two free ports** for the web UI and the API: 8080 and 8000 unless you choose others.
 - **Free address ranges.** Compose creates its two networks inside `172.28.0.0/16`
   (`172.28.0.0/24` and `172.28.1.0/24`), and the runner gives each agent run a network of its own
@@ -373,7 +372,7 @@ that shows anything but `Exited (0)` stopped everything after it; its log says w
 | `Pool overlaps` (when Compose creates its networks) | Another Docker network uses the platform's address ranges. Choose other subnets ([Settings](#settings), the `OAF_INTERNAL_SUBNET` row). |
 | An error about a volume `subpath`, or an unknown Compose key | Docker or Compose is older than the versions under [What the host needs](#what-the-host-needs). Upgrade Docker. |
 | `no matching manifest for linux/arm64` | The machine is ARM. The images are amd64 only; use an x86 machine. |
-| `denied`, `unauthorized` or `not found` when pulling an image | The platform images are not public yet, so a pull from `ghcr.io/openagenticframework` is refused: [build everything from source](#build-everything-from-source). Otherwise check that the machine reaches `ghcr.io` and that you did not edit `compose.yaml`. If it persists, [report it](#report-a-problem). |
+| `denied`, `unauthorized` or `not found` when pulling an image | Engine A's image is not public: start without `--profile engine-a`. For any other image, check the address and your network, or [build everything from source](#build-everything-from-source). |
 | The UI loads on the server itself but not from your laptop, or sign-in fails with an origin or network error | The defaults assume you browse on the server at `localhost`. From another machine, set the four addresses to the one you browse to (below). |
 | The setup link does not open, or names `localhost` when you browse from another machine | Same cause. Fix the addresses, then get a new link with `oaf-admin setup-link` ([First sign-in](first-run.md#lost-or-expired-setup-link)). |
 | Setup's step 4 says `provider.unreachable` | Most hosted providers, OpenAI among them, need an egress allowlist entry first: [Add an AI provider key](provider-key.md). |
