@@ -228,6 +228,9 @@ jobs:
     - name: A kernel value whose tag part is not the commit's highest ancestor tag is caught
       run: |
         rev=$(git -C .oaf-kernel rev-parse 'v0.8.0^{commit}')
+        # The public oaf-kernel starts at v0.8.0, so a lower tag is made here, in this clone only
+        # and never pushed, on the parent-less commit v0.8.0 names: both tags are then ancestors.
+        git -C .oaf-kernel rev-parse -q --verify 'refs/tags/v0.7.0' >/dev/null || git -C .oaf-kernel tag v0.7.0 "$rev"
         sed "/^  api:$/,/^  [a-z]/ s/^    kernel: .*/    kernel: 0.7.0+$rev/" release.yaml > "$RUNNER_TEMP/release-kernel.yaml"
         if cmp -s release.yaml "$RUNNER_TEMP/release-kernel.yaml"; then
           echo "FAIL could not plant: no kernel line in the api piece"; exit 1
