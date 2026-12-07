@@ -271,7 +271,7 @@ Service; master key on a dedicated PersistentVolume mounted only into `api`.
 |---|---|---|
 | Images by digest | every service repository's image workflow, private GHCR | `release.yaml`, every suite |
 | `openapi/v1.json` and the versions file | `oaf-api` release assets (ADR 0011 point 1) | `release.yaml` (P5-12); the isolation suites generate calls from it |
-| `dependents.yaml` | `oaf-kernel` ([P1-34](https://github.com/OpenAgenticFramework/oaf-kernel/issues/17)), read with `OAF_KERNEL_DEPLOY_KEY` | `check_dependents.py` |
+| `dependents.yaml` | `oaf-kernel` ([P1-34](https://github.com/OpenAgenticFramework/oaf-kernel/issues/17)) | `check_dependents.py` |
 | `oaf-migrate` | `oaf-kernel` (in each service image) | compose migrate services, Helm hook Job |
 | `oaf-admin first-boot`, `setup-link`, `backup`, `restore`, `restore-drill`, `upgrade-check --to`, `upgrade --to`, `rollback` | [M17 §2b](https://github.com/OpenAgenticFramework/OpenAgenticFramework/blob/main/docs/architecture/contracts/M17-install-setup.md), built in `oaf-api` ([P1-26](https://github.com/OpenAgenticFramework/oaf-api/issues/19)) | compose `first-boot`, release gate, exit runs, Helm, DigitalOcean |
 | Public operations driven by suites | M17 `GET /v1/setup`; M12 `getHealth`; M02 `createBuyerTenant`; M04 `createProvider`; M09 `startRun`, `getRun`, `listRuns`, `listRunEvents`, `listRunSteps`; M06 `createAgentTest`, `runAgentTests`; M14 `createTemplate`, `publishTemplateVersion`, `exportDefinitionsToGit`; M10 `listInstallationRunners`; M13 audit export | smoke and exit runs, factory scripts (through the Python SDK) |
