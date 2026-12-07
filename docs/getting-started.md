@@ -51,9 +51,9 @@ docker compose up -d
 
 The first start downloads the images, so how long it takes depends on your network.
 
-**The platform images in `ghcr.io/openagenticframework` are not public yet.** Until they are,
-`docker compose up -d` stops with `denied` on the first image pull. Build the images yourself
-instead, then continue at step 4 from the folder that build uses:
+The platform images are public in `ghcr.io/openagenticframework`; `docker compose up -d` pulls
+them with no login. To build every image yourself from source instead, then continue at step 4
+from the folder that build uses, see
 [Build everything from source](operations/install.md#build-everything-from-source).
 
 Check that it is up:
