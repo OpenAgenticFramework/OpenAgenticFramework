@@ -7,27 +7,27 @@ where things live.
 ## Repositories
 
 The code lives in the [OpenAgenticFramework organization](https://github.com/OpenAgenticFramework),
-one repository per deployable or shared piece (design section 8.5):
+one public repository per deployable or shared piece. [Components](components.md) lists them all.
+This guide uses four of them:
 
 | Repository | What it is | Tooling |
 |---|---|---|
 | `OpenAgenticFramework` (this one) | Design, ADRs, module contracts, the one-file compose setup, the release manifest | Docker Compose |
 | `oaf-kernel` | Shared platform rules: error shape and messages, request ids, ids, pagination, audit, redaction | Python 3.12, uv |
-| `oaf-api` | The control-plane API (FastAPI). Depends on `oaf-kernel` by git tag `v0.1.0` over SSH | Python 3.12, uv |
+| `oaf-api` | The control-plane API (FastAPI). Depends on `oaf-kernel`, pinned by commit over https | Python 3.12, uv |
 | `oaf-ui` | The web UI (Vite, React, Tailwind) | Node 22, pnpm 9 |
 
-All four are private. You need a GitHub account with access to the organization and an SSH key
-registered on it (`ssh -T git@github.com` must greet you by name), because `oaf-api` fetches
-`oaf-kernel` over SSH.
+All of them are public. Cloning them, and the `oaf-kernel` dependency that `uv sync` fetches, need
+no GitHub account and no SSH key.
 
 Clone them side by side:
 
 ```bash
 mkdir oaf && cd oaf
-git clone git@github.com:OpenAgenticFramework/OpenAgenticFramework.git
-git clone git@github.com:OpenAgenticFramework/oaf-kernel.git
-git clone git@github.com:OpenAgenticFramework/oaf-api.git
-git clone git@github.com:OpenAgenticFramework/oaf-ui.git
+git clone https://github.com/OpenAgenticFramework/OpenAgenticFramework.git
+git clone https://github.com/OpenAgenticFramework/oaf-kernel.git
+git clone https://github.com/OpenAgenticFramework/oaf-api.git
+git clone https://github.com/OpenAgenticFramework/oaf-ui.git
 export CLONES=$PWD    # the blocks below start with cd "$CLONES/..." so each works from any shell
 ```
 
@@ -50,11 +50,12 @@ If you do not have pnpm 9, put `npx --yes pnpm@9` where this guide writes `pnpm`
 which macOS does not ship; Homebrew installs it as `gtimeout` and the scripts take either, printing
 which one they used (`bounded by: …`). With neither they refuse rather than running a step unbounded,
 and say so naming both. **Nothing on a Mac is bounded by default**, so this is a prerequisite rather
-than a nicety: it was missing on two of the three development boxes and the topology gate was being
-driven by hand there (OpenAgenticFramework#185).
+than a nicety.
 
-The platform images, `ghcr.io/openagenticframework/oaf-api`, `.../oaf-ui` and the rest, are public:
-pulling them needs no `docker login`.
+The platform images, `ghcr.io/openagenticframework/oaf-api`, `.../oaf-ui` and the rest, are not
+public yet, so `docker compose up` cannot pull them until they are. To run the whole platform
+before then, build every image from these repositories with
+[Build everything from source](operations/install.md#build-everything-from-source).
 
 ## Run everything: `docker compose up`
 
@@ -65,8 +66,9 @@ cd "$CLONES/OpenAgenticFramework"
 docker compose up
 ```
 
-That starts Postgres 16, the API and the UI from the images pinned in `release.yaml`. Nothing is
-built locally and nothing needs configuring. Then:
+That starts the whole platform from the images pinned in `release.yaml`: Postgres 16, the API, the
+UI, the runner and the other services the [install guide](operations/install.md#start-it) lists.
+Nothing is built locally and nothing needs configuring. Then:
 
 | What | Where |
 |---|---|
@@ -75,16 +77,14 @@ built locally and nothing needs configuring. Then:
 | API readiness (checks Postgres) | <http://localhost:8000/readyz> (`{"status":"ready"}`, or 503 while the database is unreachable) |
 | Runtime UI config | <http://localhost:8080/config.json> |
 
-What has been exercised: `docker compose up` and `scripts/smoke.sh` run for real in this repository's
-required CI job, **Smoke (docker compose)**, on the self-hosted runner, and that job is green on
-`main`. The standalone `docker run ... oaf-ui:v0.0.1` command below and the `corepack enable` path
-have not been run yet.
+`docker compose up` and `scripts/smoke.sh` run for real in this repository's required CI job,
+**Smoke (docker compose)**.
 
 Stop it, and delete the database volume, with `docker compose down -v`.
 
 `up` pulls the minimal engine's image and runs its `--self-test` (`pull-engines-minimal`). Engine A is opt-in, because its image is in a private registry: `docker compose --profile engine-a up -d` pulls it and runs its self-test (`pull-engines-engine-a`), and nothing depends on that one-shot, so a plain `up` works without registry access. The runner admits both engine images and the diagnostic image; without the profile, a run that names Engine A fails because its image is absent. The broker keeps its spend reservation journal in its own volume, `oaf-broker-journal`, mounted at `/var/lib/oaf-broker`, so a recreated broker keeps its in-flight reservations. `down -v` deletes it with the rest.
 
-The box image with the signed built-in tools is not part of a release yet. It is published only from an oaf-box release signed with the platform root, and that root is a maintainer action that has not happened (glue#77). Until then `platform_root_fingerprint` in `release.yaml` stays all zeros, a value no key has.
+The signed platform packages, `oaf/builtin` and `oaf/assistant`, are verified against `platform_root_fingerprint` in `release.yaml`; [What a plain install lacks](operations/install.md#what-a-plain-install-lacks) says how to confirm they installed.
 
 An install started before the networks had fixed subnets (rulings RA2 and RA3) needs `docker compose down` once, without `-v`, before its next `up`: Compose refuses to change an existing network's subnet in place. The volumes, and so the data, are kept.
 
@@ -131,7 +131,7 @@ second.
 
 The same stack is exercised end to end by `scripts/smoke.sh` (it brings the stack up under a
 throwaway project name, checks `/healthz`, `/readyz` and `config.json`, and always tears down).
-It needs `curl`, `python3` and the registry login above. `OAF_SMOKE_FREE_PORTS=1 scripts/smoke.sh`
+It needs `curl`, `python3` and images it can pull. `OAF_SMOKE_FREE_PORTS=1 scripts/smoke.sh`
 picks free ports on `127.0.0.1`, which is what you want on a shared host.
 
 `compose.yaml` repeats the image tags from `release.yaml` because compose cannot read that file.
@@ -157,8 +157,7 @@ OAF_DATABASE_URL=postgresql://oaf:oaf@localhost:5432/oaf \
   uv run uvicorn oaf_api.app:create_app --factory --reload --port 8000
 ```
 
-`uv sync` fetches `oaf-kernel` at tag `v0.1.0` over SSH, so it fails with a `git` error if your key
-cannot read that repository.
+`uv sync` fetches `oaf-kernel` at the commit `pyproject.toml` pins, over https.
 
 Check it:
 
@@ -199,11 +198,12 @@ The UI never has the API address compiled in. It fetches `/config.json` when it 
 `apiBaseUrl` from it. In the container, `docker-entrypoint.sh` writes that file from the
 `OAF_API_BASE_URL` environment variable.
 
-**With the image** (needs the registry login above):
+**With the image** (build it from your `oaf-ui` clone):
 
 ```bash
-docker run --rm -p 8080:80 -e OAF_API_BASE_URL=https://api.example.test \
-  ghcr.io/openagenticframework/oaf-ui:v0.0.1
+cd "$CLONES/oaf-ui"
+docker build -t oaf-ui:dev .
+docker run --rm -p 8080:80 -e OAF_API_BASE_URL=https://api.example.test oaf-ui:dev
 ```
 
 The API you point at must list the UI's origin (here `http://localhost:8080`) in its
@@ -326,7 +326,7 @@ tests/                tests for most modules (not every module has its own file)
 ```text
 src/oaf_api/          app.py (create_app), settings.py, health.py (/healthz, /readyz)
 tests/                test_health.py, test_cors.py
-Dockerfile            multi-stage build; needs `--ssh default` for the kernel dependency
+Dockerfile            multi-stage build; fetches the kernel dependency over https
 ```
 
 `oaf-ui`:
@@ -351,7 +351,7 @@ which is a shared machine. The required checks in this repository are **Validate
 and **Smoke (docker compose)**.
 
 In this repository every heavy job waits in one of two serialising lanes, so at most two compose
-installs run on that machine at a time (OpenAgenticFramework#279, #390): `glue-heavy-smoke` holds
+installs run on that machine at a time: `glue-heavy-smoke` holds
 the required **Smoke (docker compose)** and nothing else, and `glue-heavy-long` holds the first run,
 both E2E slices, both chaos jobs, the release gate, the topology gate and the release proposal. The
 required check therefore waits for another Smoke and for nothing else; a chaos run or a release gate
@@ -415,15 +415,15 @@ point 5). So there are two kinds of release, in this order.
 
 | Piece | Repository | Who tags | What publishes |
 |---|---|---|---|
-| kernel package | `oaf-kernel` | a release manager, through `docs/RELEASING.md` | nothing: dependents read the tag over SSH with `OAF_KERNEL_DEPLOY_KEY` |
+| kernel package | `oaf-kernel` | a release manager, through `docs/RELEASING.md` | nothing: dependents pin the tagged commit and fetch it over https |
 | `api` image (also `oaf-auth`, the internal listener, `oaf-worker`, `oaf-sweeper`) | `oaf-api` | a release manager | `image.yml` on the `v*` tag |
 | `ui` image | `oaf-ui` | a release manager | `image.yml`, same rule |
-| `runner` and the later pieces (`oaf-orchestrator`, `oaf-triggers`, `oaf-box`, `oaf-engines`) | their own repositories | a release manager | `oaf-runner`: `image.yml` on the `v*` tag (oaf-runner#14); the later pieces have none yet and each adds one of the same shape |
+| `runner` and the later pieces (`oaf-orchestrator`, `oaf-triggers`, `oaf-box`, `oaf-engines`) | their own repositories | a release manager | `oaf-runner`: `image.yml` on the `v*` tag; the later pieces have none yet and each adds one of the same shape |
 
 - **Who tags.** A `v*` tag in any repository is made by a release manager of that repository
   (*Who merges*). Agents and the coordinator never tag.
 - **Which workflow publishes.** Each image repository's `image.yml` builds the image on every pull
-  request without pushing it (the required **image** check) and **pushes to the private
+  request without pushing it (the required **image** check) and **pushes to
   `ghcr.io/openagenticframework/…` only on a `v*` tag**, with that job's own `GITHUB_TOKEN`
   (`packages: write`). Merging to `main` publishes nothing. `image.yml` has **no
   `workflow_dispatch` trigger**, so a leaked dispatch key cannot publish (ADR 0021 point 9). Read in
@@ -450,7 +450,7 @@ point 5). So there are two kinds of release, in this order.
    argument, and an image without that label is refused. The library piece `box` moves only that
    way, `box=<commit>`, read from what the pinned engines-minimal image installs. The rules,
    including where each version's X.Y.Z comes from, are in `scripts/propose_release.py`'s docstring
-   (OpenAgenticFramework#830). The reviewer updates the provenance lines in `release.yaml`'s
+  . The reviewer updates the provenance lines in `release.yaml`'s
    header, which the workflow never edits. Until P1-45 merges, the pull request is written by hand
    and each digest is copied from the image run's log, never from memory.
 2. **Gate.** `.github/workflows/release-gate.yml` (`scripts/release_gate.sh`) runs against **the
@@ -481,8 +481,7 @@ point 5). So there are two kinds of release, in this order.
    check" screen (D2, decided 2026-11-04). The operator guide (`docs/operations/`, P1-42) carries the
    step-by-step version.
 
-Nothing is published to PyPI or npm, and nothing goes outside the private registry, before the code
-goes public.
+Nothing is published to PyPI or npm.
 
 ## Where to read next
 
@@ -511,7 +510,7 @@ These hold for every change in this repository. A change that cannot keep one of
   one compose secret per service token; the master-key volume is separate from the database volume and
   the backup set; the Docker socket is mounted into `runner` only.
 - **The three topology rules are asserted on resolved `docker compose config` output**, not on the
-  generated file's text (`scripts/check_topology.py`, OpenAgenticFramework#158): who publishes a host
+  generated file's text (`scripts/check_topology.py`): who publishes a host
   port, who gets the engine socket, and which password file each service sees. A text assertion over
   YAML is a check on one spelling of a key and YAML accepts others, so a new rule about the install's
   shape belongs in that checker. The text assertions in `tests/test_release_manifest.py` stay as a
@@ -524,8 +523,8 @@ These hold for every change in this repository. A change that cannot keep one of
   on one service that nest, are each refused outright. Each is a route into a container, or a way to
   hide one, that the fields these rules read do not mention. A generator change that needs one of
   them changes that checker first.
-- **An upgrade across a changed box or engines image is its own question** (ruling U6-6,
-  OpenAgenticFramework#607). The release gate upgrades from whatever main last pinned, so whether that
+- **An upgrade across a changed box or engines image is its own question** (ruling U6-6).
+  The release gate upgrades from whatever main last pinned, so whether that
   pair changes the `box` piece or an `engines-*` image is luck: `scripts/check_upgrade_pins.py` reads
   the two manifests and the gate appends what the pair crossed to its upgrade line. A PASS that says
   `covers: nothing` is not evidence about a box change; a pair it cannot compare is `NOT RUN`, which

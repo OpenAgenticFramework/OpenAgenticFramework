@@ -42,8 +42,11 @@ Later: [Upgrade and rollback](upgrade-rollback.md), [Backup and restore](backup-
 - **`git` and `curl`.** Nothing else: no Python, Node or build tools.
 - **Internet access** to `github.com`, `ghcr.io` (the platform images) and Docker Hub (the
   PostgreSQL and BusyBox images), and to the AI provider you will use.
-- **No account or credential to download anything.** The repository and the platform images are
-  public: `git clone` and `docker compose up` work without signing in to GitHub.
+- **No account or credential to download anything.** The repository is public: `git clone` works
+  without signing in to GitHub, and no SSH key or registry login is used.
+  **The platform images in `ghcr.io/openagenticframework` are not public yet.** Until they are,
+  `docker compose up` stops with `denied` on the first image pull; build the images yourself with
+  [Build everything from source](#build-everything-from-source).
 - **Two free ports** for the web UI and the API: 8080 and 8000 unless you choose others.
 - **Free address ranges.** Compose creates its two networks inside `172.28.0.0/16`
   (`172.28.0.0/24` and `172.28.1.0/24`), and the runner gives each agent run a network of its own
@@ -53,15 +56,17 @@ Later: [Upgrade and rollback](upgrade-rollback.md), [Backup and restore](backup-
 
 ## Get the install files
 
-Clone the repository, then check out the newest release tag:
+Clone the repository, then check out the newest release tag, if there is one:
 
 ```bash
 git clone https://github.com/OpenAgenticFramework/OpenAgenticFramework.git
 cd OpenAgenticFramework
 TAG=$(git tag --list 'v20*' --sort=-version:refname | head -n 1)
-echo "$TAG"            # the release you are installing, for example v2026.12.3
-git checkout "$TAG"
+echo "$TAG"            # the release you are installing, for example v2026.12.3; empty if none is tagged
+[ -z "$TAG" ] || git checkout "$TAG"
 ```
+
+If the repository has no release tag yet, `TAG` is empty and you stay on `main`.
 
 Install the newest release unless you were told to install a particular one; then set `TAG` to
 that tag (for example `TAG=v2026.12.3`) instead of the `git tag` line, and check it out the same way.
@@ -74,8 +79,7 @@ everything the install runs: `release.yaml` at that tag pins every image by dige
 the same images. These pages, read at the same tag, describe that release.
 
 `main` also installs, but it carries whatever was pinned last, which may not have been released
-yet. Install from a release tag unless you were asked to test `main`. The older `v0.1.0` tag
-predates the agent runs, the credential broker and the runner check, so do not install it.
+yet. Install from a release tag when one exists.
 
 `compose.yaml` is generated from `release.yaml` and is the only file Compose needs. Do not edit it;
 choose settings from the shell instead.
@@ -186,9 +190,8 @@ The versions are the ones the release pins; on later starts the lines say `(alre
 There is nothing to set on your side. Do not replace the fingerprint with one of your own: the
 packages are signed by the maintainers' key, so no other root verifies them.
 
-Every release tag from `v2026.12.1` on pins the real root. Until 3 December 2026 `main` pinned a
-placeholder fingerprint of all zeros instead, because the platform root did not exist yet
-(OpenAgenticFramework#590; OpenAgenticFramework#77, closed 4 December 2026). An install whose
+`release.yaml` pins the real root. Before 3 December 2026 it pinned a placeholder fingerprint of
+all zeros instead, because the platform root did not exist yet. An install whose
 `release.yaml` carries that placeholder stores neither package: the assistant cannot run, every assistant run ends `platform.unavailable`, and
 `first-boot` says so beside the setup link:
 
@@ -196,7 +199,8 @@ placeholder fingerprint of all zeros instead, because the platform root did not 
 first-boot: this release pins no platform root yet (glue#77), so the platform packages oaf/builtin and oaf/assistant are not installed and the assistant cannot run (every assistant run ends platform.unavailable). See docs/operations/install.md, What a plain install lacks.
 ```
 
-If you see that line, you are not on a release tag: check out a current one and install that.
+If you see that line, your checkout is older than that: check out the current `main` or a
+release tag and install that.
 
 The repository's own end-to-end tests sign both packages with a throwaway root of their own
 (`scripts/first_run.sh`); that is a test device, not an install step.
@@ -314,7 +318,7 @@ that shows anything but `Exited (0)` stopped everything after it; its log says w
 | `Pool overlaps` (when Compose creates its networks) | Another Docker network uses the platform's address ranges. Choose other subnets ([Settings](#settings), the `OAF_INTERNAL_SUBNET` row). |
 | An error about a volume `subpath`, or an unknown Compose key | Docker or Compose is older than the versions under [What the host needs](#what-the-host-needs). Upgrade Docker. |
 | `no matching manifest for linux/arm64` | The machine is ARM. The images are amd64 only; use an x86 machine. |
-| `denied`, `unauthorized` or `not found` when pulling an image | Check that the machine reaches `ghcr.io`, and that you checked out a release tag (`git describe --tags`) rather than editing `compose.yaml`. If it persists, [report it](#report-a-problem). |
+| `denied`, `unauthorized` or `not found` when pulling an image | The platform images are not public yet, so a pull from `ghcr.io/openagenticframework` is refused: [build everything from source](#build-everything-from-source). Otherwise check that the machine reaches `ghcr.io` and that you did not edit `compose.yaml`. If it persists, [report it](#report-a-problem). |
 | The UI loads on the server itself but not from your laptop, or sign-in fails with an origin or network error | The defaults assume you browse on the server at `localhost`. From another machine, set the four addresses to the one you browse to (below). |
 | The setup link does not open, or names `localhost` when you browse from another machine | Same cause. Fix the addresses, then get a new link with `oaf-admin setup-link` ([First sign-in](first-run.md#lost-or-expired-setup-link)). |
 | Setup's step 4 says `provider.unreachable` | Most hosted providers, OpenAI among them, need an egress allowlist entry first: [Add an AI provider key](provider-key.md). |
@@ -353,7 +357,7 @@ this repository on GitHub when you click them.
 
 Open an issue on
 [this repository](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/new?template=bug_report.md),
-even if you are not sure which component is at fault. Include the release tag (`git describe --tags`),
+even if you are not sure which component is at fault. Include the release tag or commit (`git describe --tags --always`),
 your OS, `docker --version` and `docker compose version`, the settings you changed, the output of
 `docker compose ps -a` and the log of what failed.
 

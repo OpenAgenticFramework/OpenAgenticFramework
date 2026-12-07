@@ -29,7 +29,7 @@ Stated plainly, because finding out later is worse.
 - **Model traffic is not guaranteed to stay on your network.** Provider addresses are checked
   centrally, and a private address needs the installation operator to allow it.
 - **Air-gapped operation is not supported** and has not been tested.
-- **The SDKs and the sample app are not built.** Their repositories hold specifications only.
+- **The SDKs and the sample app are not built.** Their specifications exist; their repositories are not public yet.
 - **The images are built for 64-bit x86 (amd64) only.** ARM machines, including Macs with Apple
   silicon, cannot run them.
 - **Each release lists its known issues** in its notes on the

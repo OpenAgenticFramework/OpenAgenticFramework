@@ -51,22 +51,26 @@ lists them all.
 ## Start here: install it
 
 You need a 64-bit x86 Linux machine with at least 4 GB of memory, 20 GB of free disk, and Docker
-Engine 26 or later with Compose 2.26 or later. No account or credential is needed.
+Engine 26 or later with Compose 2.26 or later. No account, SSH key or registry login is needed.
 
 ```bash
 git clone https://github.com/OpenAgenticFramework/OpenAgenticFramework.git
 cd OpenAgenticFramework
 TAG=$(git tag --list 'v20*' --sort=-version:refname | head -n 1)
-git checkout "$TAG"          # the newest release, for example v2026.12.3
+[ -z "$TAG" ] || git checkout "$TAG"   # the newest release, if one is tagged; otherwise main
 docker compose up -d
 docker compose logs --no-log-prefix bootstrap    # the maintenance password, shown once: keep it
 docker compose logs --no-log-prefix first-boot   # your one-time setup link
 ```
 
-That is the short version. Before you start, read the
-[install guide](docs/operations/install.md): it checks the host, keeps the one password the first
-start prints, and walks you through first sign-in, adding an AI provider, troubleshooting and
-removing the install. The newest release and its known issues are on the
+**The platform images in `ghcr.io/openagenticframework` are not public yet.** Until they are,
+`docker compose up -d` stops with `denied` on the first image pull. Build the images yourself
+instead: [Build everything from source](docs/operations/install.md#build-everything-from-source).
+
+That is the short version. [Getting started](docs/getting-started.md) is the quickstart, from an
+empty machine to a first agent. The [install guide](docs/operations/install.md) has the details: it
+checks the host, keeps the one password the first start prints, and covers settings,
+troubleshooting and removing the install. Releases and their known issues are on the
 [Releases page](https://github.com/OpenAgenticFramework/OpenAgenticFramework/releases).
 
 **Found a problem?** [Open an issue here](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/new?template=bug_report.md),
