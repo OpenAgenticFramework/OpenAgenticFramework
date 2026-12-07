@@ -517,7 +517,7 @@ def networks_to_move(config: dict, live: dict[str, list[dict] | None]) -> list[s
 
 
 #: What oaf-box's workflow image reads through BuildKit's SSH mount (its uv.lock's git source).
-OAF_KERNEL_GIT = "ssh://git@github.com/OpenAgenticFramework/oaf-kernel.git"
+OAF_KERNEL_GIT = "https://github.com/OpenAgenticFramework/oaf-kernel.git"
 
 
 def reads_oaf_kernel(credential: str, env: dict) -> bool:

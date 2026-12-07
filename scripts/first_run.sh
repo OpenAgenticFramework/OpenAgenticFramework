@@ -656,7 +656,7 @@ print(p["commit"], p["version"], p["kernel"])
     else
       git_env=(env GIT_SSH_COMMAND="ssh -o BatchMode=yes -o IdentitiesOnly=yes -i $(printf %q "$wf_ssh")")
     fi
-    wf_repo="${OAF_FIRSTRUN_OAF_BOX_REPO:-git@github.com:OpenAgenticFramework/oaf-box.git}"
+    wf_repo="${OAF_FIRSTRUN_OAF_BOX_REPO:-https://github.com/OpenAgenticFramework/oaf-box.git}"
     wf_src="$PLATFORM_DIR/oaf-box"
     git init -q "$wf_src" \
       && "$TO" 300 "${git_env[@]}" git -C "$wf_src" fetch -q --depth 1 "$wf_repo" "$box_commit" \
