@@ -85,8 +85,13 @@ from pathlib import Path
 # ------------------------------------------------------------------------------- the manifest
 
 PIECE_NAME = re.compile(r"[a-z][a-z0-9-]*")
-# An image reference pinned by digest; an optional tag before it is kept for readers only.
-IMAGE = re.compile(r"[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}")
+# An image reference pinned by digest; an optional tag before it is kept for readers only. A
+# registry with a port (`localhost:5000/`) may lead it: a from-source build pins the images it
+# pushed to a local registry that way (scripts/build_from_source.sh).
+IMAGE = re.compile(
+    r"([a-z0-9][a-z0-9.-]*:[0-9]{1,5}/)?"
+    r"[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}"
+)
 # `kernel:` (OpenAgenticFramework#201) is `none`, `X.Y.Z` or `X.Y.Z+<40 hex>`. `X.Y.Z` says the
 # piece was built against oaf-kernel's tag vX.Y.Z itself. `X.Y.Z+<sha>` says it was built against
 # kernel commit <sha>, and that vX.Y.Z is the highest kernel tag that commit descends from: the
