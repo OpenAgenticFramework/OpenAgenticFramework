@@ -201,6 +201,61 @@ If you see that line, you are not on a release tag: check out a current one and 
 The repository's own end-to-end tests sign both packages with a throwaway root of their own
 (`scripts/first_run.sh`); that is a test device, not an install step.
 
+## Build everything from source
+
+The images a release pins were built by the project's own workflows. If you would rather not
+trust those builds, build every image yourself from the public repositories and install from what
+you built. `scripts/build_from_source.sh` does it on one machine, with no registry login and no SSH
+key:
+
+```bash
+git clone https://github.com/OpenAgenticFramework/OpenAgenticFramework.git
+cd OpenAgenticFramework
+scripts/build_from_source.sh --up
+```
+
+It needs what [What the host needs](#what-the-host-needs) lists, plus `docker buildx`, `python3`
+(3.11 or later), port 5000 free on `127.0.0.1` (`OAF_SRC_REGISTRY_PORT` picks another) and an hour or less for the builds. It:
+
+1. clones `oaf-api`, `oaf-ui`, `oaf-runner`, `oaf-orchestrator`, `oaf-triggers`, `oaf-engines` and
+   `oaf-box` over https (each at `main`; set `OAF_SRC_REF`, or `OAF_SRC_REF_OAF_API` and so on for
+   one repository, to build a tag, branch or commit);
+2. starts a throwaway registry (`registry:2`, container `oaf-src-registry`) on `127.0.0.1:5000`;
+3. builds each image with `docker buildx build` (with `OAF_SRC_NO_CACHE=1`, `--no-cache --pull`,
+   so no layer is reused from an earlier build on the machine) and pushes it there as `localhost:5000/<image>`, so
+   every image has a digest: `oaf-api`, `oaf-ui`, `oaf-runner`, `oaf-orchestrator`, `oaf-triggers`,
+   `oaf-engines-minimal` (and its `ingestion` target), `oaf-box-diagnostic`, `oaf-workflow` and
+   `oaf-box`. Engine A is left out, because it installs a third-party CLI; `OAF_SRC_ENGINE_A=1`
+   builds it too. PostgreSQL and BusyBox stay the public images `release.yaml` pins by digest;
+4. makes a **platform root of your own**, signs `oaf/builtin` and `oaf/assistant` with it, and
+   builds them into the api and workflow box images. The key exists only inside the one container
+   that signs and is gone when it exits;
+5. writes `build-from-source/oaf-src/release.yaml` with those digests, the commits they were built
+   from and your root's fingerprint (`scripts/source_release.py`), and generates
+   `build-from-source/oaf-src/compose.yaml` from it with `scripts/gen_compose.py`. The committed
+   `release.yaml` and `compose.yaml` are not changed;
+6. with `--up`, runs `docker compose up -d` on that compose file.
+
+From there the install is the one this page describes, run from `build-from-source/oaf-src`
+(`docker compose ps`, `docker compose logs`, the settings above in its shell or a `.env` there).
+Its Compose project is `oaf-src`, written to the `.env` in that folder, so it never collides with an
+install of the published images on the same machine; set `COMPOSE_PROJECT_NAME` before running the
+script to choose another name.
+Continue with [Keep the maintenance password now](#keep-the-maintenance-password-now) and
+[First sign-in](first-run.md).
+
+What differs from an install of the published images:
+
+- `migrate-api` logs `platform install: ... (stored)` for packages signed by **your** root, and
+  the services pin your root's fingerprint, not the one in the committed `release.yaml`. Packages
+  signed by the maintainers' root do not install on this build, and yours do not install on theirs.
+- Nothing can sign for your root again once the script has finished. A later build makes a new
+  root, so treat a from-source install as one you rebuild rather than upgrade; to move to a newer
+  release, [remove the install](#remove-the-install) and build again.
+- The images exist only on this machine. The registry is needed only while building and starting:
+  `docker rm -f oaf-src-registry` once the install is up. `docker compose ... down --rmi all`
+  removes the images too, and a later `up` then needs the script again.
+
 ## Keep the maintenance password now
 
 The first start of `bootstrap` prints the password of the `oaf_maint` database login **once**, and
