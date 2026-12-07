@@ -15,13 +15,16 @@
 #
 #   1. release.yaml as committed: it must exit 0 with all five lines PASS (rules 1, 2, 4 and 5
 #      for the orchestrator, rule 3 for the api);
-#   2. the PLANTED control: a copy with the orchestrator's kernel set back to 0.8.0+9e46488 (c9a5643
-#      before the 2026-12-06 history rewrite, the same tree at its new address; the old sha is on no
-#      branch, so a fresh oaf-kernel clone cannot show it), the
-#      value glue#751 shipped beside box 9165e7e. It must exit 1 with `FAIL rule 1 orchestrator`
-#      naming 'recipes.find'. The copy is checked to differ first, so a substitution that matched
-#      nothing cannot pass as a control. It needs a box that carries recipes.find (0.6.0 on): if
-#      the pinned box ever drops it, this control fails and says why rather than passing.
+#   2. the PLANTED control: a commit made here, in the kernel checkout only (never pushed), whose
+#      m15_assistant.py is the orchestrator's pinned one with the single `"recipes.find"` entry
+#      of ASSISTANT_TOOLS removed -- the shape of the 3 Dec pair (glue#751: an orchestrator kernel
+#      that did not list recipes.find, beside a box that served it). A copy of release.yaml names
+#      that commit as the orchestrator's kernel. It must exit 1 with `FAIL rule 1 orchestrator`
+#      naming 'recipes.find'. The planted file and the copy are each checked to differ first, so
+#      an edit that matched nothing cannot pass as a control. It needs a box that carries
+#      recipes.find (0.6.0 on): if the pinned box ever drops it, this control fails and says why.
+#      The public oaf-kernel starts at one commit, so no real older commit without recipes.find
+#      exists to name; the defect is planted instead.
 #
 # Every check prints PASS or FAIL <why>; a step that could not run fails the gate.
 set -u
@@ -68,20 +71,37 @@ else
   fail "release.yaml: exit $status, $passed of 5 lines PASS"
 fi
 
-# 2. The 3 Dec pair, planted on a copy.
-sed "/^  orchestrator:$/,/^  [a-z]/ s/^    kernel: .*/    kernel: 0.8.0+9e46488830b2d8643799b20caa8d7e8cfd5a9eac/" \
-  release.yaml > "$TMP/release-3dec.yaml"
-if cmp -s release.yaml "$TMP/release-3dec.yaml"; then
-  # The pin may already be that value (a revert); then the committed run above must have failed.
-  fail "control: could not plant: the orchestrator's kernel line is missing or already 9e46488"
+# 2. The 3 Dec pair, planted: a local kernel commit without recipes.find, named on a copy.
+M15=src/oaf_kernel/contracts/m15_assistant.py
+orch_kernel=$(sed -n '/^  orchestrator:$/,/^  [a-z]/ s/^    kernel: [0-9.]*+\([0-9a-f]*\).*/\1/p' release.yaml | head -1)
+planted=""
+if [ -n "$orch_kernel" ] && src=$(git -C "$KERNEL" show "$orch_kernel:$M15" 2>/dev/null); then
+  edited=$(printf '%s\n' "$src" | sed '/^    "recipes\.find": "[A-Za-z]*",$/d')
+  if [ "$edited" != "$src" ]; then
+    blob=$(printf '%s\n' "$edited" | git -C "$KERNEL" hash-object -w --stdin)
+    idx="$TMP/control.index"
+    tree=$(GIT_INDEX_FILE="$idx" sh -c 'git -C "$1" read-tree "$2" && git -C "$1" update-index --cacheinfo "100644,$3,$4" && git -C "$1" write-tree' _ "$KERNEL" "$orch_kernel" "$blob" "$M15")
+    planted=$(git -C "$KERNEL" -c user.name=control -c user.email=control@invalid \
+      commit-tree "$tree" -p "$orch_kernel" -m "control: ASSISTANT_TOOLS without recipes.find")
+  fi
+fi
+if [ -z "$planted" ]; then
+  fail "control: could not plant: no orchestrator kernel commit, or its ASSISTANT_TOOLS has no recipes.find entry"
 else
-  out=$(checker "$TMP/release-3dec.yaml"); status=$?
-  printf '%s\n' "$out" | sed 's/^/  /'
-  if [ "$status" -eq 1 ] && printf '%s\n' "$out" \
-       | grep -E "^FAIL rule 1 orchestrator \(kernel 9e46488\): does not know " | grep -qF "'recipes.find'"; then
-    echo "PASS control: the 3 Dec pair (orchestrator kernel 9e46488, this box) fails rule 1 on recipes.find"
+  short=${planted:0:7}
+  sed "/^  orchestrator:$/,/^  [a-z]/ s/^    kernel: .*/    kernel: 0.8.0+$planted/" \
+    release.yaml > "$TMP/release-3dec.yaml"
+  if cmp -s release.yaml "$TMP/release-3dec.yaml"; then
+    fail "control: could not plant: the orchestrator's kernel line is missing"
   else
-    fail "control: the 3 Dec pair was not caught: exit $status, no FAIL rule 1 naming recipes.find"
+    out=$(checker "$TMP/release-3dec.yaml"); status=$?
+    printf '%s\n' "$out" | sed 's/^/  /'
+    if [ "$status" -eq 1 ] && printf '%s\n' "$out" \
+         | grep -E "^FAIL rule 1 orchestrator \(kernel $short\): does not know " | grep -qF "'recipes.find'"; then
+      echo "PASS control: a planted orchestrator kernel without recipes.find ($short) fails rule 1 on recipes.find"
+    else
+      fail "control: the planted kernel was not caught: exit $status, no FAIL rule 1 naming recipes.find"
+    fi
   fi
 fi
 
