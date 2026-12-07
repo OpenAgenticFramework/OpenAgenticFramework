@@ -1,0 +1,12 @@
+# Negative control for rule 2, with the source quoted.
+#
+# The container engine's socket on `postgres`, written `source: "/var/run/docker.sock"`. A quoted
+# scalar reads as the same value to YAML and as a different string to a text assertion, which is
+# how `source: "oaf-secrets"` escaped a replacement count on OpenAgenticFramework#154. Resolved,
+# the quotes are gone before rule 2 looks.
+services:
+  postgres:
+    volumes:
+      - type: bind
+        source: "/var/run/docker.sock"
+        target: /var/run/docker.sock

@@ -1,0 +1,11 @@
+# Negative control for rule 1, with no `ports:` key at all.
+#
+# `network_mode: host` puts every listener in the container on the host's own ports, and the
+# service has no `ports:` for an assertion to read. An earlier version of the checker read the
+# absent key as "publishes nothing" and passed it.
+#
+# `secrets-init` is the service planted because it is the only one the generator gives a
+# `network_mode` rather than a `networks:` list, and compose refuses a service carrying both.
+services:
+  secrets-init:
+    network_mode: host

@@ -1,0 +1,66 @@
+---
+layout: default
+---
+{%- comment -%}
+  The English / Español switcher at the top of a page that exists in both
+  languages. Applied through `defaults` in _config.yml to builders, builders/es,
+  user/en and user/es, not written into the 26 pages themselves, so a page added
+  later gets it with no further edit.
+
+  `layout: default` above nests this inside the theme's own layout, which is a
+  bare `layout: base` + `{{ content }}` pass-through. No theme file is copied, so
+  the remote_theme tag pin keeps its property that an upstream change cannot
+  restyle the site.
+
+  The twin's URL is worked out from page.url. Check the Spanish branch of each
+  pair FIRST: "/builders/es/code-node.html" also contains "/builders/".
+
+  One asymmetry to respect. builders/README.md carries front matter, so it stays
+  /builders/README.html. builders/es/README.md carries none, so
+  jekyll-readme-index turns it into /builders/es/. The two sides of that pair are
+  not the same shape and cannot be derived from one another by replacing a path
+  segment, hence the two explicit cases.
+
+  If page.url matches no pair, `twin` stays empty and nothing is rendered, so a
+  page outside those scopes cannot grow a broken link.
+{%- endcomment -%}
+
+{%- assign u = page.url -%}
+{%- assign twin = '' -%}
+{%- assign here = '' -%}
+
+{%- if u contains '/user/es/' -%}
+  {%- assign twin = u | replace: '/user/es/', '/user/en/' -%}
+  {%- assign here = 'es' -%}
+{%- elsif u contains '/user/en/' -%}
+  {%- assign twin = u | replace: '/user/en/', '/user/es/' -%}
+  {%- assign here = 'en' -%}
+{%- elsif u == '/builders/es/' or u == '/builders/es/index.html' -%}
+  {%- assign twin = '/builders/README.html' -%}
+  {%- assign here = 'es' -%}
+{%- elsif u == '/builders/README.html' -%}
+  {%- assign twin = '/builders/es/' -%}
+  {%- assign here = 'en' -%}
+{%- elsif u contains '/builders/es/' -%}
+  {%- assign twin = u | replace: '/builders/es/', '/builders/' -%}
+  {%- assign here = 'es' -%}
+{%- elsif u contains '/builders/' -%}
+  {%- assign twin = u | replace: '/builders/', '/builders/es/' -%}
+  {%- assign here = 'en' -%}
+{%- endif -%}
+
+{%- if twin != '' -%}
+<nav class="oaf-lang" aria-label="Language / Idioma">
+  {%- if here == 'en' -%}
+  <span class="oaf-lang-current" aria-current="page">English</span>
+  <span class="oaf-lang-sep" aria-hidden="true">·</span>
+  <a class="oaf-lang-other" href="{{ twin | absolute_url }}" lang="es" hreflang="es">Español</a>
+  {%- else -%}
+  <a class="oaf-lang-other" href="{{ twin | absolute_url }}" lang="en" hreflang="en">English</a>
+  <span class="oaf-lang-sep" aria-hidden="true">·</span>
+  <span class="oaf-lang-current" aria-current="page" lang="es">Español</span>
+  {%- endif -%}
+</nav>
+{%- endif -%}
+
+{{ content }}

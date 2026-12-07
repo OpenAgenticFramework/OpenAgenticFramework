@@ -1,0 +1,15 @@
+# Refusal control: a label other than the engine descriptor's digest.
+#
+# `labels` was modelled so the descriptor's holders could carry the descriptor's digest, which is
+# what makes Compose recreate them when a release changes only an engine image
+# (OpenAgenticFramework#607). Labels are also how the runner finds the broker
+# (OAF_BROKER_CONTAINER_LABELS: `com.docker.compose.project`, `com.docker.compose.service`), and it
+# refuses to start a box when more than one running container matches. A second container labelled
+# as the broker therefore stops every box -- a route no topology rule reads.
+#
+# Planted on `api`, which already carries the one label the check reads, so the control proves a
+# mapping is read key by key and not admitted because the expected key is present. Exit 2.
+services:
+  api:
+    labels:
+      com.docker.compose.service: broker

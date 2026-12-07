@@ -1,0 +1,23 @@
+# Test-only overlay for the phase 3 exit run (scripts/first_run.sh with OAF_FIRSTRUN_SUITE=phase3),
+# passed after the GitHub and Mattermost stubs' overlays. NEVER part of the install.
+#
+# Why the runner is told anything. `testConnection` on a `github_token` connection fetches
+# `https://api.github.com/user` through the egress proxy, and the egress proxy is oaf-runner's
+# internal listener (the `runner` service), not the broker. The GitHub stub's overlay points the
+# two GitHub names at the stub and trusts its CA inside the broker only, so without this file the
+# connection test left the stack for the real api.github.com, which refuses a planted token, and
+# the test answered `connection.test_failed` while the same connection worked through the broker.
+#
+# The runner already trusts the Mattermost stub's CA through SSL_CERT_FILE (that stub's overlay),
+# and the variable names one file, so the script writes both test CAs into one bundle and this file
+# points SSL_CERT_FILE at it. The runner's egress context also loads the system and certifi
+# bundles, so nothing it already trusted is dropped; every egress rule still runs unchanged.
+services:
+  runner:
+    extra_hosts:
+      - "api.github.com:${OAF_SLICE2_GITHUB_ADDR:?set by the script that runs the phase 3 exit}"
+      - "github.com:${OAF_SLICE2_GITHUB_ADDR:?set by the script that runs the phase 3 exit}"
+    environment:
+      SSL_CERT_FILE: /run/oaf-test/p3-ca.pem
+    volumes:
+      - ${OAF_P3_TLS_DIR:?set by the script that runs the phase 3 exit}/ca.pem:/run/oaf-test/p3-ca.pem:ro

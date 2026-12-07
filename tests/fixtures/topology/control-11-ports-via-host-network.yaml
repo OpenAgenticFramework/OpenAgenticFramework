@@ -1,0 +1,17 @@
+# Refusal control: host networking reached through `networks:` rather than `network_mode:`.
+#
+# A top-level network declared `external: true` with `name: host` is the host's own network stack,
+# so a service joining it has every listener on a host port -- with no `ports:` key and no
+# `network_mode:` key for rule 1 to read. `driver: macvlan` is the same shape with an address on
+# the LAN. Measured: this passed all three rules.
+#
+# A top-level network entry carries only `internal`, `ipam` and `name` in this install, so anything
+# else is refused. The entry appears in the resolved map only when a service joins it, which is why
+# the service's own `networks:` list needs no check of its own. Exit 2.
+networks:
+  hostnet:
+    external: true
+    name: host
+services:
+  sweeper:
+    networks: [hostnet]

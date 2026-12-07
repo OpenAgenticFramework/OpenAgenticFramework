@@ -1,0 +1,42 @@
+# Test-only overlay: the diag-sink, the upstream of a diagnostic run's provider route (phase 2 Task
+# 0h, Task 11). NEVER part of the install -- compose.yaml at the repository root is generated from
+# release.yaml, and this file is passed beside it only by scripts/first_run.sh for the `diagnostic`
+# suite:
+#
+#   docker compose -f compose.yaml -f tests/fixtures/diag-sink/compose.yaml --profile e2e up -d
+#
+# It starts only under the `smoke` or `e2e` profile, so a stray `-f` of this file starts nothing.
+#
+# Where it listens, and why not on a compose network: the box's call goes out through the broker,
+# whose upstream fetch is judged by the egress check, and that check refuses every compose-network
+# address by class (ruling RA2). So the sink is published on the host's own private address, where
+# an operator's own upstream would be, and the test admits that address through the operator egress
+# allowlist (route kinds `key_test`, for the provider test, and `provider`, for the run) -- the same
+# arrangement as the model stub (tests/fixtures/llm-stub/compose.yaml).
+#
+# The key is planted, never real: it exists so the test can see it arrive only through the broker.
+services:
+  diag-sink:
+    profiles: [smoke, e2e]
+    image: python:3.12-alpine3.22@sha256:a190708a2dec1bd18b1decb539f8e8f5407abaa9bf39cacda583f7f8c11db322
+    user: "65534:65534"
+    read_only: true
+    networks: [diag-sink]
+    environment:
+      OAF_SINK_KEY: ${OAF_DIAG_SINK_KEY:-sk-PLANTED-diag}
+      OAF_SINK_PORT: "8000"
+    volumes:
+      - ./tests/fixtures/diag-sink/sink.py:/sink/sink.py:ro
+    ports:
+      - "${OAF_DIAG_SINK_ADDR:?set by the script that runs the diagnostic suite}:${OAF_DIAG_SINK_PORT:?set by the script that runs the diagnostic suite}:8000"
+    command: ["python", "-I", "-u", "/sink/sink.py"]
+    restart: "no"
+
+networks:
+  # Its own bridge: nothing in the install reaches it except through the host address above.
+  diag-sink:
+    # Inside 172.28.0.0/16 and never Docker's default pool (which can hand out the runner's per-run
+    # box pool, 172.30.0.0/16; ruling RA2). Picked by scripts/lib/subnets.sh for each run.
+    ipam:
+      config:
+        - subnet: ${OAF_DIAG_SINK_SUBNET:-172.28.254.128/26}

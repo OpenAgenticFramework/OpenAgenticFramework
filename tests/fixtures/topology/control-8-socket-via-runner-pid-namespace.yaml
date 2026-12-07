@@ -1,0 +1,13 @@
+# Refusal control: a route to the engine socket that is not a mount at all.
+#
+# `pid: service:runner` puts this service in the runner's PID namespace, and `SYS_PTRACE` lets it
+# read that container's mounts through `/proc/<pid>/root` -- including the socket. Nothing is
+# mounted, so rule 2's mount list is empty and correct.
+#
+# This check reads neither field, so it refuses them rather than claiming the socket is contained.
+# Exit 2.
+services:
+  sweeper:
+    pid: service:runner
+    cap_add:
+      - SYS_PTRACE

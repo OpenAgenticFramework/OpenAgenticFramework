@@ -1,0 +1,27 @@
+/* The English / Español switcher rendered by _layouts/bilingual.html.
+   Registered through `extra_css` in _config.yml, which is the theme's own hook,
+   so no theme stylesheet is copied or overridden. currentColor is used
+   throughout so the line follows the theme rather than pinning its own
+   palette. */
+
+.oaf-lang {
+  margin: 0 0 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid currentColor;
+  border-bottom-color: rgba(127, 127, 127, 0.25);
+  font-size: 85%;
+  line-height: 1.4;
+}
+
+.oaf-lang-current {
+  font-weight: 700;
+}
+
+.oaf-lang-sep {
+  margin: 0 0.45em;
+  opacity: 0.45;
+}
+
+.oaf-lang-other {
+  text-decoration: underline;
+}

@@ -1,0 +1,13 @@
+# The glue repository builds no package (Dependencies); this file exists so its tests
+# run with `uv run pytest tests -q`. The scripts themselves use the standard library only.
+[project]
+name = "oaf-glue"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false

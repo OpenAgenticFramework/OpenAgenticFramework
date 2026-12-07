@@ -1,0 +1,20 @@
+# Violation control for rule 3: `api-internal` holds M3's master-key volume as uid 10001.
+#
+# The other direction of the same rule, and the one that breaks an install rather than widening it
+# (OpenAgenticFramework#211). A fresh named volume is root-owned. The api image's entry point
+# prepares the key directory and then drops to uid 10001, so it must START as root; without the
+# grant it cannot chown the directory, and `prepare_key_directory` refuses rather than carrying on
+# -- its refusal names `user: "0:0"` as the remedy (oaf-api#230).
+#
+# `api-internal` rather than `api` because it is the service that CAN reach a fresh volume before
+# `api` does: it waits only on `migrate-api`, while `api` also waits on `first-boot`. That makes it
+# eligible earlier, not ordered earlier -- there is no happens-before between them -- and eligible
+# is enough, because an install that fails on some `up` fails. It is also the shape a gate that
+# checked only `api` would pass.
+#
+# Spelled as an override rather than a removal: Compose merges documents and cannot delete a key,
+# so the grant is replaced with the uid the image would otherwise run as. That is the same end
+# state as forgetting the line, which is the mistake being guarded.
+services:
+  api-internal:
+    user: "10001:10001"

@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 AInvirion - Xpertians
+
+"""Plant one known fault per copy of the contracts directory and check each is caught.
+Usage: python3 -I plant_faults.py [contracts-dir [walkthrough.md]]
+       (defaults: docs/architecture/contracts, and the walkthrough beside it at ../overview/README.md).
+A fault counts as caught only when the check it targets reports it (`FAIL [<check>]`) and the exit
+code is non-zero. Exits non-zero unless every fault is caught. A fault whose file is `@walkthrough`
+is planted in a copy of the walkthrough instead of in the contracts directory."""
+import sys, shutil, pathlib, subprocess, tempfile
+src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "docs/architecture/contracts"); sp = pathlib.Path(tempfile.mkdtemp(prefix="oaf-plant-"))
+WALK = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else src.parent.parent / "overview" / "README.md"
+WALKTHROUGH = "@walkthrough"
+CHECK = str(pathlib.Path(__file__).resolve().parent / "check_contracts.py")
+missed = []
+# The check each planted fault must trip (the tag in its FAIL line).
+EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload": "payload",
+          "allowlist": "allowlist", "amend": "amend", "amend-uncited": "amend", "definers": "definers",
+          "definers-owner": "definers", "amend-r3": "amend", "definers-owner-r5": "definers",
+          "amend-r5": "amend", "owner-def-m01": "owner_def", "owner-def-module": "owner_def",
+          "owner-def-m09": "owner_def", "mref-r5": "mref",
+          "walkthrough-name": "walkthrough", "walkthrough-unnamed": "walkthrough",
+          "walkthrough-semicolon": "walkthrough",
+          "identity-second-code": "identity", "identity-unswept": "identity",
+          "identity-mapping-moved": "identity", "identity-exempt-two-codes": "identity",
+          "identity-bare-code": "identity", "identity-duplicate-row": "identity",
+          "identity-bare-key": "identity", "identity-status": "identity",
+          "identity-second-table": "identity",
+          "secondary-write": "secondary", "secondary-unknown-op": "secondary",
+          "secondary-heading-moved": "secondary", "secondary-no-rule": "secondary",
+          "secondary-not-on-behalf-of": "secondary", "secondary-unbound": "secondary",
+          "secondary-m15-not-a-tool": "secondary"}
+faults = {
+ "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
+ "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),
+ "events": ("M10-runner.md", "`vault.secret.deleted`", "`vault.secret.removed`"),
+ "payload": ("M03-vault.md", '`{secret_id, name, kind, what: "value" \\| "metadata"}`', '`{secret_id, name, kind}`'),
+ "allowlist": ("README.md", "| `updateEgressAllowlist` | M10 |", "| `updateEgressAllowlistX` | M10 |"),
+ "amend": ("M10-runner.md", "C66 (embedded IPv4", "C67 (embedded IPv4"),
+ "amend-uncited": ("M10-runner.md", "C66 (embedded IPv4", "C42 (embedded IPv4"),
+ "definers": ("M09-orchestrator.md", "| `oaf.enqueue_job()` |", "| `oaf.enqueue_job()`, `oaf.made_up_definer(uuid)` |"),
+ "definers-owner": ("README.md", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (owned by M1's minting role; executable only by the owners of A39 and A80, pinned;", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (pinned;"),
+ "amend-r3": ("M11-triggers.md", "A95 and A97", "A95 and A100"),
+ "definers-owner-r5": ("README.md", "| 105 | `oaf.revoke_firing_credentials(uuid)` (owned by M1's minting role; executable only by A100's owner;", "| 105 | `oaf.revoke_firing_credentials(uuid)` (pinned;"),
+ "amend-r5": ("M11-triggers.md", "A105 (`oaf.revoke_firing_credentials(uuid)`", "A999 (`oaf.revoke_firing_credentials(uuid)`"),
+ "owner-def-m01": ("M01-identity.md", "| **proposed (fix round 5; listed here in Task 12):** `oaf.revoke_firing_credentials(uuid)` |", "| **proposed (fix round 5; listed here in Task 12):** the firing-credential revoker |"),
+ "owner-def-module": ("M10-runner.md", "Assignment (definer `oaf.assign_remote_job(uuid)`, README A38,", "Assignment (definer, README A38,"),
+ "owner-def-m09": ("M09-orchestrator.md", "| `oaf.queue_depth()` | platform health", "| `queue depth` | platform health"),
+ "mref-r5": ("M18-files.md", "| `M03.create_file_key`, `M03.unwrap_file_key`", "| `M03.create_file_key_r5`, `M03.unwrap_file_key`"),
+ # The walkthrough's sequence diagrams (Task 43): a name no contract has, and an arrow that names nothing.
+ "walkthrough-name": (WALKTHROUGH, "M09.start_triggered_run \u2014 called inside the request",
+                      "M09.start_triggered_runs \u2014 called inside the request"),
+ "walkthrough-unnamed": (WALKTHROUGH, "  O->>RN: M10.stop_box \u2014 drain the broker, destroy the box and its network, revoke its broker token",
+                         "  O->>RN: tear the box down and clean up after it"),
+ # A `;` in a sequence diagram ends the statement: every name stays correct and the diagram stops
+ # rendering. Three diagrams shipped broken that way before the check read for it.
+ "walkthrough-semicolon": (WALKTHROUGH, "  O->>RN: M10.stop_box \u2014 drain the broker",
+                           "  O->>RN: M10.stop_box \u2014 drain the broker; then"),
+ # Identity refusals (OpenAgenticFramework#170): the mapping from "no such id" / "not yours" to one
+ # code, stated once and repeated in two tables. Each fault is one of the ways it drifts.
+ # A row that names a second identity-refusal code: the difference between the two IS the oracle.
+ "identity-second-code": ("M02-tenancy.md",
+     "| `suspendBuyerTenant` | `{reason?}` | `TenantState` | `tenant.not_parent`, `tenant.invalid_state` |",
+     "| `suspendBuyerTenant` | `{reason?}` | `TenantState` | `tenant.not_parent`, `tenant.not_found`, `tenant.invalid_state` |"),
+ # An operation that answers one of those codes and is in neither the mapping nor the exemptions:
+ # the sweep, so the next one is not rediscovered the way these two were.
+ "identity-unswept": ("M02-tenancy.md",
+     "| `list_buyer_tenants` | `oaf-api` | `session`, `api_key` | no | \u2014 |",
+     "| `list_buyer_tenants` | `oaf-api` | `session`, `api_key` | no | `tenant.not_parent` |"),
+ # The heading moved, so the mapping is not read at all and every row passes on an empty answer sheet.
+ "identity-mapping-moved": ("M02-tenancy.md",
+     '### Identity refusals: one code for "not yours" and "no such id"',
+     "### Identity refusal codes"),
+ # An exempt row skips the mapping, never the one-code rule: two codes on it are the same oracle.
+ "identity-exempt-two-codes": ("M02-tenancy.md",
+     "| `setWorkspacePublisherStatus` | `{is_publisher}` | same row | `tenant.not_found`, `tenant.invalid_state` |",
+     "| `setWorkspacePublisherStatus` | `{is_publisher}` | same row | `tenant.not_found`, `tenant.not_parent`, `tenant.invalid_state` |"),
+ # A second code written without backticks: every backtick-reading rule would skip it.
+ "identity-bare-code": ("M02-tenancy.md",
+     "| `suspendBuyerTenant` | `{reason?}` | `TenantState` | `tenant.not_parent`, `tenant.invalid_state` |",
+     "| `suspendBuyerTenant` | `{reason?}` | `TenantState` | `tenant.not_parent`, tenant.not_found, `tenant.invalid_state` |"),
+ # A second row for one operation: the later, clean row would silently replace the one that names
+ # two codes, so nothing else in the check sees the fault.
+ "identity-duplicate-row": ("M02-tenancy.md",
+     "| GET | `/v1/buyer-tenants/{buyer_id}` | `getBuyerTenant` | \u2014 | `TenantState` | `tenant.not_found` | `session`, `api_key` |\n",
+     "| GET | `/v1/buyer-tenants/{buyer_id}` | `getBuyerTenant` | \u2014 | `TenantState` | `tenant.not_found`, `tenant.not_parent` | `session`, `api_key` |\n"
+     "| GET | `/v1/buyer-tenants/{buyer_id}` | `getBuyerTenant` | \u2014 | `TenantState` | `tenant.not_found` | `session`, `api_key` |\n"),
+ # An operationId without backticks is read as no operation, so its row is never swept.
+ "identity-bare-key": ("M02-tenancy.md",
+     "| GET | `/v1/buyer-tenants/{buyer_id}` | `getBuyerTenant` | \u2014 | `TenantState` | `tenant.not_found` | `session`, `api_key` |\n",
+     "| GET | `/v1/buyer-tenants/{buyer_id}` | `getBuyerTenant` | \u2014 | `TenantState` | `tenant.not_found` | `session`, `api_key` |\n"
+     "| GET | `/v1/buyer-tenants/{buyer_id}/y` | getBuyerY | \u2014 | `TenantState` | `tenant.not_parent` | `session` |\n"),
+ # The mapping's status disagrees with section 5's row for the same code.
+ "identity-status": ("M02-tenancy.md",
+     "| `suspend_buyer` | `suspendBuyerTenant` | `tenant.not_parent` (403) |",
+     "| `suspend_buyer` | `suspendBuyerTenant` | `tenant.not_parent` (404) |"),
+ # A second HTTP table under the same header, later in the section: rows added out of sight.
+ "identity-second-table": ("M02-tenancy.md",
+     "\n### Identity refusals: one code for",
+     "\n### More routes\n\n| Method | Path | `operationId` | Request | Response | Errors | Credential kinds |\n"
+     "|---|---|---|---|---|---|---|\n"
+     "| GET | `/v1/tenant/exports/{export_id}/parts` | `getTenantExportParts` | \u2014 | `X` | `tenant.export_not_found` | `session` |\n"
+     "\n### Identity refusals: one code for"),
+ # Secondary reads for an on-behalf-of run (OpenAgenticFramework#357): what the assistant is widened
+ # to, per operation. Each fault is one of the ways that widening stops being what the table says.
+ # A write in the reads column: admitted for the user, outside `allowed_operations` and outside the
+ # one-approval-per-call gate, which is the whole of R12.
+ "secondary-write": ("M08-workflows.md",
+     "| `publishWorkflow` | `workflow.read`, `agent.read` |",
+     "| `publishWorkflow` | `workflow.read`, `agent.publish` |"),
+ # An operation the contract declares nowhere else: a renamed or deleted operation leaves a row that
+ # widens a read for nothing, and the table's own first column must not be evidence of itself.
+ "secondary-unknown-op": ("M06-agents.md",
+     "| `startAgentTestRun` | `agent.read` |",
+     "| `startAgentTestRunNow` | `agent.read` |"),
+ # The heading moved, so the table is not read at all and every row passes on an empty answer sheet.
+ "secondary-heading-moved": ("M09-orchestrator.md",
+     "### Secondary reads for an on-behalf-of run",
+     "### Reads beyond the target"),
+ # The tables stay and the rule that admits them leaves step 1: dead text, and nothing in oaf-api
+ # would admit a read the contracts promise.
+ "secondary-no-rule": ("M01-identity.md",
+     "**secondary reads** that operation names (`OperationReads`, section 2;",
+     "**extra reads** that operation names (`OperationReads`, section 2;"),
+ # A row whose operation no table admits to an on-behalf-of run: the widening cannot be reached, so
+ # either the row or the kinds cell is wrong, and a reader cannot tell which without being told.
+ "secondary-not-on-behalf-of": ("M08-workflows.md",
+     "| session, api_key, run (on-behalf-of, after a confirmation) |\n| POST `/v1/workflows/{workflow_id}/stop`",
+     "| session, api_key |\n| POST `/v1/workflows/{workflow_id}/stop`"),
+ # A row bound to no declared target set: the read would reach any target the user can see, which is
+ # the widening the binding exists to stop (round 1).
+ "secondary-unbound": ("M09-orchestrator.md",
+     "| `createPendingAction` | `workflow.read`, `agent.read` | `confirmed_target` |",
+     "| `createPendingAction` | `workflow.read`, `agent.read` | `any_visible_target` |"),
+ # M15 names an operation no tool of the assistant calls: a widening for a call the run never makes.
+ "secondary-m15-not-a-tool": ("M15-meta-assistant.md",
+     "| `getWorkflow` | `workflow.read` | `run_workflows` |",
+     "| `listWorkflows` | `workflow.read` | `run_workflows` |"),
+}
+assert set(EXPECT) == set(faults), "every planted fault needs its expected check"
+if not (src / "README.md").exists():
+    sys.exit(f"no contracts directory at {src}")
+if not WALK.is_file():
+    sys.exit(f"no walkthrough at {WALK}")
+for name, (f, old, new) in faults.items():
+    d = sp / f"plant-{name}"
+    if d.exists(): shutil.rmtree(d)
+    shutil.copytree(src, d)
+    w = sp / f"walk-{name}.md"
+    w.write_text(WALK.read_text())
+    p = w if f == WALKTHROUGH else d / f
+    s = p.read_text()
+    assert s.count(old) >= 1, (name, "anchor missing")
+    p.write_text(s.replace(old, new, 1))
+    r = subprocess.run([sys.executable, "-I", CHECK, str(d), str(w)], capture_output=True, text=True)
+    fl = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]
+    print(f"{name:20} exit={r.returncode} {fl[:2]}")
+    if r.returncode == 0 or not any(l.startswith(f"FAIL [{EXPECT[name]}]") for l in fl):
+        missed.append(name)
+    shutil.rmtree(d); w.unlink()
+shutil.rmtree(sp)
+print(f"missed: {missed}") if missed else None
+print(f"planted faults: {len(faults) - len(missed)} of {len(faults)} caught")
+sys.exit(1 if missed else 0)

@@ -1,0 +1,13 @@
+# The browser test's Python packages, installed inside the pinned Playwright image at run time
+# (that image ships the browsers and their system libraries, not the Python package). Exact
+# versions with hashes: `pip install --require-hashes --only-binary :all:`, x86_64, CPython 3.12.
+# playwright matches the image tag (v1.55.0), so the browsers it expects are the ones present.
+playwright==1.55.0 \
+    --hash=sha256:c6d4d8f6f8c66c483b0835569c7f0caa03230820af8e500c181c93509c92d831
+pyee==13.0.0 \
+    --hash=sha256:48195a3cddb3b1515ce0695ed76036b5ccc2ef3a9f963ff9f77aec0139845498
+greenlet==3.2.4 \
+    --hash=sha256:c60a6d84229b271d44b70fb6e5fa23781abb5d742af7b808ae3f6efd7c9c60f6 \
+    --hash=sha256:3b3812d8d0c9579967815af437d96623f45c0f2ae5f04e366de62a12d83a8fb0
+typing-extensions==4.15.0 \
+    --hash=sha256:f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548

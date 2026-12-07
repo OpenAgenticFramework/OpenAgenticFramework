@@ -1,0 +1,22 @@
+# Refusal control: a route to the engine socket through a named volume rather than a bind.
+#
+# A `local` volume with `{type: none, device: /var/run, o: bind}` IS a host directory, and the
+# directory is the one holding the engine socket. The service's mount is `type: volume`, so rule 2's
+# bind test never looks at it, and the resolved `name` says nothing about the storage. Measured: an
+# earlier version of the checker passed this with the socket inside `ui`.
+#
+# The checker refuses a top-level volume carrying `driver`, `driver_opts` or `external` rather than
+# deciding which of them are safe. So this control asserts a REFUSAL -- exit 2, "I could not see" --
+# not a rule failure, and that is the intended answer: a guard that reasoned about driver options
+# would be guessing, and a guess that comes out safe is the fault this script exists to prevent.
+volumes:
+  sockdir:
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/run
+      o: bind
+services:
+  ui:
+    volumes:
+      - sockdir:/loot

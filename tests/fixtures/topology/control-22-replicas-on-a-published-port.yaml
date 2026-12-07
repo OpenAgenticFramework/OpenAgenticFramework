@@ -1,0 +1,17 @@
+# Refusal control: a service that publishes a host port asks for two containers.
+#
+# `deploy` was modelled so the run worker could be replicated (glue#460), and the test every other
+# key on SERVICE_KEYS had to pass is whether it brings in a host path, the engine socket or a
+# password file. `replicas` brings in none of those -- a replica is another container of a service
+# this document already describes in full. What it changes is arithmetic nobody was doing: the port
+# rules are written about "the service", and they are only about one listener because every service
+# had exactly one container.
+#
+# Planted on `ui`, which is one of the two services that publish a port. Without the refusal the
+# gate reads a published port, judges it against rules written for a single container, and reports
+# PASS about a document describing two. Compose would also refuse to start it on a fixed host port,
+# so this is a shape the gate should decline rather than bless. Exit 2.
+services:
+  ui:
+    deploy:
+      replicas: 2

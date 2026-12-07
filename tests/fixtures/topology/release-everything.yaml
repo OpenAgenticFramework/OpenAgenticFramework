@@ -1,0 +1,53 @@
+# A release that emits every service, for scripts/check_topology.sh.
+#
+# release.yaml does not emit every service: `worker` and `sweeper` are in no pinned api image, and
+# `orchestrator` is not pinned until its image can start (see release.yaml). So the services the
+# rules exist for are resolved in full only here. This manifest pins them all -- with fake digests,
+# which is sound because `docker compose config` resolves without pulling and this file is never
+# brought up. `engines.json` beside it is the descriptor the engine pin needs, with the same fake
+# digest.
+#
+# It is NOT a release and must never be used as one: the digests are not real images.
+release: unreleased
+pieces:
+  postgres:
+    version: 16
+    image: postgres:16@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: none
+  api:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+    entry_points: auth firstboot internal worker sweeper files
+  ui:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: none
+  runner:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+  orchestrator:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+  triggers:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-triggers@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+  engines-minimal:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+  box-diagnostic:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+  box-workflow:
+    version: 0.0.1
+    image: ghcr.io/openagenticframework/oaf-workflow@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: 0.2.0
+  runner-check:
+    version: 1.36
+    image: busybox:1.36@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    kernel: none

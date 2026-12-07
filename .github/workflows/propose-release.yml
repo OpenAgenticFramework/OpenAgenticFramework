@@ -1,0 +1,172 @@
+name: Propose release
+
+# Opens one pull request that bumps release.yaml to each piece's latest release, or to the
+# versions named, by digest (ADR 0021 point 4), and regenerates compose.yaml from it. It never
+# merges, tags or publishes: the release gate runs on that pull request, and a person merges it and
+# tags the merge `v<YYYY.M.N>`.
+#
+# Who can run it (ADR 0021 point 9): only someone with write access can dispatch a workflow; the job
+# runs only from `main` (its `if:`), and in the `release-proposal` environment, whose
+# deployment-branch rule admits `main` only. That environment has no required reviewers today:
+# they are added if the repository's plan supports them, and nothing here relies on them.
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "Named pieces: 'api=0.3.0' (a release tag), 'api=<commit>' or 'ui=0.2.5+<commit>' (a main build), 'box=<commit>' (with engines-minimal). Empty: the latest release of every piece."
+        required: false
+        default: ""
+      allow_downgrade:
+        description: "Allow a version lower than the one pinned (off: a downgrade is refused)."
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: propose-release
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    name: Propose release
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, heavy]
+    environment: release-proposal
+    timeout-minutes: 30
+    permissions:
+      contents: write        # push the proposal branch
+      pull-requests: write   # open the pull request
+      packages: read         # read tags and digests from ghcr
+      actions: write         # start the checks on the branch (see the last step)
+    # The repository's long heavy lane; see the `smoke` job in ci.yml. This job brings up a compose
+    # install of its own (`oaf-smoke-propose-*`) and had no job-level concurrency until #390, so it
+    # was a third install on the heavy host whenever it ran beside CI's heavy jobs. The
+    # workflow-level `propose-release` group above keeps two proposals apart and says nothing about
+    # the host.
+    #
+    # No deadlock with the runs its last step dispatches: `gh workflow run` starts ci.yml,
+    # release-gate.yml and chaos.yml as separate RUNS, which queue in this lane behind this job and
+    # start once it exits. It does not wait for them.
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_SMOKE_PROJECT: oaf-smoke-propose-${{ github.run_id }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        ref: main
+        fetch-depth: 0   # the existing release tags, for the next YYYY.M.N
+
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    # The inputs reach the script through env. VERSIONS is split here on purpose: each word must be
+    # piece=X.Y.Z, piece=<commit> or piece=X.Y.Z+<commit>, which the script checks before it uses
+    # any of them, so a word cannot be a flag.
+    - name: Bump release.yaml by digest
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSIONS: ${{ inputs.versions }}
+        ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}
+      run: |
+        set -euo pipefail -f   # -f: a word is never a glob
+        cp release.yaml "$RUNNER_TEMP/release.before.yaml"
+        flags=()
+        if [ "$ALLOW_DOWNGRADE" = "true" ]; then flags=(--allow-downgrade); fi
+        # shellcheck disable=SC2086
+        python3 -I scripts/propose_release.py "${flags[@]}" release.yaml $VERSIONS \
+          | tee "$RUNNER_TEMP/pins.txt"
+
+    - name: Regenerate compose.yaml
+      run: |
+        set -euo pipefail
+        python3 -I scripts/gen_compose.py release.yaml > compose.yaml
+        scripts/check_compose_drift.sh
+
+    - name: Only versions and digests changed
+      run: python3 -I scripts/propose_release.py --check "$RUNNER_TEMP/release.before.yaml" release.yaml
+
+    - name: Open the pull request
+      id: pr
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}
+      run: |
+        set -euo pipefail
+        if git diff --quiet -- release.yaml; then
+          echo "Nothing to propose: every piece is already at the version asked for."
+          exit 0
+        fi
+        number=$(python3 -I scripts/propose_release.py --next-release)
+        branch="propose-release/${number}-${GITHUB_RUN_ID}"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+        git switch -c "$branch"
+        git add release.yaml compose.yaml
+        git commit -q -m "Propose release ${number}"
+        git push -q origin "$branch"
+        {
+          echo "Proposed platform release **${number}** (tag \`v${number}\` on the merge)."
+          echo
+          echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ "$ALLOW_DOWNGRADE" = "true" ]; then
+            echo
+            echo "**Dispatched with allow_downgrade:** a piece may move to a lower version."
+          fi
+          echo
+          echo "Resolved (piece: version, digest, kernel):"
+          echo
+          echo '```'
+          cat "$RUNNER_TEMP/pins.txt"
+          echo '```'
+          echo
+          echo '```diff'
+          git diff "origin/main" -- release.yaml
+          echo '```'
+          echo
+          echo "Only versions and digests changed (checked by \`propose_release.py --check\`)."
+          echo
+          echo "**Reviewer:** the provenance lines in the header of \`release.yaml\` (which tag,"
+          echo "commit and image run each digest came from) still describe the previous pins. The"
+          echo "proposal never edits comments, so update them on this branch from the run above"
+          echo "before merging."
+          echo
+          echo "Merge after the release gate and the chaos suite pass on this branch; then tag the merge."
+        } > "$RUNNER_TEMP/body.md"
+        gh pr create --base main --head "$branch" --title "Propose release ${number}" \
+          --body-file "$RUNNER_TEMP/body.md"
+        echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+    # A pull request opened with GITHUB_TOKEN starts no workflow, so its required checks would
+    # never run. A workflow_dispatch from it does, and the runs report on the branch's head commit,
+    # which is the pull request's.
+    - name: Start the checks on the proposal branch
+      if: steps.pr.outputs.branch != ''
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        BRANCH: ${{ steps.pr.outputs.branch }}
+      run: |
+        set -euo pipefail
+        gh workflow run ci.yml --ref "$BRANCH"
+        gh workflow run release-gate.yml --ref "$BRANCH"
+        # The chaos suite (tests/chaos/, exit check E5) runs before a release too.
+        gh workflow run chaos.yml --ref "$BRANCH"
+
+    - name: Remove the job's Docker config
+      if: always()
+      run: rm -rf "$RUNNER_TEMP/docker"

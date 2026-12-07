@@ -1,0 +1,25 @@
+# Refusal control: `deploy` carrying something this check does not model.
+#
+# `placement` and `resources` are on DEPLOY_KEYS only because compose puts them there: measured on
+# Compose 2.40.3, `deploy: {replicas: 2}` resolves to `{"replicas": 2, "resources": {}, "placement":
+# {}}`, and the YAML rendering hides both because they are empty while the JSON this check reads
+# carries them. So they are read and then refused the moment either is NOT empty -- an empty mapping
+# says nothing, a populated one says something about where a container runs or what it may consume,
+# and this check models neither.
+#
+# Without that distinction the allowlist has to choose between refusing every replicated service
+# (compose's own normalisation makes the document unreadable) and accepting whatever else is written
+# under `deploy`. This control plants the second case.
+#
+# What it plants is a `placement.constraints` entry. On THIS install -- plain Compose, not Swarm --
+# that does not actually schedule the worker anywhere: Compose keeps it in the resolved model and
+# ignores it. So the reason to refuse is not the effect, it is that the document now says something
+# about placement which this check does not read, and a gate that passes over an unread statement
+# is answering about a document it did not understand. The same key under an orchestrator that
+# honours it would place the container, and the gate cannot tell which it is looking at. Exit 2.
+services:
+  orchestrator-worker:
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager

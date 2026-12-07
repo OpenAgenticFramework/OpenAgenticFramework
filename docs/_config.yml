@@ -1,0 +1,237 @@
+# Jekyll configuration for GitHub Pages (built from main:/docs).
+title: OpenAgenticFramework
+description: An open-source platform for building, running and selling AI agents and workflows
+baseurl: "/OpenAgenticFramework"
+url: "https://openagenticframework.github.io"
+
+# Read the Docs look. Pinned to a tag so an upstream change cannot restyle the
+# site without a commit here. Every component site uses the same theme.
+remote_theme: carlosperate/jekyll-theme-rtd@v1.4.0
+plugins:
+  - jekyll-remote-theme
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+
+relative_links:
+  enabled: true
+  collections: false
+titles_from_headings:
+  enabled: true
+  strip_title: false
+
+markdown: kramdown
+repo_url: "https://github.com/OpenAgenticFramework/OpenAgenticFramework"
+edit_on_github: false
+github_branch: main
+sticky_navigation: true
+prev_next_buttons_location: both
+search_enabled: true
+hljs_languages: [python, bash, json, yaml, typescript, sql]
+
+# The theme's own hook for an extra stylesheet, so none of its own are copied.
+extra_css:
+  - assets/css/lang-switcher.css
+
+# Work queues and internal notes stay in the repository, not on the site.
+# Nothing published links to any of these; a page that IS linked from a published
+# page is kept here and taken out of the side menu with nav_exclude instead, so
+# the link still resolves.
+exclude:
+  - release-checklist.md
+  - human-checks/
+  - factory/
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+  - scope:
+      path: "development.md"
+    values:
+      nav_order: 6
+  - scope:
+      path: "SPEC.md"
+    values:
+      nav_order: 7
+  # The ADRs and contracts are listed from their index pages, not one by one
+  # in the side menu.
+  - scope:
+      path: "architecture/adr"
+    values:
+      nav_exclude: true
+  - scope:
+      path: "architecture/contracts"
+    values:
+      nav_exclude: true
+  # Internal records that published pages link to. They stay on the site so the
+  # links resolve; they are not offered in the side menu.
+  - scope:
+      path: "architecture/rulings.md"
+    values:
+      nav_exclude: true
+  - scope:
+      path: "reviews"
+    values:
+      nav_exclude: true
+  # The side menu is English. The theme's nav.html groups pages by the FIRST path
+  # segment only (`page_section = path_array[1]`), so builders/es and user/es
+  # cannot have a section of their own: left in, they interleave with the English
+  # pages in one box. The Spanish pages are still built and served; each section's
+  # index page carries the Español column that reaches them.
+  - scope:
+      path: "builders/es"
+    values:
+      nav_exclude: true
+  - scope:
+      path: "user/es"
+    values:
+      nav_exclude: true
+  # nav.html sorts on nav_order and Jekyll's sort puts pages WITHOUT the key
+  # first, so a section index with a number sorts last in its own section unless
+  # every sibling is numbered too. These put each index at the top of its box,
+  # then the reading order its own page recommends.
+  - scope:
+      path: "builders/expressions.md"
+    values:
+      nav_order: 10
+  - scope:
+      path: "builders/node-kinds.md"
+    values:
+      nav_order: 11
+  - scope:
+      path: "builders/code-node.md"
+    values:
+      nav_order: 12
+  - scope:
+      path: "user/README.md"
+    values:
+      nav_order: 9
+  - scope:
+      path: "user/en/workspace.md"
+    values:
+      nav_order: 10
+  - scope:
+      path: "user/en/connections.md"
+    values:
+      nav_order: 11
+  - scope:
+      path: "user/en/agents.md"
+    values:
+      nav_order: 12
+  - scope:
+      path: "user/en/knowledge.md"
+    values:
+      nav_order: 13
+  - scope:
+      path: "user/en/tests.md"
+    values:
+      nav_order: 14
+  - scope:
+      path: "user/en/assistant.md"
+    values:
+      nav_order: 15
+  - scope:
+      path: "user/en/runs.md"
+    values:
+      nav_order: 16
+  - scope:
+      path: "user/en/templates.md"
+    values:
+      nav_order: 17
+  - scope:
+      path: "user/en/buyers.md"
+    values:
+      nav_order: 18
+  # docs/operations/README.md is nav_order 8 and its ten siblings carried no
+  # nav_order, so the index sorted last in its own box. The order below is the
+  # one that page itself sets out: its numbered "read the pages in order" list,
+  # then the two maintenance pages, then the dashboards, then its related pages.
+  - scope:
+      path: "operations/install.md"
+    values:
+      nav_order: 10
+  - scope:
+      path: "operations/first-run.md"
+    values:
+      nav_order: 11
+  - scope:
+      path: "operations/provider-key.md"
+    values:
+      nav_order: 12
+  - scope:
+      path: "operations/runner-check.md"
+    values:
+      nav_order: 13
+  - scope:
+      path: "operations/services.md"
+    values:
+      nav_order: 14
+  - scope:
+      path: "operations/backup-restore.md"
+    values:
+      nav_order: 15
+  - scope:
+      path: "operations/upgrade-rollback.md"
+    values:
+      nav_order: 16
+  - scope:
+      path: "operations/dashboards/README.md"
+    values:
+      nav_order: 17
+  - scope:
+      path: "operations/production-readiness.md"
+    values:
+      nav_order: 18
+  - scope:
+      path: "operations/repo-slice.md"
+    values:
+      nav_order: 19
+  # architecture and overview listed their index second for a different reason:
+  # neither page in either section carried nav_order at all, so both were nil and
+  # the order fell back to site.pages order. architecture/rulings.md is
+  # nav_exclude above, so it needs no number.
+  - scope:
+      path: "architecture/README.md"
+    values:
+      nav_order: 10
+  - scope:
+      path: "architecture/rules.md"
+    values:
+      nav_order: 11
+  - scope:
+      path: "overview/README.md"
+    values:
+      nav_order: 10
+  - scope:
+      path: "overview/roadmap.md"
+    values:
+      nav_order: 11
+  # The English / Español switcher, from _layouts/bilingual.html. Only the pages
+  # that HAVE a twin: not docs/help/, whose seven pages are already bilingual in
+  # one page, and not docs/user/README.md, which is the single bilingual index
+  # and carries the language table itself.
+  - scope:
+      path: "builders"
+    values:
+      layout: bilingual
+  - scope:
+      path: "user/en"
+    values:
+      layout: bilingual
+  - scope:
+      path: "user/es"
+    values:
+      layout: bilingual
+
+nav_external_links:
+  - section: Components
+  - title: oaf-api
+    url: "https://openagenticframework.github.io/oaf-api/"
+  - title: oaf-ui
+    url: "https://openagenticframework.github.io/oaf-ui/"
+  - title: oaf-runner
+    url: "https://openagenticframework.github.io/oaf-runner/"
+  - title: oaf-kernel
+    url: "https://openagenticframework.github.io/oaf-kernel/"

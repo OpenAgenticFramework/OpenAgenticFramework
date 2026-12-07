@@ -1,0 +1,130 @@
+name: Release gate
+
+# Runs the release gate (ADR 0021 point 5) on the exact pins of release.yaml. It never tags or
+# publishes anything: a release is a tag on main, made by a person, after this passes.
+# Started by hand, or called by the propose-release workflow (P1-45) on its pull request.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Release gate
+    runs-on: [self-hosted, heavy]
+    timeout-minutes: 120  # the smoke (with the repo slice and diagnostic E2Es), the restore drill, the upgrade check, then the phase 4 workflow tests
+    permissions:
+      contents: read
+      packages: read
+    # The repository's long heavy lane; see the `smoke` job in ci.yml for the two lanes. This job
+    # was `release-gate-${{ github.ref }}` until #390, which serialised a gate against another gate
+    # on the same ref and against nothing else -- so a gate could run beside CI's heavy jobs and
+    # beside a chaos run, and the "one install at a time on the heavy host" claim in #289's comments
+    # was never true of the repository, only of two of its files. What it costs: a gate can now wait
+    # behind a nightly chaos run. A release is deliberate and slow; the heavy host is not.
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_SMOKE_PROJECT: oaf-smoke-gate-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 0   # the previous release tag
+
+    # A previous release whose first run cannot run on its own platform root (the upgrade line,
+    # gate_admin.previous_first_run_env) builds the workflow box image for a per-run root, which
+    # needs buildx (BuildKit's SSH mount). A private
+    # DOCKER_CONFIG hides the host user's ~/.docker/cli-plugins, where it lives, so link that
+    # directory in (read-only use; nothing is written to it), as chaos.yml does. Without it Docker
+    # falls back to the legacy builder and that first run fails (run 47272591085);
+    # gate_admin.py checks buildx answers before it starts one.
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        if [ -d "$HOME/.docker/cli-plugins" ]; then
+          ln -s "$HOME/.docker/cli-plugins" "$RUNNER_TEMP/docker/cli-plugins"
+        fi
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: Run the release gate
+      # gate_admin.py appends each project it created -- and only those, once its guard has found
+      # the name new -- to this file; the cleanup below reads it.
+      run: OAF_GATE_CREATED="$RUNNER_TEMP/gate-created" scripts/release_gate.sh
+
+    - name: Remove the gate's stack
+      if: always()
+      # The restore drill and the upgrade check run on stacks of their own (scripts/gate_admin.py),
+      # each removing itself; this is the backstop for a killed job. It removes only the projects
+      # this run recorded as created: a name the guard refused (somebody's kept stack) is never in
+      # the file, so it is never torn down here.
+      run: |
+        scripts/gate_cleanup.sh "$OAF_SMOKE_PROJECT" "$RUNNER_TEMP/gate-created"
+        rm -rf "$RUNNER_TEMP/docker"
+
+  # The separate-hosts topology gate (ruling T2, phase 2 Task 12): the same pins on four hosts over
+  # a WireGuard mesh, with the smoke and the isolation checks across them (tests/topology/). After
+  # the release gate rather than beside it, so the heavy host runs one install at a time; it runs
+  # whatever the gate's result, since each answers a different question.
+  topology:
+    name: Separate-hosts topology gate (T2)
+    needs: gate
+    if: ${{ !cancelled() }}
+    runs-on: [self-hosted, heavy]
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    # The long heavy lane; see the `gate` job above. `needs: gate` keeps these two in order within a
+    # run, and until #390 that was the only thing keeping this job off a busy host: it had no
+    # concurrency at all, so it could start beside any of CI's heavy jobs.
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_TOPOLOGY_PROJECT: oaf-smoke-topo-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: Run the topology gate
+      run: tests/topology/run.sh
+
+    - name: Remove the topology gate's stack
+      if: always()
+      # run.sh tears down on every exit path it sees; this is the backstop for a killed job, and it
+      # touches only this run's project: its containers, the boxes and run networks its runner
+      # made (labelled with the install id, which is the project), its networks and its volumes.
+      run: |
+        p="$OAF_TOPOLOGY_PROJECT"
+        ids=$( (docker ps -aq --filter "label=com.docker.compose.project=$p"; docker ps -aq --filter "label=org.openagenticframework.install=$p") | sort -u)
+        [ -z "$ids" ] || docker rm -f $ids >/dev/null || true
+        for n in $( (docker network ls -q --filter "label=org.openagenticframework.install=$p"; docker network ls -q --filter "label=com.docker.compose.project=$p") | sort -u); do
+          docker network rm "$n" >/dev/null || echo "WARN: could not remove network $n"
+        done
+        for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$p"); do
+          docker volume rm "$v" >/dev/null || echo "WARN: could not remove volume $v"
+        done
+        rm -rf "$RUNNER_TEMP/docker"

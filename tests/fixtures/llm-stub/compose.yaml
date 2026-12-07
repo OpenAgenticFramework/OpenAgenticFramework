@@ -1,0 +1,47 @@
+# Test-only overlay: the slices' model stub (S9; scripted tool mode, S18). NEVER part of the install -- compose.yaml at
+# the repository root is generated from release.yaml, and this file is passed beside it only by the
+# scripts that bring up a smoke or E2E stack:
+#
+#   docker compose -f compose.yaml -f tests/fixtures/llm-stub/compose.yaml --profile e2e up -d
+#
+# And even then it starts only under the `smoke` or `e2e` profile, so a stray `-f` of this file on a
+# real install starts nothing.
+#
+# Where it listens, and why not on a compose network: the run's model call goes out through the
+# broker, whose upstream fetch is judged by the egress check like every platform-side fetch, and
+# that check refuses every compose-network address by class (ruling RA2). So the stub is published
+# on the host's own private address, exactly where an operator's on-premises model would be, and the
+# test admits that address through the operator egress allowlist (route kinds `key_test`, for the
+# provider's model list, and `provider`, for the run) -- the same arrangement as the first-run job's
+# provider stub (e2e/first_run/compose.stub.yaml).
+#
+# The key is planted, never real: `sk-PLANTED-slice` exists so a test can look for it inside a box
+# and find it nowhere (the demo's "outside the browser" checks).
+services:
+  llm-stub:
+    profiles: [smoke, e2e]
+    image: python:3.12-alpine3.22@sha256:a190708a2dec1bd18b1decb539f8e8f5407abaa9bf39cacda583f7f8c11db322
+    user: "65534:65534"
+    read_only: true
+    networks: [llm-stub]
+    environment:
+      OAF_STUB_KEY: ${OAF_SLICE_STUB_KEY:-sk-PLANTED-slice}
+      OAF_STUB_HOLD_S: ${OAF_SLICE_STUB_HOLD_S:-3}
+      # Tool mode's held steps (S18) wait for the test's release at most this long.
+      OAF_STUB_GATE_S: ${OAF_SLICE_STUB_GATE_S:-90}
+      OAF_STUB_PORT: "8000"
+    volumes:
+      - ./tests/fixtures/llm-stub/stub.py:/stub/stub.py:ro
+    ports:
+      - "${OAF_SLICE_STUB_ADDR:?set by the script that runs the slice}:${OAF_SLICE_STUB_PORT:?set by the script that runs the slice}:8000"
+    command: ["python", "-I", "-u", "/stub/stub.py"]
+    restart: "no"
+
+networks:
+  # Its own bridge, like the first-run stub's: nothing in the install reaches it except through the
+  # host address above, which is the path the egress check judges.
+  llm-stub:
+    # Pinned for the same reason as the first-run stub's bridge (scripts/lib/subnets.sh picks it).
+    ipam:
+      config:
+        - subnet: ${OAF_SLICE_STUB_SUBNET:-172.28.254.64/26}

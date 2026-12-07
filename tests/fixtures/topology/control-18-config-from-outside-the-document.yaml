@@ -1,0 +1,18 @@
+# Refusal control: a compose config whose content is not in the document.
+#
+# `configs:` is modelled since the thin slice, which delivers the release's engine descriptor as
+# one, and it is modelled NARROWLY: an inline `content:` is the document itself, so it brings
+# nothing in that this check cannot read. A config sourced from `environment:` (or `file:`) is the
+# route `configs:` always was -- a file at any target, filled from outside the document -- so the
+# honest answer is still "I could not see". Exit 2.
+#
+# From an environment variable rather than a file, for the reason control 7 gives: a `file:`
+# source resolves against the first `-f` file's directory, which for this gate is a temporary one.
+configs:
+  planted:
+    environment: HOME
+services:
+  ui:
+    configs:
+      - source: planted
+        target: /loot

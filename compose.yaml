@@ -1,0 +1,1066 @@
+# GENERATED from release.yaml by scripts/gen_compose.py. Do not edit: change release.yaml or
+# the generator and regenerate. CI fails on any difference (compose-drift).
+# Release: 2026.12.3
+#
+# One-file setup: docker compose up (Docker Engine 26+ and Compose 2.26+: volume subpaths).
+# Every setting has a working default; override from the shell environment. There is no
+# built-in password: the first `up` generates the Postgres superuser password and one
+# password file per database login, and each service reads only its own.
+#
+# This release runs `first-boot`, which also generates one service token per service
+# and registers its hash. Each token has a volume of its own and each service mounts
+# only its own, read-only.
+name: oaf
+
+services:
+  # One-shot: generates the Postgres superuser password (kept on later runs) and prepares
+  # the login password volume for the api image's user.
+  secrets-init:
+    image: pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["sh", "-c", "set -eu; umask 077; d=/run/oaf/pg-admin; if [ ! -s $$d/postgres.password ]; then head -c 32 /dev/urandom | od -An -tx1 -v | tr -dc 0-9a-f > $$d/.new; mv $$d/.new $$d/postgres.password; rm -f $$d/bootstrap-admin.password; fi; if [ ! -s $$d/bootstrap-admin.password ]; then cp $$d/postgres.password $$d/.new; mv $$d/.new $$d/bootstrap-admin.password; fi; chown root:root $$d; chmod 0711 $$d; chown postgres:postgres $$d/postgres.password; chmod 0400 $$d/postgres.password; chown 10001 $$d/bootstrap-admin.password; chmod 0400 $$d/bootstrap-admin.password; chown 10001 /run/oaf/secrets; chmod 0700 /run/oaf/secrets; chown 10001 /var/lib/oaf/files; chmod 0700 /var/lib/oaf/files; chown 10001 /run/oaf/tokens/api; chmod 0700 /run/oaf/tokens/api; chown 10001 /run/oaf/tokens/auth; chmod 0700 /run/oaf/tokens/auth; chown 10001 /run/oaf/tokens/worker; chmod 0700 /run/oaf/tokens/worker; chown 10001 /run/oaf/tokens/runner; chmod 0700 /run/oaf/tokens/runner; chown 10001 /run/oaf/tokens/orchestrator; chmod 0700 /run/oaf/tokens/orchestrator; chown 10001 /run/oaf/tokens/triggers; chmod 0700 /run/oaf/tokens/triggers"]
+    volumes:
+      - pg-admin:/run/oaf/pg-admin
+      - oaf-secrets:/run/oaf/secrets
+      - oaf-files:/var/lib/oaf/files
+      - oaf-token-api:/run/oaf/tokens/api
+      - oaf-token-auth:/run/oaf/tokens/auth
+      - oaf-token-worker:/run/oaf/tokens/worker
+      - oaf-token-runner:/run/oaf/tokens/runner
+      - oaf-token-orchestrator:/run/oaf/tokens/orchestrator
+      - oaf-token-triggers:/run/oaf/tokens/triggers
+    restart: "no"
+
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9
+    command: ["postgres", "-c", "tcp_keepalives_idle=60", "-c", "tcp_keepalives_interval=10", "-c", "tcp_keepalives_count=3"]
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/oaf/pg-admin/postgres.password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - type: volume
+        source: pg-admin
+        target: /run/oaf/pg-admin/postgres.password
+        read_only: true
+        volume:
+          subpath: postgres.password
+    networks: [internal]
+    # Over TCP: on a fresh volume the image's first, socket-only server would pass a socket check.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: oaf-migrate bootstrap creates the roles and the database and writes one
+  # password file per login (0400, directory 0700). A later `up` finds the install complete
+  # and changes nothing. It prints the oaf_maint password once, on the first run only.
+  bootstrap:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/pg-admin/bootstrap-admin.password); export OAF_BOOTSTRAP_ADMIN_URL=postgresql://postgres:$$pw@postgres:5432/postgres; exec oaf-migrate bootstrap --secrets-dir /run/oaf/secrets"]
+    volumes:
+      - type: volume
+        source: pg-admin
+        target: /run/oaf/pg-admin/bootstrap-admin.password
+        read_only: true
+        volume:
+          subpath: bootstrap-admin.password
+      - oaf-secrets:/run/oaf/secrets
+    networks: [internal]
+    restart: "no"
+
+  # One-shot: the oaf schema's migrations, as the owner login (the only service that
+  # holds its password file), then `oaf-platform-install`: the signed platform packages
+  # the image carries, verified against the release's platform root and stored as M18
+  # installation objects on the files volume. With the all-zeros root it installs nothing.
+  migrate-api:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/secrets/oaf_owner.password); export OAF_DATABASE_URL=postgresql://oaf_owner:$$pw@postgres:5432/oaf; chains=$$(python -c 'import sys; from oaf_api.db.guard.coverage import shipped_modules, static_findings; from oaf_api.db.migrations import MIGRATION_PACKAGES as P; f = static_findings(); f and sys.exit(f); m = shipped_modules(); m or sys.exit(1); print(*[w for k in m for w in (k, P[k])])'); set -- $$chains; [ x$${1:-} != x ] || exit 1; while [ x$${1:-} != x ]; do echo migrate-api: upgrading $$1; oaf-migrate upgrade --module $$1 --migrations $$2; shift 2; done; unset OAF_DATABASE_URL pw; echo migrate-api: installing the platform packages; OAF_DATABASE_HOST=postgres OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf OAF_DATABASE_USER=oaf_owner OAF_DATABASE_PASSWORD_FILE=/run/oaf/secrets/oaf_owner.password exec oaf-platform-install"]
+    environment:
+      OAF_PLATFORM_ROOT_FINGERPRINT: sha256:f702dbc33c5d2e5408c38c45cb1377e0884ff7a08ac839f5e214a714b9321fbd
+      OAF_FILES_DIR: /var/lib/oaf/files
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_owner.password
+        read_only: true
+        volume:
+          subpath: oaf_owner.password
+      - oaf-files:/var/lib/oaf/files
+    networks: [internal]
+    restart: "no"
+
+  # One-shot: `m10_runner`'s migrations, which live in oaf-runner rather than in this
+  # chain (ADR 0010; oaf-api's guard manifest lists the module in `EXTERNAL_MODULES`).
+  # It runs the RUNNER image, because that is the only one holding those scripts, and as
+  # the owner login like `migrate-api`. Emitted only when `release.yaml` pins a runner,
+  # the same gate as the `runner` service, so the pair appear and vanish together.
+  migrate-runner:
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:a6f13e667033230e080575b1e50de7dadf8fbff4297e6279f25069d9a75211ae
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/secrets/oaf_owner.password); export OAF_DATABASE_URL=postgresql://oaf_owner:$$pw@postgres:5432/oaf; exec oaf-migrate upgrade --module m10_runner --migrations oaf_runner.migrations --no-guard"]
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_owner.password
+        read_only: true
+        volume:
+          subpath: oaf_owner.password
+    networks: [internal]
+    restart: "no"
+
+  # One-shot: `m09_orchestrator`'s migrations, which ship in oaf-orchestrator (ADR 0010),
+  # as the owner login, after the api's chain and the runner's -- the order the phase 2
+  # plan fixes. Emitted only when `release.yaml` pins an orchestrator, like its services.
+  migrate-orchestrator:
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:5e904090cb96480658f79ea270ded48e30c56c93035c0be1d6c3251d7f996637
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      migrate-runner:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/secrets/oaf_owner.password); export OAF_DATABASE_URL=postgresql://oaf_owner:$$pw@postgres:5432/oaf; exec oaf-migrate upgrade --module m09_orchestrator --migrations oaf_orchestrator.migrations --no-guard"]
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_owner.password
+        read_only: true
+        volume:
+          subpath: oaf_owner.password
+    networks: [internal]
+    restart: "no"
+
+  # One-shot: `m11_triggers`' migrations, which ship in oaf-triggers (ADR 0010), as the
+  # owner login, last: the phase 2 plan's order is migrate-api, migrate-runner,
+  # migrate-orchestrator, migrate-triggers. Emitted only when `release.yaml` pins triggers.
+  migrate-triggers:
+    image: ghcr.io/openagenticframework/oaf-triggers@sha256:b1e23e1c9590d5b50e4252a63e60a6ffa1dd53b7f0b6419a171f8743dbfdcc4e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      migrate-runner:
+        condition: service_completed_successfully
+      migrate-orchestrator:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/secrets/oaf_owner.password); export OAF_DATABASE_URL=postgresql://oaf_owner:$$pw@postgres:5432/oaf; exec oaf-migrate upgrade --module m11_triggers --migrations oaf_triggers.migrations --no-guard"]
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_owner.password
+        read_only: true
+        volume:
+          subpath: oaf_owner.password
+    networks: [internal]
+    restart: "no"
+
+  # One-shot: `oaf-admin first-boot` (M17 section 2b; phase 1 plan Task 26). It generates
+  # one service token per service, registers each hash in `oaf.service_identities`
+  # (ADR 0020 point 3) and prints the setup link once.
+  #
+  # **Two requirements on that command, not descriptions of it** -- it is not built yet
+  # (oaf-api#133), and the volumes mounted below are its input, so both are this file's
+  # to state. One: write a token for each token directory that is MOUNTED and skip the
+  # rest, because a release emits only the ones its services need and writing into a
+  # directory that is not there exits non-zero, which now stops `api` from starting at
+  # all. Two: never rewrite a token file that already holds one -- a regenerated token
+  # moves the hash while a running reader still holds the old value in memory, and a
+  # second `up` does not recreate a service whose configuration has not changed, so
+  # every internal call would answer 401 until somebody restarted it by hand. Which makes
+  # **the file the source of truth**: a run that wrote a token and then died before the
+  # registration leaves a file whose hash is nowhere, and `never rewrite` plus `do
+  # nothing when the install looks complete` would leave that token unverifiable for
+  # good. So register the hash of whatever the file holds whenever that hash is absent,
+  # and treat a missing FILE as the thing to repair -- absent, it is not a 401 but a
+  # service that cannot start at all.
+  #
+  # **The only writer of a service token**, and that is the whole reason this service is
+  # gated together with the mounts below. A token is usable only once its hash is
+  # registered, and this is the one process that can do both: `secrets-init` runs
+  # `network_mode: none` and can never reach Postgres. Splitting the two would leave two
+  # owners for one secret, and a drift between them reads at runtime as a 401 from
+  # `oaf.verify_service_token` rather than as the install-ordering fault it is.
+  #
+  # Its login is `oaf_firstboot` (oaf-api#133): two EXECUTEs and nothing else, one to
+  # register a service identity and one to mint the `first_run` setup link, the second
+  # only while setup is unfinished -- so once setup completes, this password can do
+  # nothing. Neither `oaf_app` (measured: it can do neither write) nor the owner login
+  # (it can replace any definer) keeps that property. It
+  # holds every token volume whole and writable -- it creates the files the readers mount
+  # by subpath -- and no token of its own, because it calls nobody.
+  first-boot:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+    command: ["oaf-admin", "first-boot"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_firstboot
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_firstboot.password
+      OAF_UI_ORIGIN: ${OAF_UI_ORIGIN:-http://localhost:${OAF_UI_PORT:-8080}}
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_firstboot.password
+        read_only: true
+        volume:
+          subpath: oaf_firstboot.password
+      - oaf-token-api:/run/oaf/tokens/api
+      - oaf-token-auth:/run/oaf/tokens/auth
+      - oaf-token-worker:/run/oaf/tokens/worker
+      - oaf-token-runner:/run/oaf/tokens/runner
+      - oaf-token-orchestrator:/run/oaf/tokens/orchestrator
+      - oaf-token-triggers:/run/oaf/tokens/triggers
+    networks: [internal]
+    restart: "no"
+
+  api:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    user: "0:0"
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_app
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_app.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_AUTH_URL: http://auth:8001
+      OAF_RUNNER_URL: http://${OAF_RUNNER_ADDRESS:-172.28.0.10}:8002
+      OAF_RUNNER_INTERNAL_URL: http://${OAF_RUNNER_ADDRESS:-172.28.0.10}:9000
+      OAF_ORCHESTRATOR_URL: http://orchestrator:8003
+      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000
+      OAF_TRIGGERS_URL: http://triggers:8004
+      OAF_MASTER_KEY_DIR: /run/oaf/master-keys
+      OAF_VAULT_SERVICE_PASSWORD_FILE: /run/oaf/secrets/oaf_vault_service.password
+      OAF_NOTIFY_PASSWORD_FILE: /run/oaf/secrets/oaf_notify.password
+      OAF_ADMISSION_PASSWORD_FILE: /run/oaf/secrets/oaf_admission.password
+      OAF_PLATFORM_ROOT_FINGERPRINT: sha256:f702dbc33c5d2e5408c38c45cb1377e0884ff7a08ac839f5e214a714b9321fbd
+      # A JSON array: the API parses this setting as a list.
+      OAF_ALLOWED_ORIGINS: '${OAF_ALLOWED_ORIGINS:-["http://localhost:${OAF_UI_PORT:-8080}"]}'
+      OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
+      OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
+      OAF_FILES_DIR: /var/lib/oaf/files
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_app.password
+        read_only: true
+        volume:
+          subpath: oaf_app.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_vault_service.password
+        read_only: true
+        volume:
+          subpath: oaf_vault_service.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_notify.password
+        read_only: true
+        volume:
+          subpath: oaf_notify.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_admission.password
+        read_only: true
+        volume:
+          subpath: oaf_admission.password
+      - oaf-master-keys:/run/oaf/master-keys
+      - oaf-files:/var/lib/oaf/files
+      - type: volume
+        source: oaf-token-api
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    configs:
+      - source: engines-descriptor
+        target: /run/oaf/engines.json
+    labels:
+      org.openagenticframework.engines-descriptor-sha256: "534be2b1df9a350effd1fb2b709f65265a05ab11144e09d368020df2efbfa708"
+    ports:
+      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_API_PORT:-8000}:8000"
+    networks: [internal, edge]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # A second entry point of the api image: M1's sign-in, sessions and refresh, under its
+  # own login `oaf_auth` — the only role that may mint a session (ADR 0014, T3). It holds
+  # no M3 code, no master key and no grant on any M3 function (R23, T11), so the
+  # master-key volume is absent here rather than merely unused, and it reads nothing from
+  # the secrets volume but its own login's file. The gateway forwards `/v1/auth/` to it on
+  # the internal network, so it publishes no port.
+  auth:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+    command: ["uvicorn", "oaf_api.auth_app:create_auth_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_auth
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_auth.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      # A JSON array: the process parses this setting as a list.
+      OAF_ALLOWED_ORIGINS: '${OAF_ALLOWED_ORIGINS:-["http://localhost:${OAF_UI_PORT:-8080}"]}'
+      OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_auth.password
+        read_only: true
+        volume:
+          subpath: oaf_auth.password
+      - type: volume
+        source: oaf-token-auth
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    networks: [internal]
+    restart: unless-stopped
+
+  # A second process over the api image: the internal listener of ADR 0020 point 1, which
+  # serves `/internal/<module>/v<major>/...` on port 9000 for the other
+  # services. Callers reach it at `http://api-internal:9000` -- the
+  # service is named after whose listener it is, since it is the api's own second process
+  # and not a module of its own. It serves no public route and publishes no port: the
+  # gateway on `api` is the only way in from outside.
+  #
+  # The api's own login, `oaf_app`: the same image, the same grants and the same password
+  # file, which is what makes a second process of it legitimate. It verifies a caller
+  # through `oaf.verify_service_token` (ADR 0020 point 3), and since oaf-kernel#185 it also
+  # calls out once: the runner's box start asks it for a run's package mounts and package
+  # objects, and it reads which packages the run pins from oaf-orchestrator's `get_run_pins`
+  # under the run's credential. That call presents the `api` identity's token -- the same
+  # file `api` reads, since the declaration names the caller `api` -- and without it both
+  # operations answer 503. The package bytes are M18's, so it holds `oaf-files` as `api`
+  # does. And the release's platform root, which its trust policy pins, as on `api`.
+  #
+  # It also serves M3 to `oaf-auth` (oaf-api#281): sealing and opening a TOTP seed. So it
+  # builds the vault from the same settings as `api` -- the master-key volume, M3's service
+  # login and `oaf_notify`'s. And the admission cache's login, `oaf_admission`, as on `api`
+  # (OpenAgenticFramework#339). It holds the key volume whole and WRITABLE although it
+  # creates no key: the image's entry point sets the directory's mode on every start and
+  # probes that a file can be made in it, and refuses a read-only mount at the mode.
+  api-internal:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    user: "0:0"
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+    command: ["uvicorn", "oaf_api.app:create_internal_app", "--factory", "--host", "0.0.0.0", "--port", "9000"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_app
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_app.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000
+      OAF_MASTER_KEY_DIR: /run/oaf/master-keys
+      OAF_VAULT_SERVICE_PASSWORD_FILE: /run/oaf/secrets/oaf_vault_service.password
+      OAF_NOTIFY_PASSWORD_FILE: /run/oaf/secrets/oaf_notify.password
+      OAF_ADMISSION_PASSWORD_FILE: /run/oaf/secrets/oaf_admission.password
+      OAF_PLATFORM_ROOT_FINGERPRINT: sha256:f702dbc33c5d2e5408c38c45cb1377e0884ff7a08ac839f5e214a714b9321fbd
+      OAF_FILES_DIR: /var/lib/oaf/files
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_app.password
+        read_only: true
+        volume:
+          subpath: oaf_app.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_vault_service.password
+        read_only: true
+        volume:
+          subpath: oaf_vault_service.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_notify.password
+        read_only: true
+        volume:
+          subpath: oaf_notify.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_admission.password
+        read_only: true
+        volume:
+          subpath: oaf_admission.password
+      - oaf-master-keys:/run/oaf/master-keys
+      - oaf-files:/var/lib/oaf/files
+      - type: volume
+        source: oaf-token-api
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    networks: [internal]
+    restart: unless-stopped
+
+  # A third entry point of the api image: the per-module outbox readers and the event-job
+  # loop (architecture section 1; phase 1 plan Task 19b). It reaches an outbox only
+  # through that module's reader definer and jobs only through `oaf.dequeue_job()`, which
+  # mints the `job` credential each one runs under (R38, C9, C53) — no table grant, no
+  # listener of its own and so no port.
+  worker:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+    command: ["oaf-worker"]
+    read_only: true
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_worker
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_worker.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_worker.password
+      - type: volume
+        source: oaf-token-worker
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    networks: [internal]
+    restart: unless-stopped
+
+  # A fourth entry point of the api image: the work phase 1 needs with nobody at the
+  # keyboard — grace-end purge, master-key rotation, the sign-up key worker and the
+  # rate-limit sweep (architecture section 1, Background work). **Owner decision D1
+  # (OpenAgenticFramework#42, decided 2026-10-31): option A** — its own login
+  # `oaf_sweeper` with its own 0400 password file, rather than reusing `oaf_worker`, so
+  # bulk deletion stays away from the login every run touches. `EXECUTE` on exactly those
+  # definers and no table grant; each job takes an advisory lock, so a second sweeper is
+  # safe. No listener and no port.
+  sweeper:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+    command: ["oaf-sweeper"]
+    read_only: true
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_sweeper
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_sweeper.password
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_sweeper.password
+        read_only: true
+        volume:
+          subpath: oaf_sweeper.password
+    networks: [internal]
+    restart: unless-stopped
+
+  # A fifth entry point of the api image: M18's maintenance pass (oaf-api#30, #406) -- the
+  # grace-end tenant byte purge, the installation sweep and the purge-health read -- run
+  # once an hour by the loop below, since the program does one pass and exits. Its own login
+  # `oaf_files_maintenance`, which may execute exactly the purge's definers, and the
+  # object volume, whose bytes it deletes. No token, no vault, no listener and no port.
+  files-maintenance:
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+    command: ["sh", "-c", "trap 'exit 0' TERM INT; while :; do oaf-files-maintenance || echo files-maintenance: the pass exited $$?; sleep ${OAF_FILES_MAINTENANCE_INTERVAL_S:-3600} & wait $$!; done"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_files_maintenance
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_files_maintenance.password
+      OAF_FILES_DIR: /var/lib/oaf/files
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_files_maintenance.password
+        read_only: true
+        volume:
+          subpath: oaf_files_maintenance.password
+      - oaf-files:/var/lib/oaf/files
+    networks: [internal]
+    restart: unless-stopped
+
+  # Its own service token, which M13's `record_installation_audit` on the internal listener
+  # needs: the allowlist audits every write there, and the image refuses to start without it.
+  #
+  # M10's phase 1 slice: the address check and `proxy_fetch`, which every platform-side
+  # fetch of a tenant-supplied address goes through (R18; architecture section 6 row 19,
+  # for M4's key tests). A separate image, so `release.yaml` pins it and this service
+  # exists only when it does. Its listener is internal; the gateway forwards to it.
+  runner:
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:a6f13e667033230e080575b1e50de7dadf8fbff4297e6279f25069d9a75211ae
+    user: "0:0"
+    entrypoint: ["python", "-c", "import os, pwd, stat, sys; s = '/var/run/docker.sock'; os.path.exists(s) and stat.S_ISSOCK(os.stat(s).st_mode) or sys.exit(f'runner start: {s} is not a socket, so this service cannot start a box; mount the container engine socket there'); g = os.stat(s).st_gid; u = pwd.getpwnam('oaf'); os.setgroups([g]); os.setgid(u.pw_gid); os.setuid(u.pw_uid); os.environ['HOME'] = u.pw_dir; print(f'runner start: uid {u.pw_uid} with the group of {s} ({g})', flush=True); os.execvp(sys.argv[1], sys.argv[1:])"]
+    command: ["oaf-runner"]
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+      migrate-runner:
+        condition: service_completed_successfully
+      pull-engines-minimal:
+        condition: service_completed_successfully
+      pull-box-diagnostic:
+        condition: service_completed_successfully
+      pull-box-ingestion:
+        condition: service_completed_successfully
+      pull-box-workflow:
+        condition: service_completed_successfully
+      pull-runner-check:
+        condition: service_completed_successfully
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_worker
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_worker.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_BIND_ADDRESS: ${OAF_RUNNER_ADDRESS:-172.28.0.10}
+      OAF_EGRESS_PLATFORM_NETWORKS: '["172.28.0.0/16","172.30.0.0/16"]'
+      OAF_ALLOWED_BOX_IMAGES: '["ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6", "ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:f2a7f2467cc6b9bcce4fc16d2e60c5569baa3ef77f8014c3df7f91f79252860a", "ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5c18f5b8c75461a7289d52cdc2af1a63998847484c7b758195c7f375148838dc", "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3bc72552aae250ceabd5d8bb4d68469fa895cc821d8cbea143a1861f9131b08d", "ghcr.io/openagenticframework/oaf-workflow@sha256:96ba3fa4f5dccba35146fbf28b2f5d36410cad3ee7db5c1941834f451ecfc8cc"]'
+      OAF_BROKER_CONTAINER_LABELS: '["com.docker.compose.project=${COMPOSE_PROJECT_NAME}","com.docker.compose.service=broker"]'
+      OAF_BROKER_CONTROL_URL: http://${OAF_BROKER_ADDRESS:-172.28.0.11}:8090
+      OAF_BOX_BROKER_URL: http://broker:8080
+      OAF_BOX_API_URL: http://broker:8081
+      OAF_MAINTENANCE_PASSWORD_FILE: /run/oaf/secrets/oaf_runner_maintenance.password
+      OAF_RUNNER_CHECK_IMAGE: busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+      OAF_RUNNER_CHECK_HOST_PORTS: '${OAF_RUNNER_CHECK_HOST_PORTS:-[${OAF_UI_PORT:-8080}]}'
+      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_worker.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_runner_maintenance.password
+        read_only: true
+        volume:
+          subpath: oaf_runner_maintenance.password
+      - type: volume
+        source: oaf-token-runner
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+      # The container engine, for one internal network per run with no host address
+      # (ADR 0019 point 3). This is the only service that gets the socket. It is not
+      # marked read-only: a read-only bind restricts no call a Docker client can make
+      # over it, so `read_only` here would state a limit that does not hold.
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      internal:
+        ipv4_address: ${OAF_RUNNER_ADDRESS:-172.28.0.10}
+      edge: {}
+    restart: unless-stopped
+
+  # The credential broker and its API relay (ADR 0019; oaf-runner#32): a second entry point
+  # of the runner image. A box's model call goes to it on the box's own network, and it
+  # adds the provider key the box never holds, after M01 resolves the box's broker token;
+  # the relay is the box's only path to the public API. It is service `runner` to every
+  # callee, so it reads the runner's token and the runner's login (the egress allowlist).
+  #
+  # Its one listener here is the control listener on 8090, bound to the fixed
+  # address below and called by the runner alone. The box-facing ports are opened per run on
+  # its address on that run's network, which the runner attaches it to, so no box-facing
+  # port is ever open on a compose network. No published port and no engine socket.
+  broker:
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:a6f13e667033230e080575b1e50de7dadf8fbff4297e6279f25069d9a75211ae
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+      migrate-runner:
+        condition: service_completed_successfully
+    command: ["oaf-runner-broker"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_worker
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_worker.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_BIND_ADDRESS: ${OAF_BROKER_ADDRESS:-172.28.0.11}
+      OAF_EGRESS_PLATFORM_NETWORKS: '["172.28.0.0/16","172.30.0.0/16"]'
+      OAF_BROKER_CONTROL_PORT: "8090"
+      OAF_PUBLIC_API_URL: http://api:8000
+      OAF_RELAY_GATEWAY_NETWORKS: '["${OAF_INTERNAL_SUBNET:-172.28.0.0/24}","${OAF_EDGE_SUBNET:-172.28.1.0/24}"]'
+      OAF_BOX_BROKER_URL: http://broker:8080
+      OAF_BOX_API_URL: http://broker:8081
+      OAF_BROKER_STATE_DIR: /var/lib/oaf-broker
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_worker.password
+      - type: volume
+        source: oaf-token-runner
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+      - oaf-broker-journal:/var/lib/oaf-broker
+    networks:
+      internal:
+        ipv4_address: ${OAF_BROKER_ADDRESS:-172.28.0.11}
+      edge: {}
+    restart: unless-stopped
+
+  # M9's two doors (oaf-orchestrator; ruling R11): the public run API on 8003, which the
+  # gateway forwards `/v1/runs` to, and the internal listener on 9000. One process, the image's
+  # default command. The api's login `oaf_app`, which is the one its schema grants the
+  # listeners (its migration 0001); the claim and the lease are the worker's, below. Its
+  # token is the `orchestrator` identity's, shared with the worker. No published port.
+  orchestrator:
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:5e904090cb96480658f79ea270ded48e30c56c93035c0be1d6c3251d7f996637
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+      migrate-orchestrator:
+        condition: service_completed_successfully
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_app
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_app.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_RUNNER_INTERNAL_URL: http://${OAF_RUNNER_ADDRESS:-172.28.0.10}:9000
+      OAF_BOX_BROKER_URL: http://broker:8080
+      OAF_BOX_API_URL: http://broker:8081
+      OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
+      OAF_DIAGNOSTIC_IMAGE: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5c18f5b8c75461a7289d52cdc2af1a63998847484c7b758195c7f375148838dc
+      OAF_INGESTION_IMAGE: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3bc72552aae250ceabd5d8bb4d68469fa895cc821d8cbea143a1861f9131b08d
+      OAF_WORKFLOW_IMAGE: ghcr.io/openagenticframework/oaf-workflow@sha256:96ba3fa4f5dccba35146fbf28b2f5d36410cad3ee7db5c1941834f451ecfc8cc
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_app.password
+        read_only: true
+        volume:
+          subpath: oaf_app.password
+      - type: volume
+        source: oaf-token-orchestrator
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    configs:
+      - source: engines-descriptor
+        target: /run/oaf/engines.json
+    labels:
+      org.openagenticframework.engines-descriptor-sha256: "534be2b1df9a350effd1fb2b709f65265a05ab11144e09d368020df2efbfa708"
+    networks: [internal]
+    restart: unless-stopped
+
+  # The orchestrator's run worker, a second entry point of the same image: it claims a
+  # run, asks the runner for its box and drives it to the end. Its own login `oaf_worker`,
+  # because only that login may execute `oaf.claim_run()` and mint a run credential
+  # (rules.md), so a compromised listener can take no run. It reads the engine descriptor
+  # to find the image a run's engine runs as. No listener, no port.
+  #
+  # **Two of them, and the second one is load-bearing.** A worker claims one run and drives
+  # it to the end -- `run_once` awaits `drive`, whose docstring is "watch the run until it
+  # ends" -- so one worker is a ceiling of one running run per install. Measured 23 Nov
+  # 2026: a long-lived assistant run held the only worker from 10:08:34, a knowledge
+  # ingestion run queued at 10:12:03 was never claimed, and the interface gave up waiting
+  # for the source to read Ready at 10:14:03. The worker was healthy throughout and renewing
+  # its lease every 10 s, so nothing was about to free: the run was simply not finished, and
+  # a queued run waits for a worker rather than for a lease to lapse. The
+  # database was never the limit: `oaf.claim_run()` allows `run_cap_default.cap` = 10
+  # concurrent runs per tenant and claims `FOR UPDATE ... SKIP LOCKED`, so two workers never
+  # claim the same queued run in the same moment -- a narrower promise than it sounds.
+  # a run whose lease lapses IS handed to another worker, deliberately, and fencing is what
+  # makes that safe -- so the guarantee here is against a double claim, not against a run
+  # ever changing hands. The deployment was the limit, at 1 of 10.
+  #
+  # Two is a floor, not a fix for the class: two long-lived runs reproduce it exactly. Nothing
+  # ties this number to the per-tenant cap -- the cap is what one workspace may run, this is
+  # what this installation can run at all, and it is the lower of the two that bites. An
+  # install whose people build in parallel raises `replicas` rather than finding the ceiling.
+  orchestrator-worker:
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:5e904090cb96480658f79ea270ded48e30c56c93035c0be1d6c3251d7f996637
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+      migrate-orchestrator:
+        condition: service_completed_successfully
+    command: ["oaf-orchestrator-worker"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_worker
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_worker.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_RUNNER_INTERNAL_URL: http://${OAF_RUNNER_ADDRESS:-172.28.0.10}:9000
+      OAF_BOX_BROKER_URL: http://broker:8080
+      OAF_BOX_API_URL: http://broker:8081
+      OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
+      OAF_DIAGNOSTIC_IMAGE: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5c18f5b8c75461a7289d52cdc2af1a63998847484c7b758195c7f375148838dc
+      OAF_INGESTION_IMAGE: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3bc72552aae250ceabd5d8bb4d68469fa895cc821d8cbea143a1861f9131b08d
+      OAF_WORKFLOW_IMAGE: ghcr.io/openagenticframework/oaf-workflow@sha256:96ba3fa4f5dccba35146fbf28b2f5d36410cad3ee7db5c1941834f451ecfc8cc
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_worker.password
+      - type: volume
+        source: oaf-token-orchestrator
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    configs:
+      - source: engines-descriptor
+        target: /run/oaf/engines.json
+    labels:
+      org.openagenticframework.engines-descriptor-sha256: "534be2b1df9a350effd1fb2b709f65265a05ab11144e09d368020df2efbfa708"
+    networks: [internal]
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+
+  # The orchestrator's third entry point: M9's tenancy lifecycle consumer. It reads M2's
+  # outbox through M2's reader as `oaf_worker` (A76's grantee) and applies each suspension,
+  # reactivation, deletion or restore through A85 as its own login
+  # `oaf_orchestrator_consumers` (oaf-api#406, oaf-orchestrator#44): two logins, each
+  # with its own password file, each for one call. It calls no other service, so it holds
+  # no token. No listener, no port.
+  orchestrator-consumers:
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:5e904090cb96480658f79ea270ded48e30c56c93035c0be1d6c3251d7f996637
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      migrate-orchestrator:
+        condition: service_completed_successfully
+    command: ["oaf-orchestrator-consumers"]
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_worker
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_worker.password
+      OAF_MAINT_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_orchestrator_consumers.password
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_worker.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_orchestrator_consumers.password
+        read_only: true
+        volume:
+          subpath: oaf_orchestrator_consumers.password
+    networks: [internal]
+    restart: unless-stopped
+
+  # M11's service (oaf-triggers): the trigger API and webhook ingress on 8004, which the
+  # gateway forwards `/v1/triggers` and `/v1/hooks` to, and the internal listener on 9000. One
+  # process, the image's default command. Four logins, each from its own password file;
+  # the api's `oaf_app`, which its schema grants the listeners (its migration 0001);
+  # `oaf_worker` for the webhook handler's no-credential steps
+  # (`oaf.resolve_webhook_endpoint`, `oaf.enqueue_webhook_firing`, `oaf.firing_outcome`) and
+  # to read M2's outbox (A76); and its own two (oaf-triggers#24),
+  # `oaf_triggers_worker` for the schedule loop (A81, the firing-job dequeue and
+  # finish) and `oaf_triggers_maintenance` for the tenancy lifecycle consumer (A89).
+  # Its own token, the `triggers` identity's. No published port.
+  triggers:
+    image: ghcr.io/openagenticframework/oaf-triggers@sha256:b1e23e1c9590d5b50e4252a63e60a6ffa1dd53b7f0b6419a171f8743dbfdcc4e
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+      migrate-triggers:
+        condition: service_completed_successfully
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_app
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_app.password
+      OAF_WORKER_DATABASE_USER: oaf_worker
+      OAF_WORKER_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_worker.password
+      OAF_TRIGGERS_WORKER_DATABASE_USER: oaf_triggers_worker
+      OAF_TRIGGERS_WORKER_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_triggers_worker.password
+      OAF_MAINT_DATABASE_USER: oaf_triggers_maintenance
+      OAF_MAINT_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_triggers_maintenance.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000
+      OAF_PUBLIC_URL: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_app.password
+        read_only: true
+        volume:
+          subpath: oaf_app.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_worker.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_triggers_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_triggers_worker.password
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_triggers_maintenance.password
+        read_only: true
+        volume:
+          subpath: oaf_triggers_maintenance.password
+      - type: volume
+        source: oaf-token-triggers
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    networks: [internal]
+    restart: unless-stopped
+
+  # M11's inbound email (oaf-triggers `smtp`, P4S-29): the SMTP listener an operator points
+  # their MX at, and the intake loop that starts each message's run. Only under the
+  # `inbound-email` profile: `docker compose --profile inbound-email up`.
+  # It publishes host port 25 (OAF_SMTP_PORT) to its 2525, and every RCPT is refused
+  # until the operator sets the mail domain (`PUT /v1/operator/inbound-email`). One login,
+  # `oaf_triggers_worker`: the listener needs no credential (A17 and
+  # `oaf.resolve_email_address` are its definers) and the intake job runs under its bound
+  # credential, so it gets neither `oaf_app` nor `oaf_worker`. The `triggers` identity's token,
+  # for M9's start and M18's attachment store. On `edge` because it publishes a port.
+  triggers-smtp:
+    image: ghcr.io/openagenticframework/oaf-triggers@sha256:b1e23e1c9590d5b50e4252a63e60a6ffa1dd53b7f0b6419a171f8743dbfdcc4e
+    profiles: [inbound-email]
+    command: ["oaf-triggers", "smtp"]
+    depends_on:
+      migrate-api:
+        condition: service_completed_successfully
+      first-boot:
+        condition: service_completed_successfully
+      migrate-triggers:
+        condition: service_completed_successfully
+    environment:
+      OAF_DATABASE_HOST: postgres
+      OAF_DATABASE_PORT: "5432"
+      OAF_DATABASE_NAME: oaf
+      OAF_DATABASE_USER: oaf_triggers_worker
+      OAF_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_triggers_worker.password
+      OAF_TRIGGERS_WORKER_DATABASE_USER: oaf_triggers_worker
+      OAF_TRIGGERS_WORKER_DATABASE_PASSWORD_FILE: /run/oaf/secrets/oaf_triggers_worker.password
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/service.token
+      OAF_API_INTERNAL_URL: http://api-internal:9000
+      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/oaf_triggers_worker.password
+        read_only: true
+        volume:
+          subpath: oaf_triggers_worker.password
+      - type: volume
+        source: oaf-token-triggers
+        target: /run/oaf/tokens/service.token
+        read_only: true
+        volume:
+          subpath: service.token
+    ports:
+      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_SMTP_PORT:-25}:2525"
+    networks: [internal, edge]
+    restart: unless-stopped
+
+  # One-shot, and the reason it exists is that nothing else would pull this image: a box
+  # is started per run by the runner, which creates the container and pulls nothing, so
+  # an image compose never names is an image the daemon does not have when the first run
+  # asks for it. Naming it here makes `up` pull it with every other pin, and the image's
+  # own `--self-test` (the check its publishing workflow runs before the push) makes a
+  # broken image fail here rather than in a run. No network, no volume, no secret.
+  pull-engines-minimal:
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6
+    command: ["--self-test"]
+    network_mode: none
+    restart: "no"
+
+  # One-shot, and the reason it exists is that nothing else would pull this image: a box
+  # is started per run by the runner, which creates the container and pulls nothing, so
+  # an image compose never names is an image the daemon does not have when the first run
+  # asks for it. Naming it here makes `up` pull it with every other pin, and the image's
+  # own `--self-test` (the check its publishing workflow runs before the push) makes a
+  # broken image fail here rather than in a run. No network, no volume, no secret.
+  # Opt-in: only under the `engine-a` profile, because this image is in a private
+  # registry and a default pull would fail a plain `up` for anybody without access to it.
+  # `docker compose --profile engine-a up -d` pulls and checks it. Nothing depends on it,
+  # so a run naming this engine on an install started without the profile fails on an
+  # absent image. With the profile, use `up -d`: `up --wait` reads the exit of a one-shot
+  # nothing waits on as a failure.
+  pull-engines-engine-a:
+    image: ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:f2a7f2467cc6b9bcce4fc16d2e60c5569baa3ef77f8014c3df7f91f79252860a
+    profiles: [engine-a]
+    command: ["--self-test"]
+    network_mode: none
+    restart: "no"
+
+  # One-shot, for the reason `pull-engines-*` exists: the runner starts this image per run
+  # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
+  # volume, no secret.
+  pull-box-diagnostic:
+    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5c18f5b8c75461a7289d52cdc2af1a63998847484c7b758195c7f375148838dc
+    command: ["--self-test"]
+    read_only: true
+    network_mode: none
+    restart: "no"
+
+  # One-shot, for the reason `pull-engines-*` exists: the runner starts this image per run
+  # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
+  # volume, no secret.
+  pull-box-ingestion:
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3bc72552aae250ceabd5d8bb4d68469fa895cc821d8cbea143a1861f9131b08d
+    entrypoint: ["python"]
+    command: ["-c", "import oaf_box.ingestion.task"]
+    read_only: true
+    network_mode: none
+    restart: "no"
+
+  # One-shot, for the reason `pull-engines-*` exists: the runner starts this image per run
+  # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
+  # volume, no secret.
+  pull-box-workflow:
+    image: ghcr.io/openagenticframework/oaf-workflow@sha256:96ba3fa4f5dccba35146fbf28b2f5d36410cad3ee7db5c1941834f451ecfc8cc
+    command: ["oaf-box-diagnostic", "--self-test"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m,mode=0700,uid=10001"]
+    read_only: true
+    network_mode: none
+    restart: "no"
+
+  # One-shot, for the reason `pull-engines-*` exists: the runner starts this image per run
+  # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
+  # volume, no secret.
+  pull-runner-check:
+    image: busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+    command: ["true"]
+    read_only: true
+    network_mode: none
+    restart: "no"
+
+  ui:
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:aa03089e8ad0a254ff1b9480a0c6971136ab4a30f5992c208e2f751cb82d4c46
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      OAF_API_BASE_URL: ${OAF_API_BASE_URL:-http://localhost:${OAF_API_PORT:-8000}}
+    ports:
+      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_UI_PORT:-8080}:80"
+    networks: [edge]
+    restart: unless-stopped
+
+networks:
+  # `internal: true`: no route out through this network. A service here reaches outward
+  # only by being on `edge` too. Here: postgres, bootstrap, migrate-api, migrate-runner, migrate-orchestrator, migrate-triggers, first-boot, api, auth, api-internal, worker, sweeper, files-maintenance, runner, broker, orchestrator, orchestrator-worker, orchestrator-consumers, triggers, triggers-smtp.
+  # On both, and so reaching outward: api, runner, broker, triggers-smtp.
+  # Fixed subnets, rulings RA2 and RA3: see INTERNAL_SUBNET in the generator for the override.
+  internal:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${OAF_INTERNAL_SUBNET:-172.28.0.0/24}
+          # Dynamic addresses only here, never the runner's or the broker's: INTERNAL_IP_RANGE.
+          ip_range: ${OAF_INTERNAL_IP_RANGE:-172.28.0.128/25}
+  edge:
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${OAF_EDGE_SUBNET:-172.28.1.0/24}
+
+volumes:
+  pgdata:
+  pg-admin:
+  oaf-secrets:
+  oaf-master-keys:
+  oaf-files:
+  oaf-broker-journal:
+  oaf-token-api:
+  oaf-token-auth:
+  oaf-token-worker:
+  oaf-token-runner:
+  oaf-token-orchestrator:
+  oaf-token-triggers:
+
+configs:
+  engines-descriptor:
+    content: '{"engines": [{"engine_id": "minimal", "version": "0.1.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6", "optional_events": ["run.llm_call.completed"], "can_resume": true, "supported_settings": [], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": false, "needs_git_checkout": false}, {"engine_id": "minimal", "version": "0.2.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6", "optional_events": ["run.llm_call.completed", "run.tool_call.completed"], "can_resume": true, "supported_settings": ["git"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.3.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6", "optional_events": ["run.llm_call.completed", "run.tool_call.completed"], "can_resume": true, "supported_settings": ["git", "memory.conversation"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.4.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": true, "supported_settings": ["git", "memory.conversation"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "engine_a.claude_code", "version": "0.1.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:f2a7f2467cc6b9bcce4fc16d2e60c5569baa3ef77f8014c3df7f91f79252860a", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": false, "supported_settings": [], "supported_provider_protocols": ["anthropic_messages"], "needs_workspace": true, "needs_git_checkout": false}]}'

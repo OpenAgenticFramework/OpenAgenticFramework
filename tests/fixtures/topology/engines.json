@@ -1,0 +1,21 @@
+{
+  "engines": [
+    {
+      "engine_id": "minimal",
+      "version": "0.1.0",
+      "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "optional_events": [
+        "run.llm_call.completed"
+      ],
+      "can_resume": true,
+      "supported_settings": [],
+      "supported_provider_protocols": [
+        "anthropic_messages",
+        "gemini",
+        "openai_chat"
+      ],
+      "needs_workspace": false,
+      "needs_git_checkout": false
+    }
+  ]
+}

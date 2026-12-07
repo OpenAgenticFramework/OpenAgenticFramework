@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Install or setup problem
+    url: https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/new?template=bug_report.md
+    about: Problems installing or setting up the platform go on the main repository. Not sure which component is at fault? File it there too.
+  - name: Report a security vulnerability
+    url: https://github.com/OpenAgenticFramework/.github/blob/main/SECURITY.md
+    about: Please do not open a public issue for a security problem. Follow the private route in SECURITY.md.
+  - name: Install guide
+    url: https://openagenticframework.github.io/OpenAgenticFramework/operations/install.html
+    about: How to install the platform on one Linux machine with Docker Compose.

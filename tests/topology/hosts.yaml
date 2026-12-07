@@ -1,0 +1,35 @@
+# The separate-hosts topology (ruling T2, phase 2 Task 12): which host runs which service of the
+# generated compose.yaml. Read by tests/topology/topology.py, which turns compose.yaml into one
+# install across these hosts, and by tests/topology/run.sh, the gate that runs it.
+#
+# Four hosts, as the plan names them: the API with its database, the orchestrator, the trigger
+# workers, and the runner with its broker and boxes. Every service of compose.yaml is on exactly one
+# host; the generator refuses a service that is on none or on two, so a service a release adds has
+# to be placed here before the gate runs.
+#
+# `install` is the host the install starts on: it runs the database, the bootstrap, every module's
+# migrations and first-boot, which writes the other hosts' service tokens. The operator then copies
+# each host the files that host's services read (the gate's `distribute` step), and only then are
+# the other hosts started.
+install: api
+
+hosts:
+  api:
+    services: [secrets-init, postgres, bootstrap, migrate-api, migrate-runner, migrate-orchestrator, migrate-triggers, first-boot, api, auth, api-internal, worker, sweeper, files-maintenance, ui]
+  orchestrator:
+    services: [orchestrator, orchestrator-worker, orchestrator-consumers]
+  triggers:
+    services: [triggers, triggers-smtp]
+  runner:
+    services: [runner, broker, pull-engines-minimal, pull-engines-engine-a, pull-box-diagnostic, pull-box-ingestion, pull-box-workflow, pull-runner-check]
+
+# The address variables compose.yaml writes a service's fixed address with, and whose address each
+# is (ADR 0020 point 8: addresses come from the deployment).
+addresses:
+  OAF_RUNNER_ADDRESS: runner
+  OAF_BROKER_ADDRESS: broker
+
+# Settings that name an address a service hands on rather than dials: the box's own view of the
+# broker, which the orchestrator passes into a run and never calls itself. They are left as they
+# are and open no path between hosts.
+not_dialled: [OAF_BOX_BROKER_URL, OAF_BOX_API_URL]

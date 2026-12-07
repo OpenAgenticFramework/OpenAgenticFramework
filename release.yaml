@@ -1,0 +1,2003 @@
+# One platform release: every piece by version, image digest and the oaf-kernel version it was
+# built against ("none" for a piece with no kernel dependency). ADR 0021 point 1. `kernel:` is
+# `X.Y.Z` for a build at the kernel tag vX.Y.Z, or `X.Y.Z+<40-hex commit>` for a build at a kernel
+# commit pinned by `rev`, where vX.Y.Z is the highest tag that commit descends from
+# (OpenAgenticFramework#201); CI's dependents job verifies both forms against the kernel's history.
+# compose.yaml is generated from this file and CI fails on any difference:
+#   python3 -I scripts/gen_compose.py release.yaml > compose.yaml
+# Digests are read from the registry or the image build log, never typed; from P1-45 the
+# propose-release workflow writes them. ui: its `v*` tag's image run; api, runner,
+# engines-minimal, orchestrator, triggers and box-diagnostic: the images their repositories publish on every
+# push to main (version `X.Y.Z+<short commit>`, X.Y.Z the highest tag the commit descends from, or
+# the package's own version where the repository has no tag). runner-check: a public image, its
+# digest confirmed against the registry. Each digest is read from its run's build log (below).
+# From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
+# `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
+# typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
+release: 2026.12.3
+# Every piece that carries a kernel version is built against this oaf-kernel or later, or the
+# generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
+# the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
+# same way, from that kernel. tests/test_release_manifest.py pins the value.
+kernel_floor: 0.7.0
+# The platform root (M03 section 8, rulings P3S-1; ADR 0018's key encoding), which oaf-api pins by
+# default with the platform publisher `oaf` approved for it, and without which oaf-api from
+# oaf-api#466 on refuses to start (OAF_PLATFORM_ROOT_FINGERPRINT, on `api` and `api-internal`).
+# oaf-box's release workflow signs `oaf/builtin` and `oaf/assistant` with this root (secret
+# OAF_PLATFORM_ROOT_KEY in oaf-box's `release` environment, its fingerprint the variable
+# OAF_PLATFORM_ROOT_FINGERPRINT; oaf-box docs/development.md). This value equals that variable, and
+# was checked against the public half of the key the owner holds (OpenAgenticFramework#590). The
+# signed packages are oaf-box release v0.3.0's (run 47376420597, commit 9e2f79b: oaf/assistant
+# 0.12.0, oaf/builtin 0.1.3), carried by the `api` image below, which the migrate step's `oaf-platform-install` verifies against this root.
+# Until 3 Dec 2026 this was the all-zero placeholder, which makes the installer install nothing.
+platform_root_fingerprint: sha256:f702dbc33c5d2e5408c38c45cb1377e0884ff7a08ac839f5e214a714b9321fbd
+pieces:
+  postgres:
+    version: 0.8.0-pg16
+    image: pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9
+    kernel: none
+    # Postgres 16 with pgvector 0.8.0 (oaf-kernel#185's pins; glue#77's release-pin gate): oaf-api
+    # from oaf-api#459 on creates the `vector` extension at bootstrap, as the administrator, and its
+    # migrations need it, so no api pin at or after that merge runs on plain postgres:16. The same
+    # server major, so an existing pgdata volume is read unchanged. Digest read from the registry
+    # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
+    # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
+  api:
+    version: 0.8.4+c43e174
+    commit: c43e17440dd6a0d3372c76a9ec1ab8eac30422e8
+    image: ghcr.io/openagenticframework/oaf-api@sha256:d48e2c3d4e06a235af2bef30d045d1ab2379d428d7552918a5d27fa66cb01d1e
+    # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
+    # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
+    # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
+    # oaf-api main at be4ae73: getWorkflow's ETag carries the latest test, so a poll sees a test end (#779, oaf-api#725). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47270740961. Earlier pin:
+    # oaf-api main at 24db0a2: the image carries the signed platform packages of oaf-box release v0.2.0 (oaf/builtin 0.1.3, oaf/assistant 0.11.0, run 47254190015) under /usr/share/oaf/platform-packages, which the migrate step installs against platform_root_fingerprint above (#590, oaf-api#724). No code change; kernel 562ad87 unchanged. Image run 47257167538. Earlier pin:
+    # oaf-api main at a77d83a: M08 publish asks M4 as the person for a quick agent, and the refusal names step, setting and rule (#769, oaf-api#722); kernel 562ad87: a refused quick agent names its step, setting and rule (oaf-kernel#353), a webhook's body is one item (oaf-kernel#352, #768, oaf-api#723). Image run 47229810549. Earlier pin:
+    # oaf-api main at e1db16b: kernel 3db0f61, recipe search reads a request's direction from its verb (oaf-kernel#351, #349, oaf-api#721). Image run 47197061482. Earlier pin:
+    # oaf-api main at f0c99ad: a connection test no longer reads Working for a key it never checked (#757, oaf-api#720). Kernel 51cd737 unchanged. Image run 47139694970. Earlier pin:
+    # oaf-api main at ea8c8a1: the assistant asks to publish only after reading the test result (#750, oaf-api#719). Kernel 51cd737 unchanged. Image run 47100412817. Earlier pin:
+    # oaf-api main at 5dbed31: M08 listRecipes and the assistant's recipe search, the per-case prompt rules become recipes (#743, oaf-api#718), kernel 51cd737. Image run 47063569283. Earlier pin:
+    # oaf-api main at 0b6368e: act without asking switches itself off 24 hours after it was turned on (#572, oaf-api#716), kernel b3a52f7 (oaf-kernel#347). Image run 47051492155. Earlier pin:
+    # oaf-api main at cda2ee4: secrets assigned to agents and workflows, release 2 (#671 slice 1c, oaf-api#710); act without asking over HTTP only from an admin's own session (#572, oaf-api#713); a files.* package tool needs no git setting and the assistant says when hosts limit an agent (#740, oaf-api#714); the prompt collects several feeds in one scheduled run and waits for a test run (#741, oaf-api#715); an unusable output_schema refused at the write (oaf-api#709); the input-schema refusal says the installation turned it off (#704, oaf-api#706); the master-key refusal names its file (oaf-api#712); kernel bd7d817: node-kind texts for a watcher, write_file and data.code (oaf-kernel#346, #344, #345, oaf-api#717). Image run 47046959151. Earlier pin:
+    # oaf-api main at af58b58: the M15 prompt publishes a workflow's agent before asking for its test (#733, oaf-api#707), kernel 7d21bf0: agent.quick states QuickAgent's fields (oaf-kernel#342, #341, oaf-api#711). Image run 47017388659. Earlier pin:
+    # oaf-api main at 66ffe0e: imap_smtp brokered over the mail routes, never injected (#668, oaf-api#700), kernel c9a5643. Image run 46995457865. Earlier pin:
+    # oaf-api main at 6529165: secret assignments enforced, release 1 (#671 slice 1b, oaf-api#698), uploads stream under a per-tenant write limit (oaf-api#696), github.com's host keys pinned (oaf-api#699), CLA auto-sign (oaf-api#697), kernel c498c2a: the M08 draft check reads a mapped edge's keys (oaf-kernel#336, oaf-api#701). Image run 46978616109. Earlier pin:
+    # oaf-api main at d7f9bd5: draft gate and range reads (oaf-api#694, #684). Image run 46698933444. Earlier pin:
+    # oaf-api main at 56cbb02: kernel 67dfc18, an idle connection is dropped before its callee closes it (oaf-kernel#329). Image run 46672094424. Earlier pin:
+    # oaf-api main at 70ab613: the prompt says a tool step reaches a site through its connection (#671). Image run 46658602636. Earlier pin:
+    # oaf-api main at 7fd1d52: the assistant publishes and tests with its person's own connections (oaf-api#686), a step may name its tool's package (#691), http_bearer connections (#687). Image run 46653969440. Earlier pin:
+    # oaf-api main at b6f7265: a step's connection must fit its tool (#671, oaf-api#685). Image run 46644794545. Earlier pin:
+    # oaf-api main at 7d22a21: OpenRouter prices (#653, oaf-api#680), what a workflow tool step cannot do and the connection test's reason (#704, oaf-api#681). Image run 46619233591. Earlier pin:
+    # oaf-api main at ffc5bb0: M04 listModels and the model-list prompt (#653), file outputs (#655), trigger start and stop (#657), build chats (#664), test runs check connections (oaf-api#661), connection form (#667). Kernel 6121282. Image run 46480555816. Earlier pin:
+    # oaf-api main at 62ae093: #642 change classify from any build chat, #645 structured agent input + rule 12, #649 unreachable steps and output gate, #652 test snapshot read, #656 triggers. Kernel a84cbd4. Earlier pin:
+    # oaf-api main at cfe9508: #627 workflow test runs, classify_change and trigger audit actor; #611 first-message language; #628 publish gate and one build target; #634 change without asking; #637 turn budget. Kernel 16c1ddf. Earlier pin:
+    # oaf-api main at cc32d9f: #597 next-version drafts and roll back, #598 catalogue/import/preview/free hosts/web tool codes, #601 prompt, #612 trigger samples. Kernel 734d221. Earlier pin:
+    # oaf-api main at 909ffd4: #611 reply language + approval wording, #593 input_schema (behind OAF_AGENT_INPUT_SCHEMA), #598 catalogue (#627, #628), #591 waivers. Kernel 463dc86. Earlier pin:
+    # oaf-api main at fa82134 (oaf-api#623, OpenAgenticFramework#572): **a test run the
+    # act-without-asking setting approved is started** -- M6's and M8's early approval check before
+    # a test run kept its own list of who may have approved, which lacked `setting`, so every
+    # auto-approved agent or workflow test run was refused `pending_action.not_approved`. The list
+    # now matches M9's `CONSUMABLE_BY`. No migration. Kernel unchanged (28c93b3). Image run
+    # 46092633125, `headSha` fa82134, digest from `containerimage.digest`. It carries 91a56b4
+    # (below). Earlier pin:
+    # oaf-api main at 91a56b4 (oaf-api#616, OpenAgenticFramework#569): **the onboarding profile keeps
+    # one suggestion of what to build** -- `onboarding_profiles.suggestion` (m15 0007, after
+    # 0006_workspace_settings; jsonb with a CHECK on its kind), `{kind, title, request}` on
+    # `getOnboardingProfile` / `saveOnboardingProfile`; a skip wins first and clears it (counting no
+    # question), `question_asked` with it is `request.validation`, a completing save sets it (null
+    # when absent). The shipped prompt asks for it only when `onboarding.save_profile` offers the
+    # field (oaf-box f5f06f8, pinned with it). Home clears it with the normal save. Kernel 28c93b3
+    # (oaf-kernel#285). Image run 46085229426, `headSha` 91a56b4, digest from its push line. Earlier
+    # pin:
+    # oaf-api main at 64315e4 (oaf-api#622, CI on hosted runners only), on top of e703529
+    # (oaf-api#620, OpenAgenticFramework#572): **the workspace's act-without-asking setting** --
+    # `GET/PUT /v1/assistant/settings` (PUT admin+, session only), `workspace_settings` (m15 0006,
+    # refusing wall, purge replaced in place), each change audited as `assistant.settings.updated`
+    # in the same transaction, the effective state off once the enabling admin loses the role, and
+    # `AssistantDefinition.act_without_asking(enabled_by, enabled_at, targets)` read at every call;
+    # the m09 guard artefact gains 0004c. Kernel 71b6698 (oaf-kernel#287). Image run 46077412994,
+    # `headSha` 64315e4. It carries aa39e2f (below). Earlier pin:
+    # oaf-api main at aa39e2f (oaf-api#619, OpenAgenticFramework#573): **a draft model M4 does not
+    # know is refused naming the providers** -- `updateAgentDraft` with a changed `model` asks M4
+    # (as the person) and answers an unknown or malformed provider id, or an unknown model, with
+    # `request.validation` 400 and details `{field, reason, expected_fields, providers: [{id, name}]}`
+    # (M06 amendment 2026-11-27, glue#576). An unchanged model is not re-checked. The provider list
+    # comes from M4's in-process `provider_names`, so the assistant's run sees it. No migration, no
+    # new setting. Image run 46066766046, `headSha` aa39e2f, digest from `containerimage.digest`.
+    # It carries 7881972 (below). Earlier pin:
+    # oaf-api main at 7881972 (oaf-api#618, OpenAgenticFramework#573: a new agent takes the
+    # assistant's model when no new-agent default is set), on top of 99b3309 (oaf-api#617,
+    # OpenAgenticFramework#571), two commits on from e59ac65; kernel unchanged (db7e923). **Owner
+    # decision A: M15 serves `safe_after_untrusted` on every draft tool** (contract M15 amendment
+    # 2026-11-27, glue#574): after outside content a draft edit no longer asks per call; create keeps
+    # asking. Safe in either order with the orchestrator below (an older gate only keeps forcing the
+    # setting off). No migration, no new setting. Image run 46056753825, `headSha` 7881972, digest
+    # from the `containerimage.digest` line. (The image run of 99b3309 was cancelled by #618's push.)
+    # Earlier pin e59ac65, its reason kept:
+    # oaf-api main at e59ac65 (oaf-api#615, OpenAgenticFramework#562): **M08's follow reads are
+    # decided as the publish they serve.** `current_published` / `trigger_nodes` with
+    # `operation_id=publishWorkflow` check `workflow.publish` on the workflow inside that operation,
+    # live version only; any other operation is `auth.forbidden`, a job is refused, and with no
+    # operation nothing changes (M08 amendment 2026-11-27, glue#563). Kernel db7e923
+    # (oaf-kernel#284). Pinned with oaf-triggers e9c0a37, which sends the field. No migration, no
+    # new setting. Image run 45997918112, `headSha` e59ac65, OCI index digest from its push line.
+    # Earlier pin:
+    # oaf-api main at f28bf47 (oaf-api#614, for oaf-api#610): **the gateway never resolves a bearer on
+    # the cookie-authenticated auth calls it forwards** (refreshSession, logout, logoutEverywhere);
+    # they are limited per address and the bearer still goes up, where logout revokes it. Hardening:
+    # on the real processes an expired bearer plus the cookie already refreshed (tests/m17), so the
+    # tester's refresh 401 with no oaf-auth line stays open on #610. No migration, no dependency or
+    # kernel change. Image run 45984619949, `headSha` f28bf47, digest from the job's own log.
+    # Earlier pin d8a9eaa, its reason kept:
+    # oaf-api main at d8a9eaa (oaf-api#613, for oaf-orchestrator#152): **an assistant run can store
+    # its workspace snapshot**, so an idle assistant conversation is paused and gives its worker up.
+    # M18 took a run credential's run from `ctx.actor`, which for an assistant run is the user it
+    # acts for, so `create_run_file` answered 403 and every idle pause failed at the snapshot
+    # (measured on the tester 2026-11-27: `box.snapshot_failed` every idle period, the builder run
+    # `running` 4m40s idle). It now takes the run from M1's record of the credential, never from
+    # the request; a credential reaches its own run's files only. Kernel unchanged. Image run
+    # 45954366867, `headSha` d8a9eaa, digest from the `image` job's `containerimage.digest` line.
+    # Earlier pin 237e233, its reason kept:
+    # oaf-api main at 237e233 (oaf-api#612, for oaf-api#610: the gateway's forwarding client keeps no
+    # cookie jar), on top of ba709db (oaf-api#611, for OpenAgenticFramework#548), two commits on from
+    # 15fdd79; kernel 24c1555 -> 0a03964 (oaf-kernel#282). **The request tools carry
+    # `safe_after_untrusted`** (contract M15 amendment 2026-11-27, glue#549): after the model reads
+    # outside content (a test run's result through `runs.get`), the request and confirming calls of
+    # `agents/workflows.request_publish` and `agents/workflows.request_test_run` no longer ask per call;
+    # the card stays the decision. **And the prompt keeps a workflow build on the workflow request
+    # tools.** **Needs the orchestrator pinned below (#153) up first**: an orchestrator on kernel
+    # 24c1555 refuses a definition carrying that setting, which fails every assistant run. No new
+    # migration or setting. Image run 45947628891,
+    # `headSha` 237e233, digest from the `image` job's `containerimage.digest` line.
+    # Earlier pin, its reason kept:
+    # oaf-api main at 15fdd79 (oaf-api#607, for OpenAgenticFramework#529), one commit on from
+    # 5f5e6c7; kernel c9a7d61 -> 24c1555 (oaf-kernel#280, also carrying #281). **M15 serves
+    # `approval_off` for the four request tools** (`agents.request_publish`,
+    # `workflows.request_publish`, `agents.request_test_run`, `workflows.request_test_run`; contract
+    # M15 amendment 2026-11-26, glue#533): building and publishing an agent with the assistant asks
+    # for `agents.create` and the change cards only. `safe_after_untrusted` stays off. With kernel
+    # #281 the OpenAPI document gains graph reason `agent_task_missing`, so a draft save reports it.
+    # **Needs the orchestrator pinned below (662ae1a)**: an older orchestrator refuses a definition
+    # carrying those settings. No new migration or setting. Image run 45929350853, `headSha`
+    # 15fdd79, digest from the `image` job's `containerimage.digest` line.
+    # Earlier pin 5f5e6c7, its reason kept:
+    # oaf-api main at 5f5e6c7 (oaf-api#609, for OpenAgenticFramework#534: the assistant's prompt says
+    # an agent step takes its message from the mapped task), on top of d559019 (oaf-api#608, for
+    # oaf-orchestrator#147), carrying e5e080a (#603),
+    # fa3a558 (#604, what glue#528 pins) and 3a0f773 (#606, CORS If-None-Match); kernel ca93479 ->
+    # c9a7d61 (oaf-kernel#278, #279). **Idle assistant conversations give their worker up**
+    # (contract amendments 2026-11-26, glue#532): the assistant's definition serves
+    # `idle_pause_s` 90, and an onboarding conversation ends once a save completes the profile
+    # (`completed_at`, m15 0005): its definition read and its messages answer
+    # `assistant.conversation_closed`. **Needs the orchestrator pinned below** (oaf-orchestrator#149):
+    # an older orchestrator fails such a run at a claim instead of ending it. The guard pins m09
+    # 0004b (oaf_worker may execute A30). Image run 45923708454, `headSha` 5f5e6c7, digest from the
+    # `image` job's `containerimage.digest` line.
+    # Earlier pin fa3a558 (glue#528), its reason kept:
+    # oaf-api main at fa3a558 (oaf-api#604, for oaf-api#602), on top of e5e080a (oaf-api#603, for
+    # oaf-api#599, so this pin also carries what glue#526 pins). **The assistant's draft writes take
+    # the edit lock** (contract amendment 2026-11-26, glue#524): `updateAgentDraft` and
+    # `updateWorkflowDraft` from the assistant's run, and its confirmed `publishWorkflow`, take a free,
+    # lapsed or own lock for its user, so an approval wait longer than the 120 s lease, or the user's
+    # Done, no longer makes its next write `agent.lock_not_held`; another user's live lock still
+    # refuses. Renew and release from the run are no longer `agent.not_found`. The prompt stops telling
+    # the assistant to hold and release the lock. Image run 45906259377, `headSha` confirmed as
+    # fa3a558, digest from the `image` job's own log.
+    # oaf-api main at 338fa58 (oaf-api#601; oaf-api#600), one commit on from 02a0dbe. **Onboarding
+    # starts on its own**: `start_conversation` queues one kickoff input for an `onboarding`
+    # conversation (after the run id is committed), and `listAssistantTurns` hides it from every
+    # reader but the run. **And it asks without per-call approval**: kernel 3ce5cd5 -> ca93479
+    # (oaf-kernel#277), so M15 serves `approval_off` for `onboarding.ask` and
+    # `onboarding.save_profile`. Needs the orchestrator pinned below (99203fd) up first. No new
+    # migration or setting. Image run 45892528109, `headSha` confirmed as 338fa58, digest from the
+    # `image` job's own log. Earlier pin 02a0dbe, its reason kept:
+    # oaf-api main at 02a0dbe (oaf-api#598), one commit on from 674438f. **The node catalogue says
+    # a code node is Python** (OpenAgenticFramework#514): kernel 2e4e04a -> 3ce5cd5 (oaf-kernel#276)
+    # describes `data.code`'s `source` - Python 3.12, `run(item)` / `run(items)` by the node's mode,
+    # return shapes, importable packages, the `oaf` file helper, no network - and `listNodeKinds`
+    # serves it as it is, so the assistant stops writing JavaScript there. Also carries
+    # oaf-kernel#275, already the orchestrator's kernel. Image run 45814252739, `headSha` confirmed
+    # as 02a0dbe, digest from the `image` job's own log.
+    # Earlier pin 674438f, its reason kept:
+    # oaf-api main at 674438f (oaf-api#596, for oaf-api#594): **the assistant's workflow test run
+    # spends its approval only once M9 has started the run**, so a refused start leaves the person's
+    # approval unused, and M08's `get_test_snapshot` lets the assistant run read the snapshot for its
+    # user (`workflow.edit` decided for that user while `startWorkflowTestRun` is served). Also
+    # carries oaf-api#597 (a restored install registers its own service tokens, oaf-api#593). Kernel
+    # 2e4e04a unchanged; image run 45789901749, `headSha` confirmed as 674438f, digest from its log.
+    # **Needs the orchestrator pinned below** (oaf-orchestrator#144): with an older orchestrator the
+    # start is still refused `run.child_not_pinned`, now without spending the approval.
+    # Earlier pin 02e527c, its reason kept:
+    # oaf-api main at 02e527c (oaf-api#595), two commits on from 492b427 (also oaf-api#592: a restore of a backup holding the
+    # vector extension succeeds).
+    # **Kernel 05b95d1 -> 2e4e04a (oaf-kernel#274): M15 serves `approval_off` for the workflow
+    # draft tools** (OpenAgenticFramework#508): `workflows.add_node`, `remove_node`,
+    # `connect_nodes`, `disconnect`, `set_mapping`, `lock`; `safe_after_untrusted` stays off;
+    # create, request_test_run and request_publish keep their approval. **Needs the orchestrator
+    # pinned below (549afb7) or later**, which accepts those settings. Image run 45785618304,
+    # `headSha` confirmed as 02e527c, digest from the `image` job's own log.
+    # Earlier pin 492b427, its reason kept:
+    # oaf-api main at 492b427 (oaf-api#590), one commit on from a9a99db. **Kernel a1c9649 ->
+    # 05b95d1 (oaf-kernel#273): a stored tool result may carry `untrusted`**, the verdict the engine
+    # acted on (OpenAgenticFramework#456, M04/M07 *Amendments (2026-11-25)*). This image validates
+    # the turns it stores with the kernel's `Message`, so it must carry the field before the engine
+    # pinned below writes it. **Roll forward only** past this pin: a turn holding a verdict is
+    # refused by an older api. Also carries oaf-kernel#270-#272.
+    # Image run 45758840351, `headSha` confirmed as 492b427, digest from the `image` job's own log.
+    # Earlier pin a9a99db, its reason kept:
+    # oaf-api main at a9a99db (oaf-api#589), one commit on from 8e50cd0. **The assistant keeps an
+    # agent that writes for a person on text.** Its prompt said only "an agent that must answer in
+    # a fixed format" gets an output schema; asked for "one bullet per item, with its title and
+    # link", it gave the RSS digest a schema of `items` objects, so the test run answered JSON
+    # under `data` and the saved test, which reads bullets under `answer`, recorded
+    # `testformat.schema_mismatch` on the 78b441f phase 3 run. The prompt now says a schema is for
+    # fields a program reads. Prompt text only; kernel unchanged.
+    # Image run 45742471165, `headSha` confirmed as a9a99db, digest from the `image` job's own log,
+    # and the image's revision label read back as a9a99db.
+    # Earlier pin 8e50cd0, its reason kept:
+    # oaf-api main at 8e50cd0 (oaf-api#588, oaf-api#587). **A saved test result is recorded when
+    # the run ends.** The run-end consumers read the run id and kind from M9's own event reader, so
+    # an agent test run's end now reaches M6 and its saved test results are completed instead of
+    # staying `pending` (oaf-api#588). An agent with an output schema may be tested and published
+    # on a model with tool calling: the kernel meets the schema with one forced tool call, so the
+    # native mode is no longer required, so an Anthropic or OpenRouter model is no longer
+    # refused `agent.model_lacks_capability` for it (oaf-api#587).
+    #
+    # Image run 45647688412, `headSha` confirmed as 8e50cd0, digest from the `image` job's own log.
+    # oaf-api main at 75ba06c (oaf-api#586). **The approval card lists the hosts a draft may
+    # reach.** The assistant may now set `allowed_hosts` on a draft (oaf-box#61); they take effect
+    # only once a person approves the test run or publish, and the card shows them. A host a
+    # published version lacks is refused `agent.confirmation_required`. Image run 45610695684,
+    # `headSha` confirmed as 75ba06c, digest from the `image` job's own log.
+    # oaf-api main at 197b3c6 (oaf-api#583, oaf-api#584). **The assistant's test-run start is no
+    # longer refused, and it leaves notes memory off on an engine without it.** The internal
+    # listener's authorizers now declare the operation table, so the assistant's call to start a
+    # test run is authorized (oaf-api#583). Both assistant prompts say to leave `memory.notes` off
+    # unless the engine lists it: minimal@0.4.0 does not, and M6 refused the test run and the
+    # publish with `agent.setting_unsupported` (oaf-api#584).
+    #
+    # Image run 45563780586, `headSha` confirmed as 197b3c6, digest from the `image` job's own log.
+    # oaf-api main at 235b8b0 (oaf-api#582). **The assistant's test-run approval is used only after
+    # the start, and its confirmed publish takes the user's lock.** The approval was spent inside
+    # the snapshot's transaction, before M9 started the run, so every refused start cost an approval
+    # and the model had to ask again. It is now checked first and used after M9 starts the run,
+    # keyed `agent-test-run:<approved_action_id>` so one approval starts at most one run. The
+    # confirmed `publishAgent` from the assistant's run takes the on-behalf-of user's lock in its
+    # own transaction when no other user holds it live, so a lease that lapsed while the person was
+    # approving no longer refuses the publish. `get_test_snapshot` admits the assistant's run
+    # credential for its own test snapshot (`agent.test` for its user), which M9 needs to start it.
+    #
+    # Image run 45553635698, `headSha` confirmed as 235b8b0, digest from the `image` job's own log.
+    # oaf-api main at b99b705 (oaf-api#581). **The step that spends an approval no longer answers
+    # 500.** `_OrchestratorActions` called `consume_approved_action` without an idempotency key,
+    # and the kernel client refuses a mutating call that has none:
+    # `TypeError: consume_approved_action is mutating: bind a key with idempotency_key(...)`, so
+    # `POST /v1/agents/{id}/test-runs` returned 500 (4 times on the 89c42bb phase 3 run). The box
+    # read that as an unknown outcome and no agent was published. It now binds a per-request key,
+    # and `cancel_runs_of`, which had the same gap, does too.
+    #
+    # Image run 45528772115, `headSha` confirmed as b99b705, digest from the `image` job's own log.
+    # oaf-api main at 99561aa (oaf-api#580). **An agent a person chats with needs conversation
+    # memory on.** Every agent the assistant built was unchattable and neither assistant prompt
+    # mentioned memory: `memory.conversation` is off by default, so Send is refused
+    # `agent.memory_off` (409) -- and because a thread's turns are written by a **succeeded** run,
+    # a refused one writes none, so the conversation renders completely empty, without even the
+    # person's own message. Three passes reported that as a broken chat screen; it is the correct
+    # rendering of a refused run. Measured on the kept phase 3 stack: `memory_conversation` false
+    # on all nine agents built, and no mention of memory in either prompt file.
+    #
+    # Both prompts now say to turn it on and what off costs, and `memory.conversation` carries the
+    # same warning in the schema the assistant is handed -- a model that skips the instruction may
+    # still read the field, and the two fail independently. Asserted per language, because one
+    # assertion over both files passes when `es` is the file missing it.
+    #
+    # `DEFINITION_VERSION` stays at 2: its own comment records that bumps are shape changes, and
+    # the tools, operations and modes are untouched.
+    #
+    # Image run 45407917510, `headSha` confirmed as 99561aa, digest from the `image` job's own log
+    # and asserted distinct from the ui's below.
+    kernel: 0.8.0+dbdccffad77a35013d089a48a6f888d6921bdb9d
+    # oaf-api main at 7217f60 (oaf-api#579). **A run may add a tool and may never grant an
+    # unattended one.** oaf-api#488 refused every `tools` write from a run credential, which
+    # blocked `agents.add_tool` outright -- and the assistant's job is building an agent, so an
+    # agent with no tool does nothing. Measured on the live haiku build: 39 x
+    # `PATCH /v1/agents/{agent_id}` 403, audited `agents.tool.change_refused` 39 times, the
+    # assistant retrying until the provider rejected the key, so the run ended `engine.llm_error`
+    # three layers from its cause.
+    #
+    # What #488 protects is only the two flags: `approval_off` and `safe_after_untrusted` declare a
+    # tool runs **unattended**, and a run able to set either could switch off its own gate. With
+    # both false every write/act call still opens a `tool_approval` for a person, and publish is
+    # approved and shows the tools, so a person sees the list twice before any of it can act.
+    # Either flag true is now `agent.tool_approval_not_a_runs_to_set`; a `tools` write from any
+    # other run stays `auth.forbidden`. Contract OpenAgenticFramework#470.
+    #
+    # Narrower than the ruling on purpose, and the contract says so: the actor on this path is the
+    # **person** the assistant acts for, so their ceiling already applies, and M6 cannot resolve a
+    # run to its agent without a call into M9 that does not exist (oaf-api#52).
+    #
+    # Image run 45369264445, `headSha` confirmed as 7217f60, manifest digest from the `image` job's
+    # own log, where `containerimage.digest` and the pull-back `Digest:` agree on one value.
+    #
+    # Earlier pin 29c2a6d (oaf-api#578). **The outside door passes the stored call.**
+    # `beginOperation`'s body is re-declared in M12 rather than taken from the kernel's
+    # `OperationIntent`, and it is `extra="forbid"` -- so `proposed_call`, known to the kernel, the
+    # orchestrator and the engine, was **refused at the door**. Every write/act call would have
+    # failed on its first write for a reason in none of those three.
+    # **Three repositories were enumerated for this rollout and this one was not.** A door that
+    # re-declares a shape is invisible to a grep for the contract type, which is how two sessions
+    # building the two halves produced the same three-repo list. A sweep of all six repositories
+    # then confirmed the door is the only such re-declaration.
+    # The outbound half needed nothing of its own: `RunOperationPage` is `Page[LedgerEntry]`, so the
+    # kernel bump gives its items the field **and** the kernel's validator refuses a page carrying
+    # one -- a proposed call is model-generated text about to be executed, so it is outside content
+    # exactly as a ledger result is, and a box reads one by key.
+    # `openapi/v1.json` is regenerated, and the tests assert on the **published document**: the
+    # model accepted the field while the document did not name it, and a field the schema does not
+    # name is one no caller knows it may send.
+    # (That pin:) image run 45300597404, `headSha` confirmed as 29c2a6d, digest agreed by two lines
+    # of that job's log. Kernel moves 7c993cb -> a1c9649. Also carries oaf-api#577, the published
+    # migration chain describing M9's proposed-call revision.
+    # Earlier pin 07fec63 (superseded; its reason kept rather than deleted), image run 45144846339.
+    # (Its reason, kept:) oaf-api main at 07fec63, image run 45144846339, `headSha` confirmed. The
+    # digest is agreed by two independent lines of that job's log: the `DIGEST:` the build step set
+    # and the `Digest:` the verification pull read back.
+    # **M15 now serves the approval settings, and this is the half that makes the release do
+    # anything** (oaf-api#576, contract glue#456 / glue#458, field oaf-kernel#265, gate
+    # oaf-orchestrator#138). Until M15 emits them the map is empty and every tool stays gated, so
+    # the other three merges are inert without this one.
+    # `draft_tool_settings` returns `approval_off` for the four tools of `ASSISTANT_DRAFT_TOOLS`
+    # that a definition actually pins. `agents.request_publish` gets no entry and keeps its
+    # approval -- publishing is what a customer sees, and it is the one approval that shows a
+    # person the change itself. `safe_after_untrusted` is left off, so a draft edit is gated again
+    # once the run has read outside content: a draft holds the agent's `prompt` and `guidelines`.
+    #
+    # **What this is measured against.** One thirty-minute assistant run on glue#76 raised 120
+    # `tool_approval` rows for `agents.update_draft`, every one approved, none spent, no agent
+    # published. The cause was not a decision to gate them: M15 declares `Tool.approval` false for
+    # every assistant tool, against rule 5 and R14, and that flag has never reached M09's gate
+    # because `ToolPin` has no field for it. `tool_settings` is the wire it was missing.
+    # **The prediction, written down before the pass rather than after it:** that run recorded no
+    # `run.input.marked_untrusted` event at all, so approval traffic should collapse to publication
+    # only. If the gate honours the settings and the traffic stays high, that is a finding and not a
+    # disappointment -- it would mean something other than the draft-edit gate raises those actions.
+    #
+    # **Kernel moves dcca66d -> 7c993cb, and both services must move together.**
+    # `AssistantDefinition` is `extra="forbid"` and an empty map still serialises as
+    # `"tool_settings": {}`, so a reader on the older kernel refuses the payload even with no
+    # settings in it. The orchestrator pinned below is on the same 7c993cb, read from its merge
+    # commit rather than from a checkout. Highest tag v0.8.0, above `kernel_floor` 0.7.0. No
+    # migration, no new setting.
+    #
+    # Earlier pin 18e05dc (superseded by this one; its reason kept rather than deleted), image run
+    # 45083763091. **A refused `createAgent` now names the
+    # specialisations that exist** (oaf-api#575: `agent.specialisation_not_found` carries
+    # `details.accepted`), and the published document enumerates the five ids (#573). Measured on
+    # glue#76: 66 refusals in one run, each carrying the code and nothing else, with the same
+    # rejected value every time.
+    #
+    # **This does not change what the assistant sends.** The assistant reads oaf-box's tool
+    # manifest, not this document, and that manifest still advertises an open string -- oaf-box#55,
+    # which needs an oaf-engines bump and an engines image before it can be pinned here. The
+    # measurement is on glue#76.
+    #
+    # Five other commits come with it: #571 (M09's run-operations list through the outside door),
+    # #568 and #567 (M11's connector-watcher revision, and a poll's job carrying its connection),
+    # #565 (M08 publish pinning each quick agent's minimal engine).
+    #
+    # **Kernel pin dcca66d, not ea402d2**, and not because the old label was stale: ea402d2 is
+    # correct for ae6868e, checked at both commits. oaf-api's own kernel pin moved between them, so
+    # this pin brings a different kernel into the API container as well. Highest tag v0.8.0.
+    #
+    # No new setting, login, password file or migration -- checked across `ae6868e..18e05dc` rather
+    # than carried over from the entry below: that span matches no `migrations/versions`,
+    # `settings.py`, password or login path.
+    #
+    # The digest came from the Image job's log, where `DIGEST:`, `containerimage.digest:` and
+    # `Digest:` agree and the build step refuses an empty one. **Not a read of the registry**, which
+    # is not reachable from the host that made this pin: its ghcr credential answers `denied` on a
+    # private package and the Packages API wants a scope that token lacks.
+    # Earlier pin ae6868e:
+    # oaf-api main at ae6868e (oaf-api#562: an assistant run reads its user's agents through
+    # listAgents, getAgent and getAgentVersion, and records usage for its own run), image run
+    # 44830959809 (digest read from its build log, "containerimage.digest"). Kernel pin ea402d2,
+    # highest tag v0.8.0. No new setting, login, password file or migration.
+    # Earlier pin 529cf7c:
+    # oaf-api main at 529cf7c (oaf-api#560 and #561: an assistant run's box start reads its own
+    # frozen `oaf/assistant` pins in `package_mounts` and M18's package objects, whatever source
+    # the runner forwards, oaf-api#559; #558, 8b3256c: a new agent defaults to the minimal engine
+    # when the release ships several), image run 44822037299 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin ea402d2, highest tag v0.8.0. No new setting, login,
+    # password file or migration.
+    # Earlier pin 7e978d7:
+    # oaf-api main at 7e978d7 (oaf-api#557: M15 `tool_pins` fixed per run, migration m15 0004;
+    # the migrate step's `oaf-platform-install`, migration m05 0020, which `migrate-api` runs
+    # after the chains with the files volume, the platform root and the owner's password file,
+    # OpenAgenticFramework#403; #555, d3097af: M05's runner operations for a revoked OAuth
+    # connection and `routes.*.auth` in the engine spec), image run 44806749286 (digest read from
+    # its build log, "containerimage.digest"). Kernel pin ea402d2, highest tag v0.8.0. From d3097af
+    # on, the orchestrator, the runner, the engine and the box must all be on kernel bc8b8d7 or
+    # later, or they refuse `routes.*.auth`: their pins below are. The image carries no platform
+    # package of its own (its platform-packages/ is empty until a release signs one with the
+    # platform root, glue#77); E2E signs its own with a per-run root (OpenAgenticFramework#401).
+    # Earlier pin ba3a0ac:
+    # oaf-api main at ba3a0ac (oaf-api#552: get_step_items carries the served operation and M01
+    # resolves run_workflows when M9 asks; #553: M15's internal listener serves
+    # get_assistant_definition for M9's claim, own-chain migration m15 0003), image run
+    # 44784651487 (digest read from its build log, "containerimage.digest"). Kernel pin d76d94c,
+    # highest tag v0.8.0. No new setting, login or password file; no new pin on another module's
+    # chain.
+    # Earlier pin a011dfe:
+    # oaf-api main at a011dfe (oaf-api#548: publishAgent accepts a write_act tool with approval
+    # on; #549 and #550: M01 and M08 admit an alert rule's bound job, and M13 delivers an alert to
+    # its rule's workflow -- own-chain migrations oaf/0031 and m13 0015; #551: M05's internal
+    # listener serves describe_tool for M09's approval gate), image run 44774479084 (digest read
+    # from its build log, "containerimage.digest"). Kernel pin 534332b, highest tag v0.8.0. No new
+    # setting, login or password file; no new pin on another module's chain.
+    # Earlier pin e25cb86 (oaf-api#522-#546: the assistant's undo, undoAssistantChange (#529);
+    # assistant agent publish and test runs through an approved action (#537); the assistant's
+    # workflow modes on by default (#535); listRunSteps answers Page[Step] (#542); knowledge HNSW
+    # per dimension, an unfinished ingestion fails its set (#543); the gateway forwards
+    # /v1/operator/inbound-email to oaf-triggers (#545); the guard pins oaf-orchestrator 0003z
+    # and oaf-triggers 0010 and 0011, which the pins below carry), image run 44748139419 (digest
+    # read from its build log, "containerimage.digest"). Kernel pin 8499f16, highest tag v0.8.0. No
+    # new login, password file or entry point; `assistant_workflow_modes` now defaults to true and
+    # is not emitted.
+    # Earlier pin 0f68c61 (oaf-api#524: the internal authorize runs under the operation the
+    # caller names, so an approval link answered through oaf-orchestrator is admitted), image run
+    # 44665020693 (digest read from its build log, "containerimage.digest"). Same kernel, no new
+    # setting, login or migration. Earlier pin 8d25c12 (oaf-api#521: the guard pins A143 at oaf-runner 0006, the chat_delivery
+    # route kind, which the runner pin below carries), image run 44657293283 (digest read from its
+    # build log, "containerimage.digest"). Same kernel, no new setting, login or migration of its
+    # own. Earlier pin 17bfda8 (oaf-api#519 the guard pins oaf-orchestrator 0003y, listRunSteps;
+    # #512 workflow pinned samples and expression preview by reference, m08 0003 and m12 0004),
+    # image run 44650244491 (digest read from its build log, "containerimage.digest"). Same kernel
+    # pin, no new setting, login or password file. Earlier pin 2239138 (oaf-api#514 workflow tests, m08 0002; #516 M13's
+    # notify_pending_action under the owning run -- approval links, email and Mattermost through
+    # chat_delivery, m13 0013 and m01 0046; #518 a workflow run reads the version it is running),
+    # image run 44647771971 (digest read from its build log, "containerimage.digest"). Kernel pin
+    # 11f3cc5, whose highest tag is v0.8.0. Its guard pins m09_orchestrator through 0003x; 17bfda8's through 0003y. No new setting, login or password file. Earlier pin db7a1e2
+    # (oaf-api#515: a trigger firing's job reads the workflow or agent its
+    # trigger pins, for current_published and get_frozen; kernel pin d15e7b9, whose highest tag is
+    # v0.8.0), image run 44641852074 (digest read from its build log, "containerimage.digest"). No
+    # new setting, login or migration. Earlier pin 11bd410 (oaf-api#511: the internal listener serves M08's operations --
+    # get_frozen, current_published, trigger_nodes -- to oaf-orchestrator and oaf-triggers, and
+    # workflow publish and stop tell M11 after they commit), image run 44632887623 (digest read
+    # from its build log, "containerimage.digest"). Same kernel, no new setting, login or
+    # migration; kernel pin f92b3c4. Earlier pin 63be438 (phase 4: oaf-api#490 and #494 workflows -- drafts, edit lock,
+    # versions, publish with pins and checks, stop; #495 approval-link credentials (M01, A23);
+    # #503 the assistant's workflow modes, off by default; #505, #507 workflow audit, node-kind
+    # pins and export; also #470-#502 agents, memory, knowledge, OAuth, MCP servers and M18's
+    # phase 4 reads; #492 M06 tells M11 after it commits; #508 the guard pins oaf-orchestrator
+    # 0003w; #509 M13's notification channels and the Mattermost adapter, migrations m13 0012 and
+    # m03 0026), image run 44625631292 (digest read from its build log, "containerimage.digest").
+    # (63be438's notes, which still hold at 11bd410 except as amended above:)
+    # Kernel pin f92b3c4, whose highest tag is v0.8.0. Its guard pins m09_orchestrator through
+    # 0003w and m11_triggers 0009, which the orchestrator and triggers pins below carry. New settings since
+    # 8f4d9bb (`workflow_image_version`, `assistant_workflow_modes`, `platform_service_names_extra`,
+    # `triggers_internal_url`, default `http://triggers:9000`, the service and port compose runs)
+    # have defaults that hold here and are not emitted; no new login, password file or entry point.
+    # Earlier pin 8f4d9bb: oaf-api main at 8f4d9bb (oaf-api#475, oaf-kernel#185's api half: the internal listener serves
+    # the runner's box start -- M03 mint_for_run and revoke_minted, M05 package_mounts and
+    # get_trust_policy, M18 get_installation_object_for_run), image run 44448323100 (digest read
+    # from its build log, "containerimage.digest"). Kernel pin ba1cc54, whose highest tag is
+    # v0.8.0. What this file has to know of since 34d357d: #459 the `vector` extension (the
+    # postgres pin above is pgvector); #464 the admission cache's own login `oaf_admission`, whose
+    # password file bootstrap writes and both api processes read (OpenAgenticFramework#339); #466
+    # OAF_PLATFORM_ROOT_FINGERPRINT, required on both api processes (platform_root_fingerprint
+    # above); #475 `api-internal` reads the `api` token for oaf-orchestrator's get_run_pins and M18's
+    # object volume. Its guard pins m09_orchestrator 0003o (#467) and m11_triggers 0008 (#465),
+    # which the orchestrator and triggers pins below carry. Also #456-#458, #461, #462, #468, #469,
+    # #471, #473 with no setting this file emits.
+    # Earlier pin 34d357d: oaf-api main at 34d357d (oaf-api#455: the published document declares StartRunBody's
+    # `awaited` optional with no default, so a generated client leaves it off a top-level run),
+    # image run 44315578573 (digest read from its build log, "containerimage.digest"). Same
+    # kernel, no new setting, migration or entry point.
+    # Earlier pin bac8905: oaf-api main at bac8905 (oaf-api#453: the alert email names the subject's kind in the
+    # recipient's language), image run 44287945663 (digest read from its build log,
+    # "containerimage.digest"). Same kernel, no new setting, migration or entry point.
+    # Earlier pin 78b5d11: oaf-api main at 78b5d11 (oaf-api#451: the upgrade's restart and rollback move the
+    # internal network safely; the trigger service's own logins of #449 are in it), image run
+    # 44267434115 (digest read from its build log, "containerimage.digest"). Same kernel.
+    # Earlier pin 07c39d8: oaf-api main at 07c39d8 (oaf-api#449: oaf-triggers' own logins
+    # oaf_triggers_maintenance
+    # and oaf_triggers_worker, each with a password file bootstrap writes, also on an existing
+    # install; the firing-job dequeue and finish move off oaf_worker; the guard pins
+    # oaf-triggers 0007; #448 pins oaf-triggers 0006; #447 bound firing jobs), image run
+    # 44253712798 (digest read from its build log, "containerimage.digest"). Same kernel.
+    # Earlier pin 66f0870: oaf-api main at 66f0870 (oaf-api#443 A170
+    # oaf.current_credential_person() and the m09 artefact
+    # through 0003k; #444, #445, #446 the guard pins run_settings, the run caps, the m09 purge, A12
+    # and the retain_until trigger at oaf-orchestrator 0003l and 0003m, which the orchestrator pin
+    # below carries), image run 44237082786 (digest read from its build log,
+    # "containerimage.digest"). Same kernel. Earlier pin bdcc412 (oaf-api#441: the guard pins A21 at oaf-orchestrator 0003j, the run
+    # worker's reaper, which the orchestrator pin below carries -- without it `migrate-api`'s guard
+    # refuses that revision; #442 a trigger forward carries only the caller's identity), image run
+    # 44209994881 (digest read from its build log, "containerimage.digest"). Same kernel. Earlier
+    # pin 737d65c (oaf-api#440: `oaf-admin upgrade` registers, as oaf_maint, every
+    # service token a new release adds, and first-boot answers `pending_upgrade` and exits 0 on a
+    # finished install, so an install upgraded to a release that adds `triggers` starts; #432 and
+    # #438 M3's signing-secret operations for triggers, with the kernel pin moved to b7a7212,
+    # whose highest tag is v0.8.0; #434 the event worker reads M9's and M11's alert readers, the
+    # guard pinning oaf-orchestrator 0003i and oaf-triggers 0004, which the pins below carry),
+    # image run 44206849122 (digest read from its build log, "containerimage.digest"). Earlier pin
+    # 9867437 (oaf-api#431: the gateway forwards /v1/triggers and /v1/hooks to
+    # oaf-triggers, OAF_TRIGGERS_URL, emitted with the `triggers` piece below; #430 the guard pins
+    # m11_triggers 0003, the chain the triggers pin carries; #428 M1 decides trigger.read,
+    # trigger.edit and trigger.test; #427 the kernel pin moves to oaf-kernel 3e0c8d1, whose
+    # highest tag is still v0.8.0; also #412-#425: telemetry settings, platform health, tenant
+    # export, isolation suite, alert rules), image run 44194618088 (digest read from its build log,
+    # "containerimage.digest"). Earlier pin 3a860cc (twelve commits past tag v0.8.3; oaf-api#410: the guard pins the
+    # file_link refusal at oaf-orchestrator 0003g and oaf-runner 0005, which the runner and
+    # orchestrator pins below carry -- without it `migrate-api`'s guard refuses the runner's 0005 on
+    # the second up), image run 44031532357 (digest read from its build log). Earlier pin 0fdc673
+    # (oaf-api#409: a backup taken before
+    # M18 lands reads its tables only at a revision that has them, so upgrade-check works on a v0.7.3
+    # install), image run 44015182807 (digest read from its build log, "containerimage.digest").
+    # Earlier pin a9f008d, image run 43969566926. Since dde4e69: #400 backups and restores carry the
+    # object store, #403 the upgrade from v0.7.3 (bootstrap accepts the two roles moved to phase 1),
+    # #404 tenant walls refuse a file_link credential, #406 the maintenance services' own logins
+    # (`oaf_files_maintenance`, `oaf_orchestrator_consumers`, `oaf_runner_maintenance`, each with a
+    # password file bootstrap writes), #407 their grants pinned. Earlier pin, dde4e69 (oaf-api#397
+    # publishes an image on every push to main), image run 43920236806.
+    # Built against oaf-kernel 91ff535 (rev pin; highest tag it descends from is v0.8.0). Brings
+    # first-run step 6 (oaf-api#384: setup cannot finish until the runner check passes), M18 files
+    # (#388, #398), the broker's internal operations (#395) and M1's run.start_diagnostic (#399).
+    # New since v0.7.3 for this file: `files_dir` (M18's local-disk object store, a volume of its
+    # own here, `oaf-files`) and `orchestrator_internal_url` (default `http://orchestrator:9000`,
+    # written out). `files` (since a9f008d): `oaf-files-maintenance`, M18's maintenance pass, on its
+    # own login `oaf_files_maintenance` (oaf-api#406), emitted as the service `files-maintenance`.
+    # oaf-api tag v0.7.3 at 0701666 (oaf-api#366: pyproject.toml declares the tagged version, so
+    # getHealth reports 0.7.3 instead of 0.2.0, and the image workflow refuses a tag that disagrees
+    # with pyproject.toml), image run 43743952552 (digest read from its build log). Same kernel,
+    # settings, mounts and entry points as v0.7.2.
+    # v0.7.2 at 69a1ee6 (oaf-api#362 M1's sealed-seed barrier and hourly report job in
+    # oaf-auth, reaching M3's installation_scan_version and report_sealed_values over the internal
+    # listener it already calls; #365 the Spanish mail text in informal tu, the English subjects
+    # unchanged), image run 43705506855. Built against oaf-kernel
+    # 7ef1c05 (tag v0.8.0, release record oaf-kernel#145); the other kernel pieces stay on v0.7.0,
+    # one major, so kernel_floor is unchanged. No new setting, no new mount and no new entry point.
+    # v0.7.1 at 27b1908 (oaf-api#363 the buyer_restored mail names the buyer and speaks to the
+    # publisher, with M2's restored_buyer definer (migration 0021); #364 upgrade-check refuses on
+    # the roles before the backup and quotes psql's error), image run 43683961114.
+    # v0.7.0 at ace01cf (Phase 1 foundation: oaf-api#337 scheduled jobs and the
+    # oaf_sweeper login, #338 the commit-safe outbox watermark, #339 the module event worker and
+    # the buyer_restored mail, #346 sweeper follow-ups, #347 every service mounts exactly the
+    # secrets its compose declares, #350 the install harness drives backup from the host, #351 M13
+    # sends mail through the operator's SMTP server, #352 upgrade-check, #353 upgrade, rollback and
+    # restore-drill, #354 rotate_tenant_key, #355 master and installation key rotations, #356 CI
+    # prints passing test ids, #357 restore to a database-only target, #358 the master-key
+    # rotation schedule, #359 sealed-value reporting and the retired installation-key destroy,
+    # #361 upgrade-check's install tests), image run 43669176500. The SMTP server is configured
+    # by the operator at run time (stored by M13, its credential in M3), and M13's delivery pass,
+    # the key worker and the master-key rotation run inside the api process, which already holds
+    # the vault login and the master-key volume.
+    # The further entry points of THIS image that compose runs (OpenAgenticFramework#145, #155):
+    # oaf-auth, the internal listener, oaf-worker and oaf-sweeper are services built from the api
+    # image, so they share this pin and get no pin of their own; a piece named after one is
+    # refused. `internal` is emitted as the service `api-internal`.
+    # Measured at oaf-api v0.7.3 (0701666), from the tag's source: [project.scripts] holds
+    # `oaf-entrypoint`, `oaf-admin`, `oaf-worker` and `oaf-sweeper`, and the Dockerfile build-checks
+    # each (`oaf-admin --help`, `oaf-worker --help`, the sweeper's import and console script), with
+    # ENTRYPOINT ["oaf-entrypoint"] and a CMD (see the generator's header on what that changes).
+    # - internal: ON. `create_internal_app` serves M13's audit and email operations and, since
+    #   oaf-api#281, M3's internal operations to `oaf-auth` (sealing a TOTP seed).
+    # - firstboot: ON. `oaf-admin first-boot` (oaf-api#133) writes every service token and prints
+    #   the setup link, as `oaf_firstboot`.
+    # - auth: ON. `oaf_api.auth_app:create_auth_app`, import-checked at build time; it reads the
+    #   service token `firstboot` writes.
+    # - worker: ON since v0.7.0. `oaf-worker` (oaf-api#14, merged in oaf-api#339) logs in as
+    #   `oaf_worker` and reaches M1 and M13 over the internal listener with its service token.
+    # - sweeper: ON since v0.7.0. `oaf-sweeper` (oaf-api#24, #337, #346) logs in as `oaf_sweeper`
+    #   and refuses any other role; it holds no token, no vault login and no master key.
+    entry_points: firstboot auth internal worker sweeper files
+  ui:
+    version: 0.2.14+07ff200
+    commit: 07ff200f38622a31c760dbbc14c66db40f9e3b6d
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:aa03089e8ad0a254ff1b9480a0c6971136ab4a30f5992c208e2f751cb82d4c46
+    # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
+    # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
+    # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
+    # oaf-ui main at 7aa871f: a connection test of a key it never checked says so instead of Working (#757, oaf-ui#215). Image run 47139972767. Earlier pin:
+    # oaf-ui main at 37a2ea6: an agent's HTTP connection on its AI & Tools tab, restricted secrets once assigned (#754, oaf-ui#212); the agent profile loads with its route and says what it costs (oaf-ui#209, #210); cross-spawn 7.1.x (oaf-ui#214); bundle budget in the script (oaf-ui#206). Image run 47107421223. Earlier pin:
+    # oaf-ui main at ea1c390: the act-without-asking banner says until when, and it ends by itself after 24 hours (#572, oaf-ui#205). Image run 47052444929. Earlier pin:
+    # oaf-ui main at 8d0ede5: choose which agents and workflows may use a secret (#671 slice 1c, oaf-ui#203); act without asking, honoured by the fake's assistants, said by the builder's switch, with a browser test (#572, oaf-ui#204). Image run 47037475328. Earlier pin:
+    # oaf-ui main at fbcff69: the chat says the assistant is not in this version instead of asking for a retry (oaf-ui#199). Image run 46986627535. Earlier pin:
+    # oaf-ui main at 1f719a6: a conversation started before a box-changing upgrade says so and offers a new one (#607, oaf-ui#198), security headers and no cleartext public API origin (oaf-ui#197), CLA auto-sign (oaf-ui#196). Image run 46975031410. Earlier pin:
+    # oaf-ui main at 3fbac8a: the chat says when it waits for a person, a step's tool by name (oaf-ui#194), held saves (#192). Image run 46743441471. Earlier pin:
+    # oaf-ui main at 21fefab: choose what a connection may be used for, pick a step's connection by name (#671 1a). Image run 46719841219. Earlier pin:
+    # oaf-ui at 70a762b: why a chat stopped and Try again (#704). Image run 46619195819. Earlier pin:
+    # oaf-ui main at 9da3034. Image run 46447035452. Earlier pin:
+    # oaf-ui main at 4bb3953: #643/#646 walk-through fixes, #652 live run diagram and step input/output, #654 layout at 1366/1024, #656 trigger state with Start/Stop. Earlier pin:
+    # oaf-ui main at a4ad7b1: #628 publish shows the latest test (#158), #634 switch in change conversations (#157), panel hold while building (#156). Earlier pin:
+    # oaf-ui main at 5513622: #597 Edit next version / Change with the assistant / workflow Unpublish, #600 panels, #601 Input/Output, #608 agent chat, #610 switch by Send, #614 Run now, #598 Connections → APIs. Earlier pin:
+    # oaf-ui main at 294c22f: #592 Models settings, #593 Run + Unpublish, #600 builder chat, #591 per-build switch, #594 conversation status, #611 approval lines, #606 workflow builder entry. Earlier pin:
+    # oaf-ui main at b656935 (oaf-ui#132, OpenAgenticFramework#569): **Home offers the onboarding
+    # suggestion first** -- Build this opens the builder (a new conversation, the normal way) with the
+    # request prefilled and not sent; the chat clears the suggestion on that conversation's first
+    # send, Dismiss clears it, and Continue building shows beside it when a build is open. On top of
+    # 5de9666 (oaf-ui#137, CI on hosted runners). Image run 46085321177, `headSha` b656935, digest
+    # from its push line. Earlier pin:
+    # oaf-ui main at ec8294f (oaf-ui#133, OpenAgenticFramework#572): **the settings toggle "Let the
+    # assistant act without asking"** (admins only, with a confirm, off by default) and **a banner on
+    # Home and in both builders** naming who turned it on, with one-click Turn off for an admin;
+    # writes share one mutation scope and re-read the setting after each. On top of 024ebed
+    # (oaf-ui#131, OpenAgenticFramework#573: warn when an agent has no model, on its page and on its
+    # publish and test-run cards). Image run 46078903470, `headSha` ec8294f. Earlier pin:
+    # oaf-ui main at 5e5d8c4 (oaf-ui#129, #130). **A published workflow's webhook step shows how to
+    # call it**: the full address with Copy, whether a signing secret (or header key) exists, Create
+    # signing secret / header key (shown once, through rotate-secret: a publish makes the webhook
+    # with none), and a copyable curl signed per the `oaf` profile. Whether a secret exists, and which
+    # step a webhook belongs to, come from oaf-triggers b943c40 (pinned with it). Dockerfile, entry
+    # point, nginx.conf and config.json unchanged.
+    #
+    # Image run 46006713796, `headSha` confirmed as 5e5d8c4, digest from the `Image` job's own log.
+    #
+    # Previous pin, b23ac9c (oaf-ui#128 for oaf-api#610; carries #127):
+    # oaf-ui main at b23ac9c (oaf-ui#128 for oaf-api#610; carries #127). **The refresh is sent with
+    # the cookie alone, never the bearer that just expired**: every refresh set off by a call after the
+    # 15-minute expiry (the run-events poller's included) carried it. One single-flight refresh path,
+    # credentials included, was already the case and is now tested. From #127, merged but not pinned
+    # until now: **a tab open across a UI upgrade recovers** (a missing /assets file answers 404, the
+    # page is served no-cache, a failed lazy import reloads once); nginx.conf changed for it.
+    # Dockerfile, entry point and config.json unchanged. No oaf-api change needed by it.
+    #
+    # Image run 45986465406, `headSha` confirmed as b23ac9c, digest from the `Image` job's own log.
+    #
+    # Previous pin, 350e362 (oaf-ui#123 reopened, #125):
+    # oaf-ui main at 350e362 (oaf-ui#123 reopened, #125). **The start page's sentence is the first
+    # message at once and stays on top.** The engine stores a turn resumed after a request as the
+    # calls it finished, then the person's message, so the stored message landed below "Took a
+    # step", and the message shown as sent gave way to any person's turn. It now stays until a
+    # person's turn with its text is stored, drawn above every turn stored after it; a person's
+    # message is shown above the tool steps stored just before it. Explain loads the chat with its
+    # panel (first bundle 303.7 of 304 KB). No oaf-api change; Dockerfile, entry point, nginx.conf
+    # and config.json unchanged.
+    #
+    # Image run 45949524804, `headSha` confirmed as 350e362, digest from the `Image` job's own log.
+    #
+    # Previous pin, eb518b0 (oaf-ui#123, #124):
+    # oaf-ui main at eb518b0 (oaf-ui#123, #124). **The builder's chat shows the person's first message
+    # at once and the reply of a long turn without anybody acting.** The engine stores a turn's
+    # messages, the person's included, only when the turn ends; the start pages sent the first
+    # message before the chat existed, so the chat read the turns only when the live log moved and
+    # never again after the last tool call. The message sent is now shown as sent until it is
+    # stored (workflow builder, agent builder, Explain); reads go every 1 s for 2 min, then every 5 s
+    # until 15 min. No oaf-api change; Dockerfile, entry point, nginx.conf and config.json unchanged.
+    #
+    # Image run 45944872154, `headSha` confirmed as eb518b0, digest from the `Image` job's own log.
+    #
+    # Previous pin, 36bd96f (oaf-ui#120, #122):
+    # oaf-ui main at 36bd96f (oaf-ui#120, #122). **A provider added from Home's model step is
+    # selected, and its models are offered.** The picker fixed its provider when it mounted, and it
+    # mounts again on the cached model list from before the new provider existed; when no earlier
+    # provider had a tool-capable model, Provider stayed empty and Model listed nothing until the
+    # provider was picked again. The selection is now worked out on every render: the person's
+    # pick, else the provider just added, else the current default's, else the first listed. The
+    # Approve confirmation dialog is unchanged (oaf-ui#121 closed: not a defect). No oaf-api change;
+    # Dockerfile, entry point, nginx.conf and config.json are unchanged.
+    #
+    # Image run 45936253607, `headSha` confirmed as 36bd96f, digest from the `Image` job's own log.
+    #
+    # Previous pin, 41b8c0f (oaf-ui#116, #117, #118, #119):
+    # oaf-ui main at 41b8c0f (oaf-ui#116, #117, #118, #119; also carries #115). **Approval cards
+    # show the change in words, not JSON** (#117): a workflow's steps and connections added, removed
+    # or changed by name and kind, its settings and an agent's fields as before and now, every field
+    # labelled in en and es; an unknown shape is counted with a collapsed technical view. **The
+    # workflow builder shows each
+    # approval card as the run asks, without a reload.** It read the run's open requests once, and a
+    # tool approval for `workflows.create` waits before its call, so nothing moved the read. Both
+    # builders now share one hook that reads again on every `run.pending_action.*` event and every
+    # 3 s while the run is going. A builder's first message no longer shows as raw JSON with the run
+    # input glued in front (`{"mode": …}{"kind": "message", …}`): only the person's text shows.
+    # From #115: when a conversation's run ends, the assistant says it stopped and offers to start
+    # again. No oaf-api change; no new setting; Dockerfile, entry point and nginx.conf are unchanged.
+    #
+    # Image run 45929782105, `headSha` confirmed as 41b8c0f, digest from the `Image` job's own log.
+    #
+    # Previous pin, 49b2450 (oaf-ui#112, #113):
+    # oaf-ui main at 49b2450 (oaf-ui#112, #113): **building an agent from Home no longer gets stuck.**
+    # Home's "Build an agent" now opens the agent builder, where approval cards show (it used to open
+    # a chat with no cards, so the first `agents.create` waited forever); an open build offers
+    # Continue building. The builder refetches open requests on every `run.pending_action.*` event
+    # and polls every 3 s while the run is going, so a new approval card shows without a reload.
+    # Opening a draft takes no edit lock: it opens read-only and follows the assistant's saves, and
+    # **Edit** takes the lock, **Done** gives it back. The onboarding wizard shows a stored
+    # `{"kind": "message", "text": …}` answer as its text instead of raw JSON. No oaf-api change;
+    # the server half of the edit lock is oaf-api#602. No new setting; Dockerfile, entry point and
+    # nginx.conf are unchanged.
+    #
+    # Image run 45896447873, `headSha` confirmed as 49b2450, digest from the `Image` job's own log.
+    #
+    # Previous pin, 3a25d4b (oaf-ui#110, #111):
+    # oaf-ui main at 3a25d4b (oaf-ui#110, #111): **setup and the rest of the UI work when the install
+    # is opened over plain HTTP at a LAN address** (`http://192.168.x.y:18080`). That is not a secure
+    # context, so the browser withholds `crypto.randomUUID`, `crypto.subtle` and
+    # `navigator.clipboard`; the first-admin step hashed the login verifier with `crypto.subtle` and
+    # threw before sending anything. Ids now come from `crypto.getRandomValues`, the verifier hash
+    # from an in-repo SHA-256 (same `hex(sha256(verifier))`, no contract change), and copy falls back
+    # to `execCommand`. An error with no request id now says there is no reference instead of
+    # showing a literal `{request_id}`. No new setting; Dockerfile, entry point and nginx.conf are
+    # unchanged.
+    #
+    # Image run 45883962641, `headSha` confirmed as 3a25d4b, digest from the `Image` job's own log.
+    #
+    # Previous pin, 4917bbc (oaf-ui#109):
+    # oaf-ui main at 4917bbc (oaf-ui#109): **a later message to the assistant gets its reply
+    # without a reload.** The send returns the queued input's sequence number, and the builder and
+    # home compared it with turn sequence numbers. A run stores a whole turn in one batch when the
+    # turn ends, so after the first message the input number is far below the turn count: the check
+    # answered "stored" at once and polling stopped before the run had written anything. The
+    # screens now wait for a person's turn later than the highest turn seq they held when the
+    # message left. Found by the phase 3 agents gate (OpenAgenticFramework#417) on a fresh install.
+    #
+    # Image run 45448304644, `headSha` confirmed as 4917bbc, digest from the `Image` job's own log.
+    #
+    # Previous pin, 2fb994f (oaf-ui#108):
+    # oaf-ui main at 2fb994f (oaf-ui#108): **the chat says what to do about memory being off**,
+    # instead of leaving a person to read an empty thread. The other half of the same fault: the
+    # api pin above stops the assistant building an unchattable agent, and this stops an existing
+    # one being a mystery. `Chat.tsx` already had the refusal's `code` in hand -- it does
+    # `setError(asErrorBody(thrown))` -- so the gap was only in what it said.
+    #
+    # Image run 45401027438, `headSha` confirmed as 2fb994f, digest from the `Image` job's own log.
+    #
+    # Not to be confused with `fix/chat-append-race` on the same repository, which waits for a
+    # succeeded run's turns to reach the thread. That is a real race and it does **not** cover this
+    # one: here the run is refused at `POST /v1/runs` and never exists, so there are no turns to
+    # wait for.
+    kernel: none
+    # oaf-ui main at ccd3765 (oaf-ui#105/#106: an agent draft can be given a repository checkout --
+    # the `git` engine setting -- so an agent carrying a `files.*` or `git.*` tool can be published
+    # at all; no screen wrote that field before). Image run 44912673991, digest read from its build
+    # log ("containerimage.digest") and verified by pulling it. No new setting and no migration; the
+    # Dockerfile, entry point and nginx.conf are unchanged.
+    #
+    # Why the bump is here: the phase 3 agents gate covers approving a tool through the UI, which
+    # needs that control to exist in the image the install runs.
+    # Earlier pin 72dcee0: oaf-ui main at 72dcee0 (oaf-ui#102-#104: the connections screen, the
+    # builder split view with inline connection set-up, undo and explain in the builder and run
+    # view), image run 44743609239 (digest read from its build log, "containerimage.digest"). No new
+    # setting; the Dockerfile, entry point and nginx.conf are unchanged.
+    # Earlier pin f9fd239 (phase 4: the workflow editor, run view, approval screens and the
+    # builder split view, oaf-ui#101), image run 44622514563 (digest read from its build log,
+    # "containerimage.digest"). No new setting; the Dockerfile, entry point and nginx.conf are
+    # unchanged since 0dfe5b5.
+    # Earlier pin 0dfe5b5: oaf-ui main at 0dfe5b5 (oaf-ui#85: a document title per route and a label for every run
+    # event type M09 declares; oaf-ui#87: the phase 2 machine-check fixes, Spanish S3-S10, no "Ask
+    # another question" on a diagnostic run, a built-in definition named by its kind alone), image
+    # run 44314578878 (digest read from its build log, "containerimage.digest"). No new setting.
+    # Earlier pin 1478ce6: oaf-ui main at 1478ce6 (oaf-ui#83: a top-level run's start request leaves `awaited` out, which
+    # the orchestrator refuses without a parent; it broke Try an agent and the agent chat at
+    # aedc4f7), image run 44298044590 (digest read from its build log, "containerimage.digest").
+    # Earlier in this pull request, aedc4f7, nine commits past tag v0.2.4 with this one: the phase 2 screens (oaf-ui#71 run
+    # view details, data-not-kept note and cancel; #72 run files and the runs time filter; #74
+    # pending actions, run retention and run caps; #73 operator health, telemetry and alert
+    # rules; #82 the pre-review fixes: the trigger kind named in the run view, shared heading and
+    # grid tokens), image run 44288013595 (digest read from its build log,
+    # "containerimage.digest"). oaf-ui publishes an image on every push to main since #79, so the
+    # pin is by commit like the other pieces. No new setting.
+    # Earlier pin:
+    # oaf-ui tag v0.2.4 at d7123ca (oaf-ui#70: setup step 6, the runner check screen, and the
+    # operator's isolation check on Maintenance), image run 43921403561 (digest read from its build
+    # log).
+    # oaf-ui tag v0.2.3 at a111df9 (oaf-ui#68: the phase 1 design review's fixes, every page keeps
+    # its h1 above an empty state, one shared page width, badges and long ids no longer stretch or
+    # overflow, the health page shows "not recorded" for a missing commit), image run 43750950545
+    # (digest read from its build log). v0.2.2 (ced97c9, oaf-ui#67: the Spanish strings in informal
+    # tu and neutral Latin American Spanish). v0.2.1 (1bb2708,
+    # oaf-ui#66: the chat reads a turn's history until the run's append lands). v0.2.0 (426c49e,
+    # oaf-ui#64) brought slices 3-4's S37: the agents list, the agent page with a chat that
+    # remembers, the runs list; Try an agent moved to /agents/new.
+  runner:
+    version: 0.1.0+8b86f8a
+    commit: 8b86f8a8547e1fe9c0b009666c3215d3fa8acf87
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:a6f13e667033230e080575b1e50de7dadf8fbff4297e6279f25069d9a75211ae
+    # oaf-runner main at 2d39cc9, kernel 9e46488 (the post-rewrite c9a5643); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47638888155. Earlier pin:
+    # oaf-runner main at 51a2f95: the broker's mail routes, IMAP and SMTP upstream behind four HTTP requests (#668, oaf-runner#119), kernel c9a5643. Image run 46989121047. Earlier pin:
+    # oaf-runner main at f435fe3: a failed replacement start changes nothing the live box uses (oaf-runner#115, #118), github.com's host keys pinned (#117), CLA auto-sign (#116). Kernel bfadc21 unchanged. Image run 46967805510. Earlier pin:
+    # oaf-runner main at 3b87c12: the broker refuses a secret that is not assigned (#671 1b). Image run 46720423332. Earlier pin:
+    # oaf-runner main at f5a7f78: kernel 67dfc18, an idle connection is dropped before its callee closes it (oaf-kernel#329). Image run 46672182894. Earlier pin:
+    # oaf-runner main at 31dfcb1. Image run 46533683505. Earlier pin:
+    # oaf-runner main at c7def8b: the relay admits a box's PUT/GET to its own signed file link (#100, #651). Kernel 6f9bb67. Earlier pin:
+    # oaf-runner main at 816fe9b: proxy_fetch admits M11's sample fetch on the watcher route (#612). Kernel 6f9bb67. Earlier pin:
+    kernel: 0.8.0+9e46488830b2d8643799b20caa8d7e8cfd5a9eac
+    # oaf-runner main at 6be4e9e (oaf-runner#95, closing oaf-runner#94): kernel bc8b8d7 -> 44295a7
+    # (oaf-kernel#278). **The broker counts a long-lived run's steps per input**, moved only by
+    # M9 (`BoxSpec.input_seq` at an open, `begin_input` over the control channel); nothing a box
+    # sends moves it. Deploy no later than the orchestrator below. No new migration or setting.
+    # Image run 45909662554, `headSha` confirmed as 6be4e9e, digest from the `image` job's own log.
+    # Earlier pin 9c54a8b, its reason kept:
+    # oaf-runner main at 9c54a8b (oaf-runner#91: egress reaches a dual-stack host over IPv4 when
+    # its IPv6 has no entry), image run 44823608557 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin bc8b8d7, highest tag v0.8.0. No new migration or setting.
+    # Earlier pin 1640dc3:
+    # oaf-runner main at 1640dc3 (oaf-runner#89: the broker makes one OAuth refresh on an
+    # upstream 401, then connection.needs_attention), image run 44788354448 (digest read from its
+    # build log, "containerimage.digest"). Kernel pin bc8b8d7, highest tag v0.8.0. Its kernel
+    # requires RouteSpec.auth on every connection route, which oaf-api serves from d3097af (the
+    # api pin above is later). No new migration or setting.
+    # Earlier pin 878d4a5:
+    # oaf-runner main at 878d4a5 (oaf-runner#88: system boxes get credential-free hosts with
+    # their caps, and the embedding route, so the knowledge ingestion box starts), image run
+    # 44779984870 (digest read from its build log, "containerimage.digest"). Kernel pin d76d94c,
+    # highest tag v0.8.0. No new migration or setting. Not 1640dc3 (oaf-runner#89): its kernel
+    # requires RouteSpec.auth on every connection route, which oaf-api serves only from
+    # oaf-api#554, so with oaf-api ba3a0ac every clone through the broker answers 502.
+    # oaf-api d3097af (oaf-api#554) is not pinned either: it adds `routes.*.auth` to the engine
+    # spec, which oaf-orchestrator's kernel (d76d94c) refuses ("Extra inputs are not permitted"),
+    # so every connection run fails to start. api, runner and orchestrator move together once the
+    # orchestrator's kernel is bumped.
+    # Earlier pin 0360ea4:
+    # oaf-runner main at 0360ea4 (oaf-runner#86: the broker admits MCP tools/call only for a tool
+    # the run pins on that server), image run 44683544396 (digest read from its build log,
+    # "containerimage.digest"). Same kernel, no new migration or setting.
+    # Earlier pin 3ecdd27 (oaf-runner#84: the chat_delivery route kind for M13's chat
+    # messages, migration 0006, which oaf-api 8d25c12's guard pins; kernel pin ce1135b, highest tag
+    # v0.8.0), image run 44661455199 (digest read from its build log, "containerimage.digest"). No
+    # new setting. Earlier pin 06e9a1e (oaf-runner#82: the two-container workflow box on Docker; #74 the
+    # broker's spend journal), image run 44492783169 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin ed9d81c (highest tag v0.8.0). No new migration; its new
+    # setting `broker_state_dir` has a default the image creates, and is not emitted.
+    # Earlier pin fc95daa: oaf-runner main at fc95daa (oaf-runner#72, oaf-kernel#185's runner half: box start calls the
+    # kernel's runner operations -- minted credentials, package mounts and the trust policy, the
+    # chunked package object fetch -- and mounts oauth_exchange; #71 minted credentials, package
+    # mounts, credential-free routes; #64-#70 the broker's max_steps and pinned models, the
+    # workspace snapshot through M18), image run 44451545141 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin ba1cc54 (highest tag v0.8.0). No new migration; its new
+    # settings (`files_content_url`, `box_venv_mb`, `snapshot_capture_image`) have defaults that hold
+    # here and are not emitted.
+    # Earlier pin b17c96b: oaf-runner main at b17c96b (oaf-runner#61 and the commits since d723d76; same kernel, no new
+    # setting and no new migration this file has to know of), image run 44183729723 (digest read
+    # from its build log, "containerimage.digest"). Earlier pin d723d76 (oaf-runner#59: start_box admits kind="diagnostic"; #57: M10's
+    # tenant wall refuses a file_link credential, migration 0005), image run 44042107187 (digest
+    # read from its build log). Earlier pin 3b028c5 (oaf-runner#56: the maintenance jobs log in as
+    # `oaf_runner_maintenance`, migration 0004), image run 43971134923. Before it 254d3d6
+    # (oaf-runner#54), image run 43893777697. Built against oaf-kernel 91ff535. Since 46c46cc: the runner check, capacity and the box
+    # sweeper (#50), the sweeper scoped to this installation's boxes and networks (#51; its id is
+    # the compose project, read from OAF_BROKER_CONTAINER_LABELS), the boxes table and the tenancy
+    # consumer (#52), the broker's token cache and revocation consumer (#53), usage of record and
+    # way-3 injection (#54). The runner check's test box image is the `runner-check` piece below.
+    # OAF_MAINTENANCE_PASSWORD_FILE names `oaf_runner_maintenance.password` (oaf-api#406), which
+    # turns on the row sweep and the tenancy consumer. Previous pin, 46c46cc:
+    # oaf-runner's main at 46c46cc (oaf-runner#47, slices 3-4's S36: the `{number}` placeholder
+    # in the broker's exact allowlist, and the full-id run branch `oaf/run-<32 hex>`), image run
+    # 43354689066 (digest read from that run's build log, "containerimage.digest"). Built against
+    # oaf-kernel tag v0.7.0. Slice 2's S14 (0c830d8) brought the connection routes for git and the
+    # GitHub API, the push ref check and the box workspace. Its one setting since then, the operator's workspace ceiling, has a default (2048 MB)
+    # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
+    # emitted as the service `broker` beside every runner.
+  engines-minimal:
+    version: 0.4.0+6741104
+    commit: 6741104e6f621aa03de6aae1d9f00533b59c65a5
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6
+    # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
+    # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
+    # oaf-engines at c38ee2b: box 2f2d8d8, the commit oaf-box release v0.2.0 was cut from, so this image installs the code the signed packages were built from (#590, #155). oaf/assistant 0.11.0, kernel 562ad87 unchanged. Images run 47257199721. Earlier pin:
+    # oaf-engines at 86a36cc: box 2f6c5b5, oaf/assistant 0.11.0, and kernel 562ad87 (#154). Images run 47224815635. Earlier pin:
+    # oaf-engines at 179a5c8: box 0a4436c, oaf/assistant 0.10.0, and kernel 3db0f61 (#153). Images run 47197158343. Earlier pin:
+    # oaf-engines at 30f46c3: box c188b5a, oaf/assistant 0.9.0 (#750, #152). Kernel 51cd737 unchanged. Images run 47168936486. Earlier pin:
+    # oaf-engines at af94df4: box 92e8de9; an answer over M09's event limit is stored as a file of the run, so a large CSV never ends the box (#759, #151); a tool call's record fits M09's event limit, so a large result never ends the box (#758, #150). Kernel 51cd737 unchanged. Images run 47151955716. Earlier pin:
+    # oaf-engines at e89b2ab: box b34485f, oaf/assistant 0.8.0 on top of 0.7.0 (#754, #750, #149). Kernel 51cd737 unchanged. Images run 47107519942. Earlier pin:
+    # oaf-engines at 5197ad2: box 9165e7e and kernel 51cd737, oaf/assistant 0.6.0 with recipes.find (#743, #148). Images run 47062695019. Earlier pin:
+    # oaf-engines at eb89cf6: box 23a580a, kernel 7d21bf0 (#144); the minimal engine gives files.save_artifact the run's file store (#740, #145); the redacted path segment is <redacted> (#142). Images run 47040502085. Earlier pin:
+    # oaf-engines at 62ac539: box a8d2395 (#143), the turn guard does not count replacing a step whose settings were refused as churn (#733, #141). Kernel c498c2a unchanged. Images run 47017578374. Earlier pin:
+    # oaf-engines at a83133e: box 905f4d9 (#140), a structured answer asks natively when the model refuses a forced tool call (#628, #139), no program the harness starts holds the broker token (#133, #138). Kernel c498c2a unchanged. Images run 46998903840. Earlier pin:
+    # oaf-engines at 2b814f2: box 8e07132, kernel c498c2a (#137); the agent's shell cannot read the run token, the box files or the harness's memory (#134), the event sink ignores ambient proxy settings (#132), github.com's host keys pinned (#136). Images run 46975168359. Earlier pin:
+    # oaf-engines at f38225b: box e3fe59b (#671 texts). Earlier pin:
+    # oaf-engines at 1c9a81a: box efbcf44, kernel 053893b (#671). Earlier pin:
+    # oaf-engines at 5dcd3a7: box 7144ab5, one retry of a refused address (#704). Images run 46617729671. Earlier pin:
+    # oaf-engines at af9876d: box 69e08b9, kernel 3b18bc1. Images run 46602950083. Earlier pin:
+    # oaf-engines main at 3ca01a9: box 749d6ff + kernel a84cbd4 (#627 box no exit on unknown 5xx, #628, #637 turn guard, #645, #649, #656 publish next version). Images run 46220753763. Earlier pin:
+    # oaf-engines main at d355889: box 40d754e + kernel 16c1ddf (#627 no exit on an unknown 5xx, #628, #637 turn guard). Images run 46201888896. Earlier pin:
+    # oaf-engines main at 58b9e89: box ff7f1ab + kernel 734d221 (imported tools #111, web tools, box #77-#81). Images run 46170987955. Earlier pin:
+    # oaf-engines main at da870d9: box fecac51 + kernel 463dc86 (#106 no-input runs, box #73 #74 #75 #76). Images run 46129029332. Earlier pin:
+    # oaf-engines main at 4f73e03 (oaf-engines#104, OpenAgenticFramework#569): installs oaf-box
+    # f5f06f8 (oaf-box#68): **`onboarding.save_profile` carries one `suggestion` of what to build
+    # first** (`{kind, title, request}`, with the answers in one call; a wrong shape refused in the
+    # box before any call), which oaf-api 91a56b4 keeps on the profile and oaf-ui b656935 offers with
+    # Build this. On top of 8155eca (oaf-engines#103, CI on hosted runners). Kernel unchanged
+    # (75acd86). Images run 46089746043, `headSha` 4f73e03, manifest-list digest from the
+    # `images/minimal` job's push line. Earlier pin:
+    # oaf-engines main at 557e97f (oaf-engines#101, OpenAgenticFramework#573): installs oaf-box
+    # ee054c0 (oaf-box#69): `agents.update_draft` names a model's two fields before any call,
+    # refuses a null model, and turns M6's unknown-model refusal into the provider ids (never the
+    # names) so the assistant can correct a mistyped id. Also carries 0fed39a (oaf-engines#100): an
+    # onboarding run whose conversation ended mid-turn finishes its turn instead of exiting 70
+    # (supersedes glue#577). Kernel unchanged (75acd86). Images run 46064940117, `headSha` 557e97f,
+    # manifest-list digest from the `images/minimal` job. Earlier pin:
+    # oaf-engines main at d66d513 (oaf-engines#98, OpenAgenticFramework#562): installs oaf-box
+    # 412bc1f (oaf-box#67): **a refused confirmed publish says whether it published** (M11 refusing
+    # the triggers after the commit reads as "published, triggers off"; otherwise "nothing was
+    # published" with the one next step), and a publish request for a workflow already published
+    # creates no card. That ended the run of approved publish cards. Kernel unchanged (75acd86).
+    # Images run 45994940614, `headSha` d66d513, manifest-list digest from its push line. Earlier pin:
+    # oaf-engines main at 9cd7501 (oaf-engines#97; oaf-engines#93): **a provider's 4xx says what
+    # it refused.** Built against oaf-kernel 75acd86 (oaf-kernel#283), whose adapters keep the
+    # provider's message, redacted, and the run's failure line repeats it as
+    # `provider_message="..."` (cap 240 -> 480). Also carries 8aefdba (oaf-engines#94,
+    # oaf-orchestrator#154): an idle long-lived box waits out an API restart (429/502/503/504 for
+    # up to 300 s) instead of exiting on the first failed input poll. Images run 45979263651,
+    # digest from its push line. Earlier pin 35d390e:
+    # oaf-engines main at 35d390e (oaf-engines#95; oaf-engines#93): **a resumed box names its
+    # stored call with an id OpenAI accepts.** The approved call a resumed box runs from M9's copy
+    # was sent as `stored:<run id>:<step>:<item>`, 80+ characters; OpenAI refuses a tool call id
+    # over 64, so with openai/gpt-6-luna the first model call after every approval failed
+    # `request.validation provider_status=400`. Now `st_` + 40 hex, stable per key, and a
+    # remembered `stored:` id is replayed under the same new id. Images run 45975597523, digest
+    # from its push line. Earlier pin 942a0b5:
+    # oaf-engines main at 942a0b5 (oaf-engines#92; oaf-orchestrator#152): **a long-lived run reports
+    # each input's answer as it gives it** (M07 amendment 2026-11-27, glue#547). The engine sent
+    # `run.output.produced` only when the input stream closed, which an open conversation never
+    # does, so M9 never saw an assistant conversation idle: no 90 s pause, no end of a completed
+    # onboarding, and two idle conversations held both workers while a published agent's chat
+    # stayed `queued`. Confirmed live on the tester with the branch build of this change (2
+    # workers): the agent's first chat answered in 10-20 s. Kernel unchanged (44295a7). Images run
+    # 45939191260, `headSha` 942a0b5, digest from the `images/minimal` job's push line, distinct
+    # from the ingestion target's; `box-ingestion` moves with it. Engine A stays.
+    # Earlier pin f1ae912, its reason kept:
+    # oaf-engines main at f1ae912 (oaf-engines#91; oaf-orchestrator#151): **approving a publish
+    # card reaches the assistant.** Since #529 the publish and test-run request tools carry
+    # `approval_off`, so call 1 ran in the engine's ordinary tool loop; its card put the run in
+    # `waiting` and the box was stopped before the turn reached memory, and only the gated path left
+    # the stored-call marker a resumed box shows. The resumed box re-took input 1, the model asked
+    # again in new words (a new card per approval), and the approval input was never reached. The
+    # asking call is now marked before it runs, so the next box shows its answer and takes the
+    # approval. Kernel unchanged (44295a7). Images run 45934773560, `headSha` f1ae912, digest from
+    # the `images/minimal` job's push line, distinct from the ingestion target's; `box-ingestion`
+    # moves with it, as the manifest requires. Engine A stays.
+    # Earlier pin e6814bf, its reason kept:
+    # oaf-engines main at e6814bf (oaf-engines#89; oaf-runner#94): **the minimal engine counts a
+    # long-lived run's `max_steps` per input** (M07 rule 2, glue#522). A new input restarts the
+    # engine's own count, a resumed box continues the input it is finishing, and step numbers stay
+    # run-wide. With the orchestrator and runner pins of glue#531, an assistant conversation gets 200
+    # model calls per message instead of 200 in total. Kernel 05b95d1 -> 44295a7 (oaf-kernel#278).
+    # Images run 45919799819, `headSha` e6814bf, digest from the `images/minimal` job's push line,
+    # distinct from the ingestion target's; `box-ingestion` moves with it, as the manifest requires.
+    # Engine A stays.
+    # Earlier pin 1255a68, its reason kept:
+    # oaf-engines main at 1255a68 (oaf-engines#90): oaf-box e11fc22 -> 8cee8c4 (oaf-box#66, #65).
+    # **A write refused because another person is editing says so** (oaf-api#602): the signed
+    # `oaf/assistant` package answers `agent.locked` / `workflow.locked` on a draft write or a
+    # confirmed publish with a sentence telling the assistant to wait for that editor, not a bare
+    # refusal. Kernel unchanged. Images run 45905776527, `headSha` 1255a68, digest from the
+    # `images/minimal` job's push line, distinct from the ingestion target's. Engine A stays.
+    # Earlier pin c6dfb61, its reason kept:
+    # oaf-engines main at c6dfb61 (oaf-engines#87, #88): oaf-box c6989d3 -> e11fc22 (oaf-box#63,
+    # #64).
+    # **A shape-only expression check leaves the assistant's run trusted**
+    # (OpenAgenticFramework#508): `workflows.check_expression` is outside content per call, only
+    # when it names a run or a sample (or carries any other key), so the workflow draft tools stay
+    # exempt until the run really reads outside content; `scope` and `item_index` beside the model's
+    # own shape do not count (#64, found by the first live run of #63). Kernel unchanged. Images
+    # run 45800553505, `headSha` confirmed as c6dfb61, digest from the `images/minimal` job's push line; the
+    # `engines.json` job's artifact names the same digest. That artifact also names an Engine A
+    # digest from the same run, which is not taken: Engine A stays at 09b782e.
+    # Earlier pin 2a2d68d, its reason kept:
+    # oaf-engines main at 2a2d68d. **A replayed assistant conversation marks the run untrusted
+    # only for results that may be outside content** (oaf-engines#82, OpenAgenticFramework#456):
+    # each stored tool result of an assistant conversation carries the verdict the run acted on,
+    # and an unrecorded one still counts as outside. Before it, the first approval of an assistant
+    # run replayed the conversation and turned the run untrusted on its own `agents.get` results,
+    # so the draft tools asked a person for every call after it. Threads unchanged. Kernel
+    # f84dceb -> 05b95d1 (oaf-kernel#273), which needs the api pinned above. Also carries #84 and
+    # #86 (image jobs' own Docker config). Images run 45759949286, `headSha` confirmed as 2a2d68d,
+    # digest from the `images/minimal` job's own log and distinct from the ingestion target's.
+    # 8294a37 (#82's merge) published no image: its run failed on the buildx plugin #86 restores.
+    # Engine A stays at 09b782e.
+    # Earlier pin 63571bb, its reason kept:
+    # oaf-engines main at 63571bb (oaf-engines#81). **A stored pull request is left to the model
+    # when the box cloned the checkout afresh.** With #74 every re-claimed box resumes from the
+    # run's record, so after a tool approval the box ran the stored `git.open_pull_request` first,
+    # on a fresh clone without the files the earlier box wrote: `git.nothing_to_commit`, the
+    # approval spent, and a second approval nobody grants (`write_act_tool_waits_for_approval`
+    # FAIL on the 1ac02ae phase 3 run, OpenAgenticFramework#79). The model now writes the files
+    # again and proposes the same call under the row's item, spending the approval granted for it.
+    # oaf-box and kernel unchanged. Images run 45753298398, `headSha` confirmed as 63571bb, digest
+    # from the `images/minimal` job's own log and distinct from the ingestion target's. Engine A
+    # stays at 09b782e.
+    # Earlier pin f0ce6c5, its reason kept:
+    # oaf-engines main at f0ce6c5 (oaf-engines#79). **A package tool gets the credential-free route
+    # of each of the agent's allowed hosts.** The runner opened `free.<host>` on the broker, but the
+    # box never formed the route, so `rss.read` refused the host inside the box
+    # (`broker.destination_not_bound`, "this host is not one the agent may reach") on every test run
+    # of the RSS digest on the e71daa0 phase 3 run, with `allowed_hosts` set and approved. oaf-box
+    # and kernel unchanged. Images run 45642466184, `headSha` confirmed as f0ce6c5, digest from the
+    # `images/minimal` job's own log and distinct from the ingestion target's. Engine A stays at
+    # 09b782e.
+    # Earlier pin c963490, its reason kept:
+    # oaf-engines main at c963490 (oaf-engines#78): **carries oaf-box#61, so the assistant can set
+    # an agent's `examples`, `output_schema` and `allowed_hosts` on a draft.** Without it an
+    # assistant-built agent answered JSON text under `answer`, kept its agent type's seed examples,
+    # and could not reach the host its `rss.read` tool needed (`broker.destination_not_bound`).
+    # oaf-box 31cdae3 -> c6989d3; kernel f84dceb unchanged. Images run 45615331123, `headSha`
+    # confirmed as c963490, digest from the `images/minimal` job's own log and asserted distinct
+    # from the ingestion target's. Engine A stays at 09b782e.
+    # Earlier pin 8c4cd17, its reason kept:
+    # oaf-engines main at 8c4cd17 (oaf-engines#76): **a resumed box shows the result of a stored
+    # call an earlier box ran and never remembered.** With #74 live, a box ran the approved, stored
+    # `agents.request_test_run`; that call asked the person to approve the test, the run went back to
+    # `waiting`, and the box was stopped before its turn reached memory, so the result ("waiting for
+    # approval, pact_...") lived only in M9's ledger. The next box re-took the input, the model asked
+    # to test again in new words, and that went round once per approval (162 approvals spent, no
+    # agent published, glue#76). A box now writes an `oaf.stored_call` marker before it runs a stored
+    # call, and a later box that finds the row settled and its result in no memory shows the model
+    # M9's stored result, running nothing again. Kernel f84dceb and oaf-box unchanged. Images run
+    # 45514120913, `headSha` confirmed as 8c4cd17, digest from the `images/minimal` job's own log and
+    # asserted distinct from the ingestion target's. Engine A stays at 09b782e (it cannot resume).
+    # Earlier pin 4c47f69, its reason kept:
+    # oaf-engines main at 4c47f69 (oaf-engines#74): **a re-claimed box resumes from the run's
+    # record.** `harness/main.py` called `engine.start` on every box, so `MinimalEngine.resume` and
+    # `recover_run` had no production caller: a box re-claimed after an approval started with an
+    # empty record, re-accepted the inputs earlier boxes had answered (#70's `inputs_done` was never
+    # read), restarted its step count at 1, and never read the write markers that let it run the
+    # approved, stored call (#63). `run_box` now resumes when the claim's fencing is above 1 and the
+    # engine declares `can_resume`; engine A (`can_resume: false`) still starts. A failed record or
+    # ledger read stops the run (`record_unreadable` / `ledger_unreachable`). Kernel f84dceb and
+    # oaf-box unchanged. Images run 45499458092, `headSha` confirmed as 4c47f69, digest from the
+    # `images/minimal` job's own log and asserted distinct from the ingestion target's. Engine A
+    # was rebuilt by the same run but stays at 09b782e: it cannot resume, so #74 does not change it.
+    # Earlier pin 377fa86, its reason kept:
+    # oaf-engines main at 377fa86 (oaf-engines#73): **the replay loop and the broker's limits.**
+    # Carries oaf-engines#70 -- a resumed long-lived run skips the inputs earlier boxes already
+    # answered, which ended a replay of 200+ model calls on the assistant build -- and
+    # oaf-engines#71, which ends the run as `limit_reached` on every broker limit code, not only
+    # spend. #73 moves the kernel to f84dceb (oaf-kernel#271), which raises a broker refusal under
+    # its own `broker.*` code instead of `provider.key_rejected`, without which #71 matched nothing.
+    # Images run 45479094681, `headSha` confirmed as 377fa86, digest from the `images/minimal`
+    # job's own log and asserted distinct from the ingestion target's. oaf-box unchanged.
+    # Earlier pin e918a1a, its reason kept:
+    # oaf-engines main at e918a1a (oaf-engines#68, fixes oaf-engines#67): **the minimal engine runs
+    # an agent's imported MCP tools through the broker.** An imported MCP pin has no package, like a
+    # built-in, so the engine looked for it among the built-ins and failed the run with
+    # `engine.setting_unsupported` before any model call, and `box_runner` gave `BoxToolRunner` no
+    # MCP tools. The engine now reads each pinned MCP descriptor from M05 with the run token and
+    # routes the calls to `<OAF_BROKER_URL>/c/<mcps id>`. Found by the live MCP check
+    # (OpenAgenticFramework#481) on a fresh install.
+    # Images run 45466578658, `headSha` confirmed as e918a1a, digest from the `images/minimal`
+    # job's own log and asserted distinct from the ingestion target's. Kernel and oaf-box unchanged.
+    # Earlier pin 481dfd9 (oaf-engines#65), its reason kept:
+    # 481dfd9 (oaf-engines#65): **the harness passes the call to the box.**
+    # `BoxLedger.begin_operation` sent four fields of a six-field `OperationIntent`, so
+    # `proposed_call` went no further than the box however carefully the engine built it -- a
+    # positional call into a client whose signature had grown. It was the **sixth** place this one
+    # field was dropped, and the previous five were all already correct: on the last release the
+    # kernel declared it, M9 stored and served it, the document named it, the engine built it and
+    # the box's client and its three callers passed it, and a live build still showed
+    # `proposed_call` NULL on **every** ledger row, because the assistant's calls reach the box
+    # through that line and nowhere else.
+    # Found by reading `proposed_call` on four ledger rows two minutes into a build -- $0.03, where
+    # waiting for the approval storm to develop would have been thirty minutes.
+    # Image run 45341169550, `headSha` confirmed as 481dfd9, digest from the `images/minimal` job's
+    # own log and asserted distinct from the ingestion target's. Kernel a1c9649 and oaf-box
+    # 31cdae3 both unchanged.
+    kernel: 0.8.0+dbdccffad77a35013d089a48a6f888d6921bdb9d
+    # Earlier pin b3e597b (oaf-engines#64, which carried the box that sends the call), and before
+    # it 3173849 (oaf-engines#63; its reason kept, and it is the engine side of what
+    # this release finally makes work). **A resumed box runs the call M9 holds an
+    # unspent approval for, from M9's own copy of it.** The engine sends the call with its intent,
+    # so M9 can store it, and on resume asks `getOperation` per unsettled row and runs what it is
+    # served -- after hashing it against the row's `args_digest` and declining to execute on a
+    # mismatch, so "the right call was served" is the box's measurement rather than M9's claim.
+    # **This replaces matching the call in the replayed conversation**, which fired ZERO times in a
+    # live run: it could act only when exactly one content was unsettled and unambiguous, and
+    # arguments cannot say which occurrence of a repeated call a row belongs to. Measured on
+    # glue#76 with `anthropic/claude-haiku-5.5`: 253 model calls, 22 approvals, **1** spent, no
+    # agent published, and the build then died `provider.key_rejected status=400
+    # provider_status=403` after the loop's volume.
+    # It takes no new authority: it re-proposes the same intent under the same key and M9 answers
+    # `proceed`, `await_approval` or `rejected` as for a first attempt. It never invents a call, and
+    # a row M9 serves none for -- including an `intended` row whose `proceeded` is true, which may
+    # already have dispatched -- is left alone.
+    # (That pin's provenance:) image run 45286721165, `headSha` confirmed as 3173849; digest from the
+    # `images/minimal` job's own log, asserted distinct from the other two targets of that build.
+    # Kernel moves 550900e -> a1c9649 (oaf-kernel#266's `proposed_call`, plus #267, #268, #269).
+    # **oaf-box moves 3fffb479 -> 31cdae3** (oaf-box#59), which is what makes this release's
+    # stored-call path exist at all: the box builds its ``beginOperation`` body by hand and
+    # ``proposed_call`` was not in it, so on the previous pin -- every other service correct -- a
+    # live build showed ``proposed_call`` NULL on **every** ledger row. Image run 45333959453,
+    # ``headSha`` confirmed as b3e597b, digest from the ``images/minimal`` job's own log and
+    # asserted distinct from the ingestion target's. Kernel unchanged at a1c9649.
+    # Earlier pin e1af716 (superseded by this one; its reason kept rather than deleted),
+    # oaf-engines#61. **A resumed box finishes the call its approval
+    # was given for**, instead of asking the model to propose it again.
+    # A run waiting on an approval has its box stopped, so the proposed call lived only in that box.
+    # The next box replayed a history whose last tool call had no result, asked the model, and got a
+    # *similar* call in different words: new `args_digest`, new item, new key, new approval. The
+    # grant just given belonged to a key nobody asked about again. Measured on glue#76 on
+    # 2026-11-23: **78** approvals for `agents.request_test_run` in 24 minutes, 77 approved, **1**
+    # spent, every row still `intended`, **78 distinct digests**. `agents.create` escaped only
+    # because its arguments hash the same each time and so land back on the taken key.
+    # **Nothing new is stored for it.** The call is already in the conversation's turns the box
+    # reloads, and the ledger row's `args_digest` says which call an unsettled row was from, so the
+    # match is content the box already has. M09 still decides: `proceed` spends the approval,
+    # `await_approval` waits, `rejected` refuses.
+    # **It finishes at most one call, and only when nothing is ambiguous** -- one unsettled content,
+    # one occurrence of it in the history, none of its occurrences already answered, and that
+    # occurrence in the run's last assistant message with no sibling call unanswered. Two review
+    # rounds found five P1s in the looser versions, one of them a double write: finishing a second
+    # identical occurrence takes a fresh key, and M09, rightly seeing a call it has no record of,
+    # may run the effect again. Where the history cannot identify the call the behaviour is exactly
+    # as before -- the model is asked -- so the loop can still occur there.
+    # Image run 45178311729, whose `headSha` I confirmed is e1af716 rather than taking the newest
+    # run, digest read from the `images/minimal` job's own log.
+    # (Of that earlier pin:) kernel 550900eb and oaf-box 3fffb479, both read from its merge commit
+    # rather than a checkout -- mine did not even have the commit until it was fetched.
+    # Earlier pin 9b1f0b8 (superseded by this one; its reason kept rather than deleted),
+    # oaf-engines#59 on oaf-box 3fffb47 (oaf-box#58): **a draft that
+    # moved is a conflict, not a recompute.** `_change_draft` re-read the draft and wrote a body
+    # computed against the NEW revision; `body_for` is a diff against the draft it is given, so
+    # where a call waits for a person -- an assistant's write calls do -- it could apply a change
+    # nobody was shown. It refuses now and the assistant re-proposes. Kernel pin unchanged at
+    # 550900e: #59 moved only the oaf-box rev.
+    #
+    # **Neither this nor the enum below bounds the approval loop** (oaf-orchestrator#135): 122
+    # operations at `intended` with their approvals unspent. The ledger key is
+    # `operation_key(run_id, step_id, item_index)`, which nothing in either change can reach.
+    #
+    # On top of 6047a8f (oaf-engines#58), on oaf-box 512cea7 (oaf-box#55): **the
+    # assistant's `agents.create` advertises `specialisation` as an enum of the five installed ids**
+    # instead of an open string. The box validates a tool call's input against `input_schema` before
+    # calling, so the value measured on glue#76 -- "Customer support", refused 66 times in one run --
+    # is refused in the box with no API round trip. Kernel pin unchanged at 550900e: #58 moved only
+    # the oaf-box rev.
+    #
+    # **It does not bound the retry loop.** In that run 70 approve-and-resume cycles on an operation
+    # that had already failed 66 times ended only when the provider answered 403 at the 201st model
+    # call. The contract for that is `engine.refusal_loop` (M07, OpenAgenticFramework#450), which is
+    # text here and not yet implemented in the kernel or the engine.
+    #
+    # On top of 7d39524 (oaf-engines#56), on oaf-kernel 550900e (oaf-kernel#263):
+    # **the bounded provider retry now waits between its attempts.** `Retry-After` is honoured in
+    # both of its forms, with an exponential backoff and jitter when the provider names none, and a
+    # cap on the total wait one call may add -- past the cap it refuses rather than sleeping, so a
+    # provider answering `Retry-After: 3600` cannot park a run inside one call. Before it, all four
+    # retry loops resumed with a bare `continue`, so three attempts left within milliseconds of each
+    # other and a 429 was spent before the limit it was waiting on could clear.
+    #
+    # **This is not the fix for the phase 3 agents blocker and must not be read as one.** That run
+    # failed `engine.llm_error`, and M07's contract answers 502 for that code -- so **that** run's
+    # 502 was ours. A 502 on its own cannot tell you which it is, and reading it as ours by default
+    # would hide a real gateway failure: the code in `run.engine.failed` is what decides, and an
+    # exhausted upstream 5xx arrives as `llm.provider_unavailable` instead. The measurement, with
+    # the run ids, is on glue#76 and not here.
+    #
+    # On top of 68b8e4c (oaf-kernel#260):
+    # **a model-call failure says the number the provider answered with, and a 402 is no longer
+    # called a request validation.** It was never a bug in our request: the provider wanted
+    # paying. The runs that showed it are on glue#76. `failure_for_status` turned any unmapped provider
+    # status below 500 into `request.validation` -- the caller sent something invalid, which was
+    # false -- and the only trace was `details={"provider_status": 402}`, an int the engine's
+    # value loop could not even see because it requires a str. 402 now answers
+    # `provider.payment_required` and 429 answers `llm.rate_limited`, which was in M4's contract
+    # all along and was never reached from here. oaf-kernel#261 holds 408, 409, 413 and the
+    # answered-5xx case, which are the same trap with commoner numbers.
+    #
+    # Also #53 (oaf-engines#53): a withheld detail key is reported as `refused=` when this line
+    # knows the key and refused its value, or `unknown=` when it has never heard of the key. One
+    # bit, and it is the difference between widening a closed set and hunting an unlisted
+    # producer, which is a distinction this line could not make before.
+    #
+    # Also #51 (oaf-engines#51): **the line describes the exception, not only
+    # the keys the answering service chose to send.** `status=` from a closed set, plus
+    # `details=absent|empty|unreadable`, plus a count of keys withheld -- never their names or
+    # values. Two earlier changes widened WHICH keys it repeats (#48, #50) and the live refusal
+    # carried none of them, so the line stayed bare twice; `status=422 details=empty` separates the
+    # 422 producer from the two 400s with nothing in `details` at all.
+    #
+    # Also #50 (oaf-engines#50): **the engine names every producer of
+    # `request.validation`, not just one.** Its allow-list admitted only `check_schema`'s keys, so
+    # the other raisers of that code printed as the bare code, and a bare line names no fault. The
+    # absence of `field=schema` is itself evidence the refusal was not `check_schema`'s, which is
+    # the reading that was missing. Measurement and the runs it came from are on glue#76, not
+    # here: this file cannot carry a field report a reader of it is able to check.
+    #
+    # Two more shapes now reach the run. The kernel's internal RPC answers 400 with
+    # `{"header": <name>}`, admitted from a closed set read BY NAME out of
+    # `oaf_kernel.internal.http` (by shape would have let `DEFAULT_METHOD = "POST"` join it). The
+    # HTTP validation handler answers 422 with `{"errors": [...]}`, which was excluded twice --
+    # absent from the allow-list, and a list where the value loop requires a `str`. It reads `loc`
+    # only, never an entry's `msg`, `input` or `ctx`: pydantic renders the offending value into
+    # `msg` and `input` IS the value.
+    #
+    # Its `loc` segments are CLASSIFIED against the contracts' declared field names, unlike the
+    # same read in a box (oaf-box#53), which repeats them verbatim. A body `loc` is not always
+    # ours: an undeclared field answers `extra_forbidden` at `body/<the name the model invented>`.
+    # Planting that rule away sends `body/sk_or_v1_PLANTEDSECRET` out verbatim, so it is
+    # load-bearing rather than cautious.
+    #
+    # Also carries oaf-box 9defc90 (oaf-box#53), UNCHANGED by every engine commit since: #51,
+    # #52, #53, #54 and #56 moved only the engine and its kernel. `rev` for oaf-box in oaf-engines
+    # 7d39524's pyproject.toml is still that commit, which is where to check it. Its own printer writes the same
+    # facts to the box's stderr. **That copy is not on this path and does not outlive the run**: the box's
+    # provider method returns the broker's answer raw -- "a broker refusal is an answer, not a
+    # transport failure" -- so it never passes the client's refusal handler, and the boxes of the
+    # build that raised these three were reaped before anyone looked. The engine's line is in
+    # `run.engine.failed` and is still readable hours later.
+    #
+    # Still carries #48's schema detail, added in oaf-kernel #258 and present in 550900e: a
+    # refused schema says WHERE
+    # it is wrong, `at=properties/<name>/type` plus the failing `keyword`, with the author-chosen
+    # key reduced to `<name>` by parent keyword after a property named like a card number survived
+    # an earlier `isdigit()` rule.
+    #
+    # **That detail is what dated the schema theory for this blocker.** Run inside the shipped
+    # image, `check_schema` emits `field`, `at` and `keyword` and the engine's reason line prints
+    # all three, while three live assistant builds carried the bare code. The platform's HTTP
+    # validation handler raises the same `request.validation` for a rejected request body, which is
+    # a different fault, and nothing could read it: the api logged no 422 for those runs, the
+    # broker logs nothing, and a box is removed with its run. Measurement on glue#76.
+    # Image run on that commit; engines.json is its artifact
+    # `engines-descriptor-7d39524...` with its Engine A entry left out, as before (glue#378).
+    # The ingestion digest's provenance is in the box-ingestion entry below, which also says why
+    # the registry could not be read for it this time.
+    #
+    # Earlier pin 01ce793 (oaf-engines#47): a failed model call names the field it was
+    # refused on, so `request.validation` reads `field=schema` -- the kernel's check_schema refusing
+    # an invalid JSON Schema locally, before any provider is called -- instead of a bare code that
+    # reads as the provider rejecting us. Three agent builds failed on it saying only the code
+    # (oaf-api#572). Carries oaf-box 248e25c (oaf-box#52: the states filter sent repeated, as the
+    # door declares it) and oaf-kernel b2a3e90 (oaf-kernel#253 the contract and its conformance
+    # tests, #255 the box fake's row-shaped read). Image run 44989003158; engines.json is that
+    # run's artifact `engines-descriptor-01ce793...` with its Engine A entry left out, as before
+    # (glue#378): minimal@0.1.0 to 0.4.0. The image also carries oaf-box's build tool, which
+    # first_run.sh signs the per-run platform root's packages with (OpenAgenticFramework#401).
+    #
+    # Earlier pin 20fc1f0 (oaf-engines#46): a resumed box reads its run's ledger rows and matches
+    # them by content, so an item index a lost write marker left spoken for is reused rather than
+    # collided with -- the collision that killed three live assistant builds with
+    # `run_operation.intent_mismatch` (oaf-engines#42). Image run 44963472943, oaf-box c9b1704.
+    #
+    # **This pin alone does not make an assistant build pass.** The engine asks for a read whose
+    # endpoint is not implemented yet: oaf-orchestrator#130 and oaf-api#570 are still open, so a
+    # resumed box's read is refused and the run stops with a reason rather than a bare 409. Measured
+    # on a kept stack at this pin: the box dies `request.method_not_allowed`, because the api serves
+    # `/v1/runs/{run_id}/operations` with POST only and the read wants GET. Tracked by
+    # oaf-orchestrator#130 and oaf-api#570 -- their state when this was written, not a promise about
+    # now. The pin is here so the engine half is in the release the moment they land.
+    #
+    # Earlier pin 734dfe1:
+    # oaf-engines main at 734dfe1 (oaf-engines#33: an assistant run reads its pinned oaf/assistant
+    # mount and is refused with no pin; oaf-box pin d0e402a; #34 kernel bc8b8d7, RouteSpec.auth),
+    # image run 44806943868 (digest read from its build log, "pushed ...@sha256:..."), with oaf-box
+    # d0e402a and oaf-kernel bc8b8d7 (highest tag v0.8.0) in the image. engines.json is that run's
+    # artifact `engines-descriptor-734dfe1...` with its Engine A entry left out, as before (glue#378):
+    # minimal@0.1.0 to 0.4.0. The image also carries oaf-box's build tool, which first_run.sh
+    # signs the per-run platform root's packages with (OpenAgenticFramework#401).
+    # Earlier pin 09b782e:
+    # The minimal engine's box image, oaf-engines main at 09b782e (oaf-engines#32: the ingestion
+    # target on oaf-box 206e282; #29 the assistant's workflow tools; #28 memory, knowledge, child
+    # agents, fallback and long-lived input), image run 44769355526 (digest read from its build
+    # log, "pushed ...@sha256:..."), with oaf-box 206e282 and oaf-kernel ce1135b (highest tag
+    # v0.8.0) in the image. engines.json is that run's artifact `engines-descriptor-09b782e...`,
+    # committed unchanged: this image runs minimal@0.1.0 to 0.4.0, and Engine A's image (below)
+    # runs engine_a 0.1.0. Earlier, until glue#378, it was committed with its Engine A entry left out.
+    # This engine routes write/act tools through M09's beginOperation (oaf-engines#28); the gate
+    # reads approval_off through M05's describe_tool (oaf-api a011dfe, oaf-orchestrator e870f54,
+    # oaf-engines#30). After a run reads repository content M09 marks it untrusted, and from then
+    # on approval off is not enough without `safe_after_untrusted` (design 6.5), so the repo slice
+    # and factory E2E agents set both (glue#398). Not a service: the runner starts it
+    # per run; compose pulls it, runs its self-test, and gives its reference to the runner's
+    # allowlist and to the descriptor the api reads. Earlier pin 3495913 (oaf-engines#22, slices
+    # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
+    # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
+  engines-engine-a:
+    version: 0.4.0+6741104
+    commit: 6741104e6f621aa03de6aae1d9f00533b59c65a5
+    image: ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:f2a7f2467cc6b9bcce4fc16d2e60c5569baa3ef77f8014c3df7f91f79252860a
+    kernel: 0.8.0+dbdccffad77a35013d089a48a6f888d6921bdb9d
+    # oaf-engines at f136555, the same Images run as engines-minimal (47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
+    # oaf-engines at 6b8ab92, the same Images run as engines-minimal (47379882997, job images/engine-a, digest from its push line and the run's engines.json): box 9e2f79b, kernel 66a8579. Earlier pin:
+    # oaf-engines at c38ee2b, the same Images run as engines-minimal (47257199721, job images/engine-a, digest from its push line and the run's engines.json): box 2f2d8d8, kernel 562ad87. Earlier pin:
+    # oaf-engines at 86a36cc, the same Images run as engines-minimal (47224815635, job images/engine-a, digest from its push line and the run's engines.json): box 2f6c5b5, kernel 562ad87. Earlier pin:
+    # oaf-engines at 179a5c8, the same Images run as engines-minimal (47197158343, job images/engine-a, digest from its push line and the run's engines.json): box 0a4436c, kernel 3db0f61. Earlier pin:
+    # oaf-engines at 30f46c3, the same Images run as engines-minimal (47168936486, job images/engine-a, digest from its push line and the run's engines.json): box c188b5a, kernel 51cd737. Earlier pin:
+    # oaf-engines at af94df4, the same Images run as engines-minimal (47151955716, job images/engine-a, digest from its push line and the run's engines.json): box 92e8de9, kernel 51cd737. Earlier pin:
+    # oaf-engines at e89b2ab, the same Images run as engines-minimal (47107519942, job images/engine-a, digest from its push line and the run's engines.json): box b34485f, kernel 51cd737. Earlier pin:
+    # oaf-engines at 5197ad2, the same Images run as engines-minimal (47062695019, job images/engine-a, digest from its push line and the run's engines.json): box 9165e7e, kernel 51cd737. Earlier pin:
+    # oaf-engines at eb89cf6, the same Images run as engines-minimal (47040502085, job images/engine-a, digest from its push line and the run's engines.json): box 23a580a, kernel 7d21bf0. Earlier pin:
+    # oaf-engines at 62ac539, the same Images run as engines-minimal (47017578374, job images/engine-a, digest from its push line and the run's engines.json): box a8d2395, kernel c498c2a unchanged. Earlier pin:
+    # oaf-engines at a83133e, the same Images run as engines-minimal (46998903840, job images/engine-a, digest from its push line and the run's engines.json): box 905f4d9, kernel c498c2a unchanged. Earlier pin:
+    # oaf-engines at 2b814f2, the same Images run as engines-minimal (46975168359, job images/engine-a, digest from its push line and the run's engines.json): box 8e07132, kernel c498c2a, 87 commits on from 09b782e. Earlier pin:
+    # Engine A's box image (P3-5a: oaf-engines#24 the coding CLI through the broker with the
+    # platform toolset, #25 measured resume ability and optional events), from the same oaf-engines
+    # run as the minimal image above: main at 09b782e, image run 44769355526 (digest read from its
+    # build log, "pushed ...@sha256:..."), with oaf-box 206e282 and oaf-kernel ce1135b in the image.
+    # Its descriptor entry is engines.json's Engine A entry, version 0.1.0 (anthropic_messages
+    # only). Started per run like the minimal image, with the tenant's own API credential through
+    # the broker (ADR 0019 rule 1); compose pulls it and runs its `--self-test`.
+  orchestrator:
+    version: 0.0.1+cb8c16a
+    commit: cb8c16a86a2784f35ef96ab93f9064c79b74d677
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:5e904090cb96480658f79ea270ded48e30c56c93035c0be1d6c3251d7f996637
+    # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
+    # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
+    # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
+    # oaf-orchestrator main at a10812a: kernel 3db0f61, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#351, #206). Image run 47197107851. Earlier pin:
+    # oaf-orchestrator main at 4ff44d2: an approval already used is listed with nothing to answer, so it starts no turn (#750, #205). Kernel 51cd737 unchanged. Image run 47098906600. Earlier pin:
+    # oaf-orchestrator main at adb5f7e: kernel 51cd737, so recipes.find is a platform tool (#743, #204). With 0a33f6c on kernel c9a5643 every assistant run failed, the orchestrator refusing the assistant's recipes.find, once #751 pinned box 9165e7e (oaf/assistant 0.6.0). Image run 47067753305. Earlier pin:
+    # oaf-orchestrator main at 0a33f6c: a quick-agent step runs from its own node, not an M06 agent (#741, #203). Kernel c9a5643 unchanged. Image run 47038887958. Earlier pin:
+    # oaf-orchestrator main at 6dea66c: a step whose agent or workflow has no pin says so and what to do (#704, #202). Kernel c9a5643 unchanged. Image run 47011231146. Earlier pin:
+    # oaf-orchestrator main at 8a5ed17: a type mismatch names its expression and the type it met (#628, #201), kernel c9a5643 for an imap_smtp connection's mail RouteSpec (#668, #200). Image run 46995269020. Earlier pin:
+    # oaf-orchestrator main at 8bde07b: github.com's host keys pinned (#199), CLA auto-sign (#198). Kernel bfadc21 unchanged. Image run 46961155845. Earlier pin:
+    # oaf-orchestrator main at 2279a04: a run that may not use a secret says which (#671 1b). Image run 46719891400. Earlier pin:
+    # oaf-orchestrator main at c7867c6: kernel 67dfc18, an idle connection is dropped before its callee closes it (oaf-kernel#329). Image run 46672138165. Earlier pin:
+    # oaf-orchestrator at 84fcc29: a workflow step runs its own pin with its own routes (#671). Needs a workflow image from box efbcf44 or later. Image run 46646106772. Earlier pin:
+    # oaf-orchestrator at 04e496f: a failed tool step says why (#704). Image run 46617225069. Earlier pin:
+    # oaf-orchestrator main at 5c32807. Kernel 3b18bc1. Image run 46461470734. Earlier pin:
+    # oaf-orchestrator main at f31ee17: #645 structured agent input (#173), #642 not-found is 404 (#172), #656 a watcher poll starts its runs (#175). Kernel dc59bc9. Earlier pin:
+    # oaf-orchestrator main at a84bbf0: workflow runs may write files (#170, output.artifact exit 70), missing-field message lists fields (#169), #634 change waiver (#171). Kernel f9fe175. Earlier pin:
+    # oaf-orchestrator main at 33d5a31: kernel 734d221, so it accepts the assistant's apis.* tools; with 5d9be2d every assistant run failed engine_spec_invalid on a fresh install (#598). Earlier pin:
+    # oaf-orchestrator main at 5d9be2d: #597 change-risk gate (#166), #598 api_catalogue_entry (#167). Kernel d5f375d. Earlier pin:
+    # oaf-orchestrator main at a05f4ad: #591 first-build waivers, #593 input check, #601 input defaults (#164), kernel 73a22e0 (#597 fields, read-only). Earlier pin:
+    kernel: 0.8.0+dbdccffad77a35013d089a48a6f888d6921bdb9d
+    # oaf-orchestrator main at 7ec9e35 (oaf-orchestrator#158, OpenAgenticFramework#572), on top of
+    # 9596770 (#160, CI only): **the act-without-asking setting waives an assistant run's cards** --
+    # with the definition's setting valid (one strict schema, failing closed), the gate raises no
+    # `tool_approval` for the section 3 write tools of an assistant run (never
+    # `connections.request_setup`, never another kind of run), and an assistant run's publish or
+    # test-run `assistant_change` on the conversation's own targets is stored approved,
+    # `answered_by_kind = 'setting'`, bound as before. Migration 0004c (answered_by_kind admits
+    # `setting`, check-constrained). Kernel 71b6698. Image run 46078866980, `headSha` 7ec9e35.
+    # It carries a55a8e9 (below). Earlier pin:
+    # oaf-orchestrator main at a55a8e9 (oaf-orchestrator#157, for OpenAgenticFramework#571), one
+    # commit on from bdd5644; kernel unchanged. **Owner decision A: the gate honours
+    # `safe_after_untrusted` on the exemptable set, draft edits included** (contract M15 amendment
+    # 2026-11-27, glue#574): after outside content (e.g. `tools.find`) a draft edit no longer asks per
+    # call; `agents.create`, `workflows.create` and every tool outside the set still ask. No new
+    # migration or setting. Image run 46055209771, `headSha` a55a8e9, digest from the
+    # `containerimage.digest` line; the run is red only at its pull-back smoke step (GHCR answered
+    # `unauthorized` after a 20-minute build), and that smoke was run by hand against this digest:
+    # it pulls, both entry points import, `OAF_BUILD_COMMIT` is a55a8e9, no key material.
+    # Earlier pin bdd5644, its reason kept:
+    # oaf-orchestrator main at bdd5644 (oaf-orchestrator#156, for #154), carrying 53755c5 (#155,
+    # tests only). **A run claimed while `api-internal` restarts waits it out.** A run queued during
+    # the restart was claimed in that window and failed `platform.unavailable` on its first refused
+    # connection (measured on the tester 2026-11-27). A transport failure at the start is now tried
+    # again from the top under the same claim (0.5 s backoff doubling to 10 s, up to 300 s), with
+    # the lease renewed throughout and the same idempotency keys; a refusal still ends the run at
+    # once. The idle-conversation half is in engines-minimal above (oaf-engines#94, carried since
+    # 8aefdba). Kernel unchanged (0a03964), no new migration or setting. Image run 45978849036,
+    # `headSha` bdd5644, digest from the `image` job's `containerimage.digest` line.
+    # Earlier pin 69c81c3, its reason kept:
+    # oaf-orchestrator main at 69c81c3 (oaf-orchestrator#153, for OpenAgenticFramework#548), one
+    # commit on from 662ae1a; kernel 24c1555 -> 0a03964 (oaf-kernel#282). **The gate honours
+    # `safe_after_untrusted` on the four request tools only** (contract M15 amendment 2026-11-27,
+    # glue#549); for every other pin it is forced off, so draft edits still ask after outside content.
+    # **Must be up with or before the api pinned above**, whose definition carries that setting. No new
+    # migration or setting. Image run 45950250620, `headSha` 69c81c3, digest from the `image` job's
+    # `containerimage.digest` line.
+    # Earlier pin, its reason kept:
+    # oaf-orchestrator main at 662ae1a (oaf-orchestrator#148, for OpenAgenticFramework#529), one
+    # commit on from 32ed164; kernel 44295a7 -> 24c1555 (oaf-kernel#280, also carrying #279 and
+    # #281). **The gate honours `approval_off` on the four request tools** (`agents.request_publish`,
+    # `workflows.request_publish`, `agents.request_test_run`, `workflows.request_test_run`; contract
+    # M15 amendment 2026-11-26, glue#533): their approval is the change card, which M06/M08 still
+    # require from a run. `safe_after_untrusted` is never honoured on them (`NEVER_SAFE_AFTER_UNTRUSTED`).
+    # **Must be up with or before the api pinned above**: an older orchestrator refuses a definition
+    # carrying those settings, which fails every assistant run. No new migration or setting. Image
+    # run 45927655779, `headSha` 662ae1a, digest from the `image` job's `containerimage.digest` line.
+    # Earlier pin 32ed164, its reason kept:
+    # oaf-orchestrator main at 32ed164 (oaf-orchestrator#150, for OpenAgenticFramework#534: an agent
+    # node item with no mapped task fails `step.agent_message_missing` before its child starts), on
+    # top of 68fdd46 (oaf-orchestrator#149, for #147), carrying 8892668 (#146,
+    # what glue#531 pins: a long-lived run counts max_steps per input; kernel ca93479 -> 44295a7).
+    # **Idle long-lived runs cannot hold every worker** (contract M09 amendment 2026-11-26, glue#532):
+    # while the worker has seen a run queued for 3 s, an idle long-lived run pauses after 10 s
+    # instead of its own period (A30 `oaf.queue_depth()`, granted to oaf_worker by 0004b); an
+    # assistant run whose definition answers `assistant.conversation_closed` (a completed onboarding)
+    # ends `succeeded` at idle, marked under the row lock so no input is accepted meanwhile.
+    # **Needs the api and the runner pinned above**: oaf-api#608's guard pins for 0004b (the migrate
+    # step refuses this chain without them), and runner 6be4e9e (glue#531), since an older runner
+    # refuses a box spec naming `input_seq` (#146). Image run 45923683566, `headSha` 32ed164, digest
+    # from the `image` job's `containerimage.digest` line. Earlier pin 8892668 (glue#531), its
+    # reason kept:
+    # oaf-orchestrator main at 8892668 (oaf-orchestrator#146; oaf-runner#94): kernel ca93479 ->
+    # 44295a7 (oaf-kernel#278). **A long-lived run counts `max_steps` per input** (M09 section 2
+    # *A long-lived run's current input*, glue#522): the box spec carries `input_seq` with that
+    # input's count, and M9 calls M10 `begin_input` when a box starts its next input. **Needs the
+    # runner pinned above, and must not be up before it**: an older runner refuses a spec naming
+    # an input and does not serve `begin_input`. No new migration or setting. Image run
+    # 45907625989, `headSha` confirmed as 8892668, digest from the `image` job's own log.
+    # Earlier pin 99203fd, its reason kept:
+    # oaf-orchestrator main at 99203fd (oaf-orchestrator#145; oaf-api#600): kernel 5bea632 ->
+    # ca93479 (oaf-kernel#277, also carrying #276's catalogue text). **The gate exempts the
+    # onboarding tools**: `onboarding.ask` and `onboarding.save_profile` join
+    # `ASSISTANT_DRAFT_TOOLS`, so `EXEMPTABLE_TOOLS` gains both; they still ask after outside
+    # content. **Must be up before the api pinned above**: an orchestrator on the old kernel
+    # refuses a definition carrying an onboarding setting. No new migration or setting. Image run
+    # 45891014736, `headSha` confirmed as 99203fd, digest from the `image` job's own log.
+    # Earlier pin 1d64e5b, its reason kept:
+    # oaf-orchestrator main at 1d64e5b (oaf-orchestrator#144 and #143). **#144 (oaf-api#594): the
+    # assistant's approved workflow test run starts as a root run for its user**, as its agent test
+    # run already did (#140); before it every approved `workflows.request_test_run` answered
+    # `run.child_not_pinned`. **#143 (glue#507): kernel 2e4e04a -> 5bea632 (oaf-kernel#275), and
+    # `get_step_items` admits M08's test-grading job** -- a plain, unbound job, through the event
+    # worker's token, for an ended workflow test run of a frozen snapshot in its own tenant only --
+    # so a workflow test that names a node is graded instead of failing `auth.forbidden`. No new
+    # migration or setting. Image run 45798681792, `headSha` confirmed as 1d64e5b, digest from the
+    # `image` job's own log (`containerimage.digest`).
+    # Earlier pin 549afb7, its reason kept:
+    # oaf-orchestrator main at 549afb7 (oaf-orchestrator#142): kernel 5117a5e -> 2e4e04a, which
+    # carries oaf-kernel#273 and #274. **The gate exempts the workflow draft tools**
+    # (OpenAgenticFramework#508): the five graph edits and `workflows.lock` join
+    # `ASSISTANT_DRAFT_TOOLS`, and `NEVER_EXEMPT` now also holds create and request_test_run for
+    # agents and workflows. **Must be up before the api pinned above**: an orchestrator on the old
+    # kernel refuses a definition carrying a workflow setting. Image run 45784669454, `headSha`
+    # confirmed as 549afb7, digest from the `image` job's own log.
+    # Earlier pin b58bbd4, its reason kept:
+    # oaf-orchestrator main at b58bbd4 (oaf-orchestrator#141): kernel c78191e -> 5117a5e, which
+    # carries oaf-kernel#272. **M9 `get_run` admits the event worker as a caller.** oaf-api's event
+    # worker runs M6's run-end jobs under its own service token (`worker`); this listener refused
+    # each of their `get_run` calls with `auth.forbidden` at the caller check, so every saved test
+    # result stayed `pending` on the e71daa0 phase 3 run. No code change in this repository.
+    # Image run 45663274574, `headSha` confirmed as b58bbd4, digest from the `image` job's own log,
+    # and the image's revision label read back as b58bbd4.
+    # Earlier pin c7e9d2d, its reason kept:
+    # oaf-orchestrator main at c7e9d2d (oaf-orchestrator#140). **The assistant's approved test run
+    # of a draft starts as a root run for its user.** `start_run` sent every run credential to the
+    # child path, whose pin check refuses any `test_snapshot_id`, so each approved start answered
+    # `run.child_not_pinned` (7 refusals, 0 test runs on the kept stack). Through oaf-api's
+    # internal door only, from an assistant run started by a user, for the test-of-a-draft shape
+    # only, it is now a root run with `started_by` the user and `agent.test` decided for that user.
+    # The same request through the public door, or from any other run, is still a child start.
+    #
+    # Image run 45553625071, `headSha` confirmed as c7e9d2d, digest from the `image` job's own log.
+    # oaf-orchestrator main at 3d5b1c9 (oaf-orchestrator#139). **M9 stores the call an approval was
+    # granted for and serves it back by key**, so a resumed box need not ask its model again. Served
+    # only while the gate is approved and unspent -- never for a row whose effect may already have
+    # happened, which is M9's to reconcile rather than an engine's to repeat.
+    # Stored as the run's input and output are: nulled when `summary_only`, deleted at
+    # `retain_until`, and **not encrypted** -- M9 encrypts nothing and M3 is where encrypted values
+    # live. The contract says so rather than claiming a protection that is not there (glue#464, and
+    # glue#465 for the serving condition, which the first text got wrong in the dangerous direction).
+    # Image run 45292407970, `headSha` confirmed as 3d5b1c9, digest agreed by two independent lines
+    # of that job's log.
+    # Kernel moves 7c993cb -> c78191e, which carries oaf-kernel#266's `proposed_call` -- checked by
+    # content (12 mentions), not inferred from the number, because this pin is inert without it.
+    # Earlier pin 08d897f (superseded by this one; its reason kept), **three merges on from the
+    # a9f39de it replaced**, and that
+    # gap is the point of this pin rather than a detail of it: a9f39de predates #136 (the ledger
+    # reaching the assistant branch), #137 (the publish control and the `tool_settings` reader) and
+    # #138 (the four draft tools and the runtime ceiling). A live pass against the old pin would
+    # have exercised none of the approval work and cost a pass to learn that.
+    # **The gate now honours per-tool approval settings for an assistant run.** It used to resolve
+    # every assistant pin bare -- `PinnedAgentTool(pin=pin)` with no settings -- and its own comment
+    # said why: a blanket bypass had been proposed and rejected, and opening it was "a product
+    # decision for M09 and M15 to make deliberately". That decision was made (glue#456), so the
+    # branch reads `AssistantDefinition.tool_settings` and exempts the four tools of
+    # `ASSISTANT_DRAFT_TOOLS`. `EXEMPTABLE_TOOLS` **is** that frozenset, imported rather than
+    # copied, so the two lists cannot drift; a hand-kept copy of them differed by two tools for
+    # several hours and that is what the import prevents.
+    # Image run 45134198060, whose `headSha` I confirmed is 08d897f rather than assuming the newest
+    # run was the right one. The digest is agreed by two independent lines of that job's log -- the
+    # `DIGEST:` the build step set, and the `Digest:` the verification pull read back.
+    # **Kernel moves 3b7fe4e -> 7c993cb, and it has to**, which is the one ordering fact in this
+    # release: `AssistantDefinition` is `extra="forbid"`, and an empty `tool_settings` map is still
+    # serialised as `"tool_settings": {}`, so a reader on the older kernel refuses the payload even
+    # when no settings are in it. oaf-api at the commit pinned below is on the same 7c993cb. Read
+    # from the merge commit, not from a checkout: mine was three merges behind and said 3b7fe4e.
+    # Highest tag v0.8.0, above `kernel_floor` 0.7.0. No migration, no new setting.
+    # Earlier pin a9f39de (superseded by this one, and the file keeps its reason rather than
+    # deleting it): oaf-orchestrator#134, `GET /v1/runs/{run_id}/operations` on
+    # the **public** collection, which is where a resuming box was refused
+    # `request.method_not_allowed`. #132 added the service method and the internal contract
+    # operation and left the public path serving `POST` alone; oaf-api forwards every method under
+    # `/v1/runs/` whether or not it declares the operation, so the refusal was this service's. Three
+    # live assistant builds died there publishing no agent), image run 44975586575 (digest read from
+    # its build log, "pushing manifest for ...:sha-a9f39de...@sha256", and confirmed against the
+    # registry: that manifest's `org.opencontainers.image.revision` is
+    # a9f39de261a450b1fcf758fdb6796bac2666cc60).
+    # **Kernel, as that earlier pin described it** (its "this PR" is the a9f39de one, not this
+    # one): against `main` it went ea402d2 -> 3b7fe4e, which was #132's bump arriving with it. Against the
+    # 921160a pin this PR first carried it is unchanged, because #134 added a route and moved no
+    # dependency -- `pyproject.toml` pins 3b7fe4e at both commits, checked at each rather than
+    # assumed. Highest tag v0.8.0, above `kernel_floor` 0.7.0.
+    # **This supersedes the 921160a pin this PR first carried**, which was necessary and not
+    # sufficient: that image answers the internal operation and still 405s the public collection.
+    # No migration, no new setting.
+    # Earlier pin 921160a (superseded before merge; **and its last paragraph was wrong** -- it says
+    # oaf-api refuses the box until oaf-api#570 lands, which was the misreading that sent this work
+    # to the wrong repository. oaf-api forwards every method under /v1/runs/ whether or not it
+    # declares the operation, so the refusal was always this service's. Kept rather than deleted,
+    # marked rather than quietly corrected, because the next person to read this history should see
+    # what was believed and what it turned out to be):
+    # oaf-orchestrator main at 921160a (oaf-orchestrator#132: M09 `listRunOperations`, so a resuming
+    # box can see the row a dead box left -- it rebuilds its item indexes from its own write
+    # markers, and a marker is written only after `beginOperation` returns the key, so a box that
+    # died in that window left a row no marker names and the next box is refused
+    # `run_operation.intent_mismatch`; three live assistant builds died there publishing no agent),
+    # image run 44965067822 (digest read from its build log, "pushing manifest for
+    # ...:sha-921160ab...@sha256", and confirmed against the registry: that manifest's
+    # `org.opencontainers.image.revision` is 921160ab095a5734b3760e6e34a2186230e2d069).
+    # **Kernel pin moves with it**, to 3b7fe4e (oaf-kernel#254, the `listRunOperations` contract),
+    # highest tag v0.8.0. The two are one commit and cannot be split: the kernel mounts a route per
+    # declared operation and raises `TypeError` for one with no implementation, so an image on this
+    # kernel without the endpoint fails at startup rather than at the first call.
+    # No migration, no new setting. The public `GET /v1/runs/{run_id}/operations` that reaches it is
+    # oaf-api#570: until that is in, a box asking for the list is refused
+    # `request.method_not_allowed` by the api, and this piece is simply never consulted.
+    # Earlier pin 87abcb5:
+    # oaf-orchestrator main at 87abcb5 (oaf-orchestrator#122: an assistant run's claim mounts the
+    # run's oaf/assistant pin and get_run_pins answers it; #123 kernel bc8b8d7, RouteSpec.auth on
+    # a connection route), image run 44806805453 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin ea402d2, highest tag v0.8.0. No migration, no new
+    # setting. With no stored oaf/assistant, an assistant run fails at its claim with
+    # platform.unavailable and starts no box.
+    # Earlier pin aa6715e:
+    # oaf-orchestrator main at aa6715e (oaf-orchestrator#121: an assistant run's model call names
+    # the model its start recorded, so M9 no longer refuses its run.llm_call.started), image run
+    # 44793570048 (digest read from its build log, "containerimage.digest"). Same kernel pin
+    # d76d94c (highest tag v0.8.0). No migration, no new setting.
+    # Earlier pin 5f8a2f9:
+    # oaf-orchestrator main at 5f8a2f9 (oaf-orchestrator#119: ingestion URL sources' hosts in
+    # BoxSpec.credential_free_hosts; #120: an assistant run's claim builds its box from M15's
+    # definition, with oaf-api ba3a0ac), image run 44785970195 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin d76d94c, highest tag v0.8.0. No migration, no new
+    # setting.
+    # Earlier pin e870f54:
+    # oaf-orchestrator main at e870f54 (oaf-orchestrator#113: agent runs' engine steps are
+    # listRunSteps rows; #114: start_run admits an alert rule's bound job; #116: assistant runs
+    # are stored long-lived; #117: get_step_items admits the assistant's run while previewing a
+    # bound run; #118: the approval gate describes pinned tools through M05's listener, the
+    # oaf-engines#30 fix with oaf-api a011dfe), image run 44776739054 (digest read from its build
+    # log, "containerimage.digest"). Kernel pin 534332b, highest tag v0.8.0. No migration.
+    # OAF_INGESTION_IMAGE is now emitted, from the `box-ingestion` piece below.
+    # Earlier pin fbb85d5 (oaf-orchestrator#104-#111: agent runs -- engine steps,
+    # test snapshots, child spend cap, the assistant run under the on-behalf-of scope and
+    # knowledge ingestion as a system run; get_assistant_definition, glue#380; the approval view
+    # carries the served operation and confirmed target; migration 0003z, which oaf-api e25cb86's
+    # guard pins), image run 44743265954 (digest read from its build log, "containerimage.digest").
+    # Kernel pin 8499f16, highest tag v0.8.0. New setting OAF_INGESTION_IMAGE (the knowledge
+    # ingestion box image by digest): not emitted, because no published image carries
+    # `oaf_box.ingestion` yet -- it is in oaf-box from 206e282, and the newest oaf-engines image
+    # (1d79284) installs ba56613; oaf-box's own images/box is published only from a signed release. Unset,
+    # an ingestion run fails at its start with `engine.not_found`.
+    # Earlier pin 96a9022 (oaf-orchestrator#103: the respond-to-webhook node, the first
+    # responder answering the waiting webhook with the allow-listed headers), image run 44652922613
+    # (digest read from its build log, "containerimage.digest"). Same kernel, no new migration or
+    # setting. Earlier pin af4d80e (oaf-orchestrator#102: listRunSteps from the steps table,
+    # ordered by seq, 0003y, which oaf-api 17bfda8's guard pins; kernel pin ce1135b, highest tag
+    # v0.8.0), image run 44650930227 (digest read from its build log, "containerimage.digest"). No
+    # new setting. Earlier pin 2372abf (oaf-orchestrator#101: pending actions notified through M13
+    # under the owning run, and the binding answers run_id, 0003x; kernel pin 11f3cc5, highest tag
+    # v0.8.0), image run 44648135770 (digest read from its build log, "containerimage.digest"). No
+    # new setting. Earlier pin e395b37 (phase 4: the workflow interpreter and frontier, 0003p;
+    # step rows, 0003r; timer waits, 0003s; the pending-action binding M01's approval link reads,
+    # 0003t; human nodes, 0003v; triggered workflow starts; step work with retries and on-error,
+    # oaf-orchestrator#97; #100 workflow runs start agent children, sub-workflows and error
+    # workflows and wait for events, 0003w -- every agent child but a quick agent's, which waits on
+    # OpenAgenticFramework#361), image run 44625552350 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin 09d5567 (highest tag v0.8.0). Migrations 0003p-0003y (0003x and 0003y above)
+    # are pinned by oaf-api 17bfda8's guard. Its new settings have defaults that hold here:
+    # `item_reference_threshold_mb` (the tenant default, 10) and `workflow_image`
+    # (OAF_WORKFLOW_IMAGE, by digest), which is **not emitted**: oaf-box builds the workflow image
+    # on every push to main but publishes only the diagnostic image, so there is no digest to pin
+    # yet. Without it a workflow run that reaches a box step (code, tool, box outputs) fails at that
+    # step; a run of platform steps alone -- triggers, logic, agent children, human nodes, respond
+    # -- never needs it.
+    # Earlier pin 60d3f30: oaf-orchestrator main at 60d3f30 (oaf-orchestrator#79 agent runs from frozen definitions,
+    # #80 long-lived runs, 0003n, and the paused workspace snapshot, 0003o -- both pinned by
+    # oaf-api 8f4d9bb's guard; #81 the approval gate; #82 kernel pin 1d6ec9f, highest tag v0.8.0),
+    # image run 44428979489 (digest read from its build log, "containerimage.digest"). No new
+    # setting. Its `get_run_pins`, which `api-internal` asks for a box's package mounts, still
+    # answers "delivered by P2-3" at this commit, so package mounts answer 503 until it is built.
+    # Earlier pin 2cea42e: oaf-orchestrator main at 2cea42e (oaf-orchestrator#73: triggered starts admit every
+    # firing kind's binding and refuse another firing key, which schedule and watcher firings
+    # need; #75 the event-stream negative control), image run 44244785964 (digest read from
+    # its build log, "containerimage.digest"). Same kernel, no new migration. Earlier pin
+    # 535ae21: oaf-orchestrator main at 535ae21 (oaf-orchestrator#71: the run worker bounds
+    # its database
+    # waits, reconnects and carries on, found by the chaos suite (#69); #72 the run cap at the
+    # claim and retain_until at the run end, 0003m; #66 run settings and operator run caps, 0003l;
+    # #61 the creator rule compares people, 0003k; the SSE event hub), image run 44239446275
+    # (digest read from its build log, "containerimage.digest"). Same kernel. Migrations 0003k-m
+    # are pinned by oaf-api 66f0870's guard. Earlier pin dce2b6e (oaf-orchestrator#59, #54 and #57: the run worker schedules
+    # the lease reaper A21 on its own login `oaf_worker`, migration 0003j, which oaf-api bdcc412's
+    # guard pins, and fences the run end on a current claim), image run 44211382693 (digest read
+    # from its build log, "containerimage.digest"). Same kernel. The chaos suite (tests/chaos/)
+    # needs it: without a scheduled reaper a killed worker leaves its run `running`. Earlier pin
+    # 3528557 (oaf-orchestrator#52: M9's run-event reader and event-job
+    # definers for M13's alerts, migration 0003i, which oaf-api 737d65c's guard pins; #53 the ADR
+    # 0013 and 0015 gate suites), image run 44205390580 (digest read from its build log,
+    # "containerimage.digest"). Same kernel. Earlier pin 3b3a2cc (oaf-orchestrator#50: triggered starts,
+    # `start_triggered_run` and `await_trigger_response` for oaf-triggers, and A101 run_committed),
+    # image run 44184276317 (digest read from its build log, "containerimage.digest"). Now built
+    # against oaf-kernel 3e0c8d1 (rev pin; highest tag it descends from is v0.8.0), the api's.
+    # Earlier pin 7196767 (oaf-orchestrator#45: M9's tenant walls refuse a file_link
+    # credential, migration 0003g, which oaf-api 3a860cc's guard pins), image run 44032611341
+    # (digest read from its build log). Earlier pin bb1423d (oaf-orchestrator#44: the lifecycle consumer applies as
+    # `oaf_orchestrator_consumers`), image run 43971138525 (digest read from its build log). Earlier
+    # pin d39647e (oaf-orchestrator#42, the diagnostic task), image run 43920459402. Still built against oaf-kernel tag v0.7.0
+    # (its pyproject pins `tag = "v0.7.0"`). Both processes read OAF_DIAGNOSTIC_IMAGE, the
+    # `box-diagnostic` pin below. Its third entry point, `oaf-orchestrator-consumers` (the tenancy
+    # lifecycle consumer), is emitted as `orchestrator-consumers`: `oaf_worker` to read M2's outbox,
+    # `oaf_orchestrator_consumers` to apply (oaf-api#406). Previous pin, 3a090da:
+    # oaf-orchestrator's main at 3a090da (oaf-orchestrator#33, slices 3-4's S33: thread_key, the
+    # run_threads lock, the conversation preload, the append on success, and Idempotency-Key on
+    # startRun; migration 0003), image run 43383518711 (digest read from that run's build log,
+    # "containerimage.digest"; the repository publishes an image on every push to main). Built
+    # against oaf-kernel tag v0.7.0. Its M06 thread calls go over the same internal client as its
+    # frozen-definition reads, so it needs no new setting. Both processes start from
+    # settings with nothing injected; compose emits orchestrator, orchestrator-worker and
+    # migrate-orchestrator.
+  triggers:
+    version: 0.0.2+ab59ddd
+    commit: ab59ddd88210a8c3ae15a51d3ede9ea094a000a2
+    image: ghcr.io/openagenticframework/oaf-triggers@sha256:b1e23e1c9590d5b50e4252a63e60a6ffa1dd53b7f0b6419a171f8743dbfdcc4e
+    # oaf-triggers main at c6d342f, kernel 5483819 (the post-rewrite 67dfc18); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637528665. Earlier pin:
+    # oaf-triggers main at 4300029: webhook firings drain, bounded, before shutdown (#66), github.com's host keys pinned (#68), CLA auto-sign (#67). Kernel 67dfc18 unchanged. Image run 46964275386. Earlier pin:
+    # oaf-triggers main at 55316d1: kernel 67dfc18, an idle connection is dropped before its callee closes it (oaf-kernel#329). Image run 46672052267. Earlier pin:
+    # oaf-triggers main at 2557b94. Kernel 8bb191a. Image run 46458900275. Earlier pin:
+    # oaf-triggers main at 697dd1e: Run now starts a stopped trigger (#54), watcher/schedule triggers name their node (#55), #656. Kernel 6f9bb67. Earlier pin:
+    # oaf-triggers main at ba2d4ab: audit actor is the person a run acts for (#53, #627). Kernel 6f9bb67. Earlier pin:
+    # oaf-triggers main at c518af4: sample_watcher and Run now (#612, #614). Kernel 6f9bb67. Earlier pin:
+    kernel: 0.8.0+54838195a80c8170c7aabe8e66cf9b381ca8a57f
+    # oaf-triggers main at b943c40 (oaf-triggers#48, for oaf-ui#129): **a webhook's view says whether
+    # it has a secret or key yet** (`spec_view.credential_set`, never the value or its handle) **and
+    # which workflow step made it** (`spec_view.source_node_id`), so a published workflow's webhook
+    # step can show its address and offer its first signing secret. No migration, no dependency or
+    # kernel change. Image run 46004845001, digest from the job's own log.
+    # Earlier pin e9c0a37, its reason kept:
+    # oaf-triggers main at e9c0a37 (oaf-triggers#46 and #47, OpenAgenticFramework#562): **an
+    # assistant's publish arms its triggers.** A publish's follow (`set_triggers_enabled_for`,
+    # enabled) names the publish it serves -- `publishAgent` / `publishWorkflow` on its M1 check,
+    # `publishWorkflow` on `M08.current_published` and `M08.trigger_nodes` (M08 amendment
+    # 2026-11-27, glue#563) -- so the assistant's run is decided as that publish. Before it, every
+    # workflow the assistant published had no trigger (measured: published v1, 0 rows in
+    # `m11_triggers.triggers`). **Needs oaf-api e59ac65 or later** (pinned together here): the
+    # kernel client sends `operation_id` on every M08 read, which an older oaf-api refuses. Also
+    # carries #39 (an IMAP watcher refused as a kind this phase rules out) and #40 (connector watcher
+    # pollers for Gmail and GitHub), whose migration 0012_connector_watchers widens
+    # `watchers.source`, retypes `watchers.connection_id` to uuid, adds `watchers.params` and
+    # changes A16 `enqueue_watcher_polls` (oaf/0032); a kept install of this pin migrated and came
+    # up clean (the runner host, 27 Nov). No new setting since 7cbd3c7. Image run
+    # 45997256894, `headSha` e9c0a37, OCI index digest from its push line. Earlier pin:
+    # oaf-triggers main at 7cbd3c7 (oaf-triggers#37: firings send the trigger's source node,
+    # migration 0010; #38 inbound email triggers, migration 0011; oaf-api e25cb86's guard pins
+    # both), image run 44741673232 (digest read from its build log, "containerimage.digest").
+    # Kernel pin ec74d4f, highest tag v0.8.0. #38 adds an SMTP intake entry point and settings
+    # with defaults (`smtp_host`, `smtp_port`, `smtp_hostname`, `intake_poll_s`); the existing entry
+    # points are unchanged. Compose runs that entry as `triggers-smtp`, under the `inbound-email`
+    # profile only (off by default), publishing host port 25 (OAF_SMTP_PORT) to its 2525.
+    # Earlier pin 134fec9 (oaf-triggers#36: with-result webhooks send M9's status, body and
+    # allow-listed headers -- the kernel pin moves to ce1135b, whose TriggerResponse carries
+    # `headers` (oaf-kernel#229), which oaf-orchestrator 96a9022 sends; on the earlier kernel the
+    # answer did not parse and every with-result webhook answered 202), image run 44655815455 (digest
+    # read from its build log, "containerimage.digest"). No new setting or migration. Earlier pin
+    # 5c260b2 (oaf-triggers#29, #31 agent targets follow publish and stop;
+    # #32 workflow triggers follow publish and stop from trigger nodes; #33 every triggered start
+    # names the trigger row's pinned target; #34 oaf.bound_trigger_target(), migration 0009, which
+    # oaf-api 17bfda8's guard pins), image run 44603487262 (digest read from its build log,
+    # "containerimage.digest"). Kernel pin 09d5567 (highest tag v0.8.0). No new setting. Its one
+    # console script is still `oaf-triggers`: the inbound-email listener (entry `smtp`, the
+    # `triggers-smtp` service of phase 4 Task 10) is oaf-triggers#6, not built, so compose has no
+    # `inbound-email` profile yet.
+    # Earlier pin 3b1a632: oaf-triggers main at 3b1a632 (oaf-triggers#28: M11's outbox reader is the event worker's
+    # alone, migration 0008, which oaf-api 8f4d9bb's guard pins), image run 44413978969 (digest read
+    # from its build log, "containerimage.digest"). Same kernel, no new setting.
+    # Earlier pin a491d54: oaf-triggers main at a491d54 (oaf-triggers#26: the schedule and watcher loops log in as
+    # oaf_triggers_worker and the tenancy lifecycle consumer applies as
+    # oaf_triggers_maintenance, migration 0007, which oaf-api 07c39d8's guard pins; #25 the
+    # sample watcher, 0006; #23 schedules and the consumer, 0005), image run 44254911200
+    # (digest read from its build log, "containerimage.digest"). Same kernel. Earlier pin
+    # 3b19586: oaf-triggers main at 3b19586 (oaf-triggers#20: the M3 client for signing
+    # secrets over the
+    # declared operations, so signing-secret webhooks work; migration 0004, M11's watcher alert
+    # reader, which oaf-api 737d65c's guard pins; the kernel pin moved to b7a7212, whose highest
+    # tag is v0.8.0), image run 44203854246 (digest read from its build log,
+    # "containerimage.digest"). Earlier pin adb566c (oaf-triggers#15 the m11_triggers chain and its definers, #17
+    # the trigger administration routes, #18 webhook ingress that answers only after the run is
+    # queued), image run 44188510840 (digest read from its build log, "containerimage.digest").
+    # The repository has no tag, so the version is the package's own. Compose emits `triggers` (the public listener
+    # on 8004 and the internal one on 9000, one process) and `migrate-triggers`, last of the
+    # chains. It logs in as `oaf_app` and, for the webhook handler's no-credential steps, as
+    # `oaf_worker`, and holds its own service token. Both header-key and signing-secret webhooks
+    # work at this pin.
+  box:
+    version: 0.3.1+7f09bad
+    commit: 7f09bad63e616c23a1b7af554289f8ade8680544
+    kernel: 0.8.0+73da904a4b1b0df79bb555bbe2bd785366b916e8
+    # oaf-box at 7f09bad, tagged v0.3.1: the commit the signed release was cut from (run 47643118135) and the commit oaf-engines f136555 installs, read from that image. oaf/builtin 0.1.4, oaf/assistant 0.13.0 (licence headers, oaf-box#129). Kernel 73da904 (oaf-box#130), read from box-diagnostic at 7f09bad. Earlier pin:
+    # oaf-box at 9e2f79b, tagged v0.3.0: the commit the signed release was cut from (run 47376420597) and the commit oaf-engines 6b8ab92 installs. oaf/assistant 0.12.0: an unattended workflow is not published to wait on every run unasked (#788, oaf-box#128); oaf/builtin 0.1.3 unchanged. Kernel 51cd737 unchanged. Earlier pin:
+    # oaf-box at 2f2d8d8, tagged v0.2.0: the commit the signed release was cut from (run 47254190015) and the commit oaf-engines c38ee2b installs. Each platform package is released at its own manifest version, refused unless released.json records it (oaf-box#110, oaf-box#127); package content unchanged from 2f6c5b5: oaf/builtin 0.1.3, oaf/assistant 0.11.0 (#590). Kernel 51cd737 unchanged. Earlier pin:
+    # oaf-box at 2f6c5b5: the commit oaf-engines 86a36cc installs. oaf/assistant 0.11.0: a refused quick-agent publish names the step, setting, rule and fix (#769, oaf-box#126). Kernel 51cd737 unchanged (the box's own uv.lock; the engine image installs 562ad87 over it). Earlier pin:
+    # oaf-box at 0a4436c: the commit oaf-engines 179a5c8 installs. oaf/assistant 0.10.0: connections.list answers only the fields it names, at every level (oaf-box#122, #125). Kernel 51cd737 unchanged (the box's own uv.lock; the engine image overrides it with 3db0f61). Earlier pin:
+    # oaf-box at c188b5a: the commit oaf-engines 30f46c3 installs. oaf/assistant 0.9.0: a publish is asked for only once the draft's latest test run succeeded, and the card says only what the platform read (#750, oaf-box#124). Kernel 51cd737 unchanged. Earlier pin:
+    # oaf-box at 92e8de9: the commit oaf-engines af94df4 installs. web.fetch says how much of a cut page it returned; oaf/builtin 0.1.3 (#758, oaf-box#123). Kernel 51cd737 unchanged. Earlier pin:
+    # oaf-box at b34485f: the commit oaf-engines e89b2ab installs. oaf/assistant 0.8.0: the assistant binds an agent's HTTP connection and never reports its run's may_assign (#754, oaf-box#120); 0.7.0: a started test run says to read its result before asking to publish (#750, oaf-box#121). Kernel 51cd737 unchanged. Earlier pin:
+    # oaf-box at 9165e7e: the commit oaf-engines 5197ad2 installs. oaf/assistant 0.6.0: recipes.find searches the platform's recipes (#743, oaf-box#119); also carries 0aa58d6, kernel 0cda298's tool-schema and setting_unsupported fixes (oaf-box#117). Kernel 51cd737. Earlier pin:
+    # oaf-box at 23a580a: the commit oaf-engines eb89cf6 installs. oaf/assistant 0.5.0: runs.get waits for a run to end (#741, oaf-box#116); files.save_artifact@2 takes the text itself (#740, oaf-box#115); kernel 7d21bf0, the tool-schema fix (oaf-box#114). oaf-box main is one commit on, 0aa58d6 (#117, kernel 0cda298), which no engines build installs yet. Earlier pin:
+    # oaf-box at a8d2395: the commit oaf-engines 62ac539 installs. oaf/assistant 0.4.0: runs.events returns its cursor, a workflow test waits for its agent's publish (#733, oaf-box#111); an API refusal names its field and reason to the model (#704, oaf-box#113). Kernel 053893b unchanged. Earlier pin:
+    # oaf-box at 905f4d9: the commit oaf-engines a83133e installs. Email tools over the broker's mail routes, the injected-file path gone (#668, oaf-box#107); workflows.check_expression previews a run, never checks by run (#628, oaf-box#109); no child the box starts holds the broker token (#133, oaf-box#108). Kernel 053893b unchanged. Earlier pin:
+    # oaf-box at 8e07132: the commit oaf-engines 2b814f2 installs. oaf/assistant moves to 0.2.0 and five tools to schema version 2 (oaf-box#106, #607); the assistant's tool fields reach the model before the first test (oaf-box#103, #628); github.com's host keys pinned (#105); CLA auto-sign (#104). Kernel 053893b unchanged. Earlier pin:
+    # oaf-box at e3fe59b: the commit oaf-engines f38225b installs (#671). Earlier pin:
+    # oaf-box at efbcf44: the commit oaf-engines 1c9a81a installs (#671). Earlier pin:
+    # oaf-box at 7144ab5: the commit oaf-engines 5dcd3a7 installs (#704). Earlier pin:
+    # oaf-box at 69e08b9: the commit oaf-engines af9876d installs. Earlier pin:
+    # oaf-box at f5f06f8 (oaf-box#68, OpenAgenticFramework#569): `onboarding.save_profile` carries one
+    # `suggestion` of what to build first, its shape (kind, 1-120 and 1-2000 characters, not blank)
+    # refused in the box before any call; `onboarding.ask` does not offer it; schema_version stays 1.
+    # Installed by oaf-engines 4f73e03 (above). Kernel pin unchanged (a1c9649). Earlier pin:
+    # oaf-box at ee054c0 (oaf-box#69, OpenAgenticFramework#573): the assistant is told a model's two
+    # fields and, when M6 refuses an unknown one, the provider ids it can use; it cannot clear an
+    # agent's model. Installed by the engine image from oaf-engines 557e97f (engines-minimal above).
+    # Earlier pin:
+    # oaf-box at 412bc1f (oaf-box#67, OpenAgenticFramework#562): a refused confirmed publish says
+    # whether it published; a published workflow gets no new publish card. Installed by the engine
+    # image from oaf-engines d66d513 (engines-minimal above). Earlier pin:
+    # oaf-box at 8cee8c4 (oaf-box#66, oaf-api#602; #65 diagnostic only): a draft write or confirmed
+    # publish refused `agent.locked` / `workflow.locked` tells the assistant another person is
+    # editing by hand. The engine image installs it from oaf-engines 1255a68, which is what
+    # engines-minimal above pins. Kernel pin unchanged.
+    # Earlier pin e11fc22:
+    # oaf-box at e11fc22 (oaf-box#63, #64; #62 CI-only): `workflows.check_expression` marks the
+    # assistant's run untrusted per call: for a call naming a source (`run_id`, `node_id`,
+    # `sample_id`) or carrying a key the schema does not declare, and not otherwise -- `scope` and
+    # `item_index` reach no request without a source (OpenAgenticFramework#508). The engine image
+    # installs it from oaf-engines c6dfb61, which is
+    # what engines-minimal above pins. Kernel pin unchanged.
+    # Earlier pin c6989d3:
+    # oaf-box at c6989d3 (oaf-box#61): the assistant may set an agent's `examples`,
+    # `output_schema` and `allowed_hosts` on a draft; the hosts reach nothing until a person
+    # approves the test run or publish. The engine image installs it from oaf-engines c963490.
+    # Kernel a1c9649 unchanged. Earlier pin 31cdae3, its reason kept:
+    # oaf-box at 31cdae3 (oaf-box#59): **the box sends the call, not only its digest.**
+    # ``begin_operation`` builds its request body by hand and ``proposed_call`` was not in it, so
+    # the whole stored-call mechanism was inert on a fully pinned release: the engine put the call
+    # on its ``OperationIntent``, the kernel declared the field, M9 stored and served it, and a
+    # live build still showed ``proposed_call`` NULL on **every** ledger row. All three of the
+    # box's callers pass it now, each taking the version from the pin it holds and the input from
+    # the same value the digest comes from, so the kernel's check that they agree holds by
+    # construction. Its ``args_digest`` is pinned by a vector fixing the whole canonical form,
+    # which matters because the kernel **verifies** the pair.
+    #
+    # **This entry's comment named 9defc90 while the pin said 3fffb479** -- the third misstated
+    # comment found in this file today, and the paragraph below already records the same fault
+    # happening here before. A comment naming the wrong commit is what a reader checks instead of
+    # the line above it.
+    #
+    # Earlier pin 3fffb47 (oaf-box#58): ``_change_draft`` refuses a draft that moved instead of
+    # recomputing the change. Before it, 9defc90 (oaf-box#53: a box prints every refusal's code,
+    # status, request method
+    # and path on its own stderr, with the field paths a validation refusal names -- `loc` only,
+    # and it prints even when none were named). Keeps #52's repeated states filter, which the door
+    # declares that way; comma-joined was one value and not a valid LedgerState, answered 422.
+    # The commit
+    # oaf-engines 7d39524 installs, which is what puts it in a box: **this piece follows the engine
+    # build**, so it moves with engines-minimal above or the manifest claims two different oaf-box
+    # commits are in one image. A review round caught exactly that here: the pin moved and this
+    # paragraph did not, so the file named three oaf-box commits for one library.
+    #
+    # Earlier pin c9b1704 (oaf-box#49: the client for M09 listRunOperations, which refuses a page
+    # it cannot read rather than returning a short one), the commit oaf-engines 20fc1f0 installed.
+    #
+    # Its own pyproject pins the kernel; the engine and ingestion images override that with b2a3e90,
+    # so b2a3e90 is the kernel in every box.
+    #
+    # Earlier pin d0e402a:
+    # oaf-box at d0e402a (oaf-box#43: the assistant's tools read only the run's pinned
+    # oaf/assistant mount, verified against the run's trust root; #42 the release signs
+    # oaf/assistant beside oaf/builtin), the commit oaf-engines 734dfe1 installs. Its own pyproject
+    # pinned kernel ce1135b; the engine and ingestion images overrode that with bc8b8d7. oaf-box#44
+    # (dbc2f12) moved the box's own pin to bc8b8d7 and changed no source under src/. No oaf-engines
+    # build installed dbc2f12.
+    # Earlier pin 206e282:
+    # oaf-box at 206e282 (oaf-box#41, knowledge ingestion as a system run in the box), built
+    # against oaf-kernel ce1135b (highest tag v0.8.0): the commit the engine images (minimal, Engine A) and
+    # the ingestion image above and below install (oaf-engines 09b782e's pyproject.toml), which is what puts it in a
+    # box. A library piece (gen_compose.py LIBRARY_PIECES): compose runs nothing from it. The box
+    # IMAGE with the signed built-ins (oaf-box images/box) is not pinned: oaf-box publishes it only
+    # from a release signed with the platform root, and main's image job builds it with a
+    # throwaway root and never pushes it. It is pinned once a maintainer creates the root
+    # (platform_root_fingerprint above). Earlier pin 4605dab (oaf-box#19, slices 3-4's S35), kernel
+    # ddf459e (v0.7.0).
+  box-diagnostic:
+    version: 0.3.1+7f09bad
+    commit: 7f09bad63e616c23a1b7af554289f8ade8680544
+    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5c18f5b8c75461a7289d52cdc2af1a63998847484c7b758195c7f375148838dc
+    kernel: 0.8.0+73da904a4b1b0df79bb555bbe2bd785366b916e8
+    # The box piece's commit, 7f09bad. Image run 47643054134 (job images/diagnostic); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
+    # The box piece's commit, 9e2f79b. Image run 47348363193 (job images/diagnostic, digest from its push line). Earlier pin:
+    # The box piece's commit, 2f2d8d8. Image run 47232093698 (digest from its push step's DIGEST line). Earlier pin:
+    # The box piece's commit, 2f6c5b5. Image run 47220304259. Earlier pin:
+    # The box piece's commit, 0a4436c. Image run 47184338678. Earlier pin:
+    # The box piece's commit, c188b5a. Image run 47167684146. Earlier pin:
+    # The box piece's commit, 92e8de9. Image run 47144935387. Earlier pin:
+    # The box piece's commit, b34485f. Image run 47105008437. Earlier pin:
+    # The box piece's commit, 9165e7e. Image run 47061479514. Earlier pin:
+    # The box piece's commit, 23a580a. Image run 47039789423. Earlier pin:
+    # The box piece's commit, a8d2395. Image run 47014829954. Earlier pin:
+    # The box piece's commit, 905f4d9. Image run 46998203484. Earlier pin:
+    # oaf-box at 384e1ac, the newest commit with a diagnostic image: the box piece's 8e07132 changed only .github/ (oaf-box#104), which the image workflow's paths filter skips, so no image names it and 384e1ac's has the same inputs. Image run 46956681510. Earlier pin:
+    # The box piece's commit, e3fe59b. Image run 46656620118. Earlier pin:
+    # The box piece's commit, efbcf44. Image run 46639678419. Earlier pin:
+    # The box piece's commit, 7144ab5. Image run 46617265383. Earlier pin:
+    # The box piece's commit, 69e08b9. Image run 46601876747. Earlier pin:
+    # oaf-box at 749d6ff, the `box` library piece's own commit (image run 46218136685, `headSha`
+    # confirmed, digest from its "pushed" line). **The 6872350 image could no longer make a ledgered
+    # call** (#622, #516 again): kernel 73a22e0 added `change_risk` to `LedgerEntry`, the orchestrator
+    # pinned on 28 Nov sends it, and 6872350's kernel (a1c9649) refuses an unknown field, so every
+    # chaos run ended `box_exited` before its effect. tests/test_release_manifest.py now holds this
+    # pin to the `box` piece's commit, so the two move together. Earlier pin 6872350, its reason kept:
+    # oaf-box at 6872350 (oaf-box#65), one commit on from the `box` library piece above (e11fc22),
+    # kernel unchanged: image run 45841841819, `headSha` confirmed as 6872350, digest from the
+    # `images/diagnostic` job's "pushed" line. **A pseudo-tool's effect names a model**: the
+    # diag-sink is the run's provider route, and since oaf-runner#64 the broker refuses a POST
+    # there that names none (`broker.model_not_pinned`), so every effect ended `effect_refused`.
+    # **The def4668 image could no longer make a ledgered call** (OpenAgenticFramework#516). Built
+    # against kernel v0.7.0, its `LedgerDecision` refused the entry the current orchestrator answers
+    # with (its models are `extra="forbid"`), so every diagnostic `side_effect` ended the box
+    # `exit_70` right after `run.operation.intended` ("the box ended unexpectedly:
+    # ValidationError"), and every chaos scenario failed `box_exited` before its effect -- nightly
+    # from 2026-11-19. Smoke's diagnostic run makes no ledgered call, so nothing required saw it.
+    # Earlier pin def4668, its reason kept:
+    # oaf-box's diagnostic box image (oaf-box#20, P2-1b) at def4668, image run 43766236932 (digest
+    # read from its build log, "pushed ...@sha256:..."), built against oaf-kernel ddf459e (tag
+    # v0.7.0). Not a service: the runner starts it per diagnostic run. Compose pulls it and runs its
+    # `--self-test`, hands it to the runner's allowlist, and gives it to both orchestrator processes
+    # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
+    # image installs.
+  box-ingestion:
+    version: 0.4.0+6741104
+    commit: 6741104e6f621aa03de6aae1d9f00533b59c65a5
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3bc72552aae250ceabd5d8bb4d68469fa895cc821d8cbea143a1861f9131b08d
+    # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
+    # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
+    # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
+    # ingestion target of the same engines build (86a36cc). Earlier pin:
+    # ingestion target of the same engines build (179a5c8). Earlier pin:
+    # ingestion target of the same engines build (30f46c3). Earlier pin:
+    # ingestion target of the same engines build (af94df4). Earlier pin:
+    # ingestion target of the same engines build (e89b2ab). Earlier pin:
+    # ingestion target of the same engines build (5197ad2). Earlier pin:
+    # ingestion target of the same engines build (eb89cf6). Earlier pin:
+    # ingestion target of the same engines build (62ac539). Earlier pin:
+    # ingestion target of the same engines build (a83133e). Earlier pin:
+    # ingestion target of the same engines build (2b814f2). Earlier pin:
+    # ingestion target of the same engines build (f38225b). Earlier pin:
+    # ingestion target of the same engines build (1c9a81a). Earlier pin:
+    # ingestion target of the same engines build (5dcd3a7). Earlier pin:
+    # ingestion target of the same engines build (af9876d). Earlier pin:
+    # ingestion target of the same engines build (3ca01a9). Earlier pin:
+    # ingestion target of the same engines build (d355889). Earlier pin:
+    # ingestion target of the same engines build (58b9e89). Earlier pin:
+    # ingestion target of the same engines build (da870d9). Earlier pin:
+    # The ingestion target of oaf-engines 4f73e03 (Images run 46089746043, job `images/minimal
+    # (ingestion target)`, digest from its push line, distinct from engines-minimal's). Earlier pin:
+    # The ingestion target of oaf-engines 557e97f (Images run 46064940117, job `images/minimal
+    # (ingestion target)`, digest from its manifest-list line, distinct from engines-minimal's).
+    # Earlier pin:
+    # The ingestion target of oaf-engines d66d513 (Images run 45994940614, job `images/minimal
+    # (ingestion target)`, digest from its push line, distinct from engines-minimal's). Earlier pin:
+    kernel: 0.8.0+dbdccffad77a35013d089a48a6f888d6921bdb9d
+    # The ingestion target of the same oaf-engines build as engines-minimal (9cd7501, Images run
+    # 45979263651, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Its kernel moves with the engine's pin, 44295a7 -> 75acd86 (oaf-kernel#279-#283).
+    # Earlier pin 35d390e:
+    # The ingestion target of the same oaf-engines build as engines-minimal (35d390e, Images run
+    # 45975597523, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Earlier pin 942a0b5:
+    # The ingestion target of the same oaf-engines build as engines-minimal (942a0b5, Images run
+    # 45939191260, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Earlier pin f1ae912:
+    # The ingestion target of the same oaf-engines build as engines-minimal (f1ae912, Images run
+    # 45934773560, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Earlier pin e6814bf:
+    # The ingestion target of the same oaf-engines build as engines-minimal (e6814bf, Images run
+    # 45919799819, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Earlier pin 1255a68:
+    # The ingestion target of the same oaf-engines build as engines-minimal (1255a68, Images run
+    # 45905776527, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Earlier pin c6dfb61:
+    # The ingestion target of the same oaf-engines build as engines-minimal (c6dfb61, Images run
+    # 45800553505, job `images/minimal (ingestion target)`, digest from its push line, distinct).
+    # Earlier pin 2a2d68d:
+    # The ingestion target of the **same** oaf-engines build as the minimal engine above -- now
+    # 2a2d68d, Images run 45759949286, job `images/minimal (ingestion target)`, digest read from
+    # **that** job's own log and distinct from the minimal one. Before it 63571bb, Images run
+    # 45753298398, job `images/minimal (ingestion target)`, digest read from that job's log.
+    # Before it f0ce6c5, Images run
+    # 45642466184, job `images/minimal (ingestion target)`, digest read from that job's log. Before
+    # it c963490, Images run
+    # 45615331123, job `images/minimal (ingestion target)`, digest read from that job's log. Before it
+    # 8c4cd17, Images run 45514120913, job `images/minimal (ingestion target)`, digest read from
+    # **that** job's own log and asserted distinct from the minimal one. Before it
+    # 4c47f69, Images run 45499458092, job `images/minimal (ingestion target)`, digest read from
+    # **that** job's own log and asserted distinct from the minimal one. Before it
+    # 377fa86, Images run 45479094681, job `images/minimal (ingestion target)`, digest read from
+    # **that** job's own log and asserted distinct from the minimal one. Before it e918a1a, Images
+    # run 45466578658, job `images/minimal (ingestion target)`, digest read from
+    # **that** job's own log and asserted distinct from the minimal one. Before it 481dfd9 and
+    # b3e597b, image run 45333959453, job `images/minimal (ingestion target)`, digest read from
+    # **that** job's own log and asserted distinct from the minimal one. Earlier, 3173849's build
+    # (Images run 45286721165, job `images/minimal (ingestion target)`), digest read from **that**
+    # job's log and asserted distinct from the minimal one before either was written.
+    # Earlier pin: the ingestion target of the same oaf-engines e1af716 build as the engine then
+    # (Images run 45178311729, job `images/minimal (ingestion target)`), digest read from **that**
+    # job's log and **asserted distinct** from the minimal one before either was written. They are
+    # two targets of one build and writing the engine's digest into both is a mistake this file has
+    # made before.
+    # Earlier pin, from the same oaf-engines 9b1f0b8 build as the minimal engine then was (its
+    # Images run 45112426650, job
+    # "images/minimal (ingestion target)"), so it carried oaf-box 3fffb47 and oaf-kernel 550900e --
+    # the same two the engine entry above names, because it is the same build. The release manifest
+    # test couples this commit to the engine's, so the two move together or it fails.
+    #
+    # **Same build, different target, so a DIFFERENT digest.** The ingestion image is pushed as
+    # `ingestion-<sha>`, so it is not the minimal engine's digest and the two entries above must
+    # never carry the same one. The paragraph below gives the command that reads it.
+    #
+    # The commit and kernel this paragraph named were both stale before this change: it said
+    # oaf-box c9b1704 and kernel b2a3e90 while the pin held 6f08e47's box 248e25c and kernel
+    # 9bd3aa1. The manifest test couples the COMMITS and cannot read a sentence, so a stale
+    # paragraph here is green and wrong. Check each sentence in an entry against the pins beside
+    # it when you move one; a comment naming a commit the pin no longer holds reads exactly like a
+    # correct one.
+    #
+    # **This digest came from the ingestion job's own log, not from the registry.** Both routes to
+    # the registry were closed, and the obvious route to the *logs* gave only part of the answer:
+    #
+    #   * `docker buildx imagetools inspect` needs a credential this package is private behind, and
+    #     the runner host's own ghcr credential no longer authenticates -- it answers `denied` where
+    #     anonymous answers `unauthorized`, so neither form reads it;
+    #   * the Packages API answers 403, `You need at least read:packages scope`;
+    #   * `gh run view --log` returned the log of ONE job of the four ("engines.json with both
+    #     digests"), which carries the minimal and engine-a digests and not this one.
+    #
+    # What does work is the job log through the jobs API, which is how the line below was read:
+    #
+    #   gh api repos/OpenAgenticFramework/oaf-engines/actions/runs/<run>/jobs \
+    #     -q '.jobs[]|select(.name|contains("ingestion"))|.id'
+    #   gh api repos/OpenAgenticFramework/oaf-engines/actions/jobs/<id>/logs \
+    #     | grep -E ': digest: sha256:'
+    #
+    # which printed, for the superseded run 45112426650 and the tag
+    # `ingestion-9b1f0b87987e8c9967d06bce7db53083efd19ca2`:
+    #   ingestion-9b1f0b8…: digest: sha256:29c5cd15…a633702a size: 856
+    # The same command on run 45178311729 is what produced the digest this entry now pins.
+    #
+    # A previous version of this paragraph said the digest was read from the registry and gave the
+    # `imagetools` command for a reader to repeat. That was true of an earlier pin and is not true
+    # of this one, and the command it offers cannot be run from this host today -- so it is replaced
+    # with the two that can. The weaker provenance is stated rather than dressed up: **this
+    # entry's digest has one source**, a log saying what was pushed, not a read of what the registry
+    # holds. The *engines-minimal* digest above is the one with two agreeing sources -- its own
+    # job's log and the arguments of the job that writes engines.json -- and saying so here, beside
+    # the digest that does not, is the point of the sentence.
+    #
+    # Earlier pin 734dfe1, whose digest came from its build log (image run 44806943868), with
+    # oaf-box d0e402a and kernel bc8b8d7. Earlier pin 09b782e:
+    # The knowledge ingestion box image (oaf-engines#32): images/minimal's `ingestion` target,
+    # entry point `python -m oaf_box.ingestion.task`, from the same oaf-engines 09b782e build as
+    # the minimal engine (image run 44769355526, job "images/minimal (ingestion target)", digest
+    # read from its build log, "pushed ...@sha256:..."). Pushed to the oaf-engines-minimal package
+    # as `ingestion-<sha>`; named here by digest. Given to both orchestrator processes as
+    # OAF_INGESTION_IMAGE (oaf-orchestrator `knowledge_ingestion` system runs) and put in the
+    # runner's allowlist. oaf-runner refuses a kind=system box until oaf-runner#87, so an
+    # ingestion run fails `box.start_failed` at this runner pin.
+  box-workflow:
+    version: 0.3.1+7f09bad
+    commit: 7f09bad63e616c23a1b7af554289f8ade8680544
+    image: ghcr.io/openagenticframework/oaf-workflow@sha256:96ba3fa4f5dccba35146fbf28b2f5d36410cad3ee7db5c1941834f451ecfc8cc
+    kernel: 0.8.0+73da904a4b1b0df79bb555bbe2bd785366b916e8
+    # From the signed release v0.3.1 at the box piece's commit 7f09bad: Release run 47643118135, digest equal to its oaf-box-image-digests-0.3.1 artifact; revision label 7f09bad (oaf-box#131). Earlier pin:
+    # From the signed release v0.3.0 at the box piece's commit 9e2f79b: Release run 47376420597,
+    # digest from its `oaf-box-image-digests-0.3.0` artifact (oaf-workflow.digest). It carries
+    # oaf/builtin 0.1.3 signed by the platform root above. Earlier pin, v0.2.0 at 2f2d8d8
+    # (Release run 47254190015, oaf-workflow@sha256:007f6e67…):
+    # oaf-box's workflow box image (glue#506), from the signed release v0.2.0 at the box piece's
+    # commit 2f2d8d8: Release run 47254190015, digest from its `oaf-box-image-digests-0.2.0`
+    # artifact (oaf-workflow.digest). It carries oaf/builtin 0.1.3 signed by the platform root
+    # above, and its entry point refuses any other root. Kernel 51cd737, the box's own uv.lock
+    # (the image installs with `uv sync --frozen`). Emitted as OAF_WORKFLOW_IMAGE to both
+    # orchestrator processes and into the runner's allowlist. First pin: before it, no workflow
+    # image was published and a box step (data, code, tool) failed `engine.not_found`.
+  runner-check:
+    version: 1.36
+    image: busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+    kernel: none
+    # The runner check's test box image (oaf-runner's `runner_check_image`): `sh` and `nc` and
+    # nothing else. This is oaf-runner 254d3d6's own default, and the digest was confirmed against
+    # the registry (`docker buildx imagetools inspect`). The daemon does not pull on create, so
+    # until something pulls it the check answers `box_image_missing` and setup step 6 cannot pass:
+    # compose pulls it, and tells the runner the same reference.

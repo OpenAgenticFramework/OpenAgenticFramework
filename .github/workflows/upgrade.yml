@@ -1,0 +1,90 @@
+name: Upgrade
+
+# The in-place upgrade test (OpenAgenticFramework#607's Done-when): release N installed and used,
+# then `docker compose up -d` with this checkout's compose file, and the assistant must still answer
+# (scripts/upgrade_e2e.py). N is the 30 Nov 2026 release unless the dispatch names another ref; the
+# pair must cross the `box` piece and an engine image, or the run is NOT RUN, which fails.
+# Nightly and by hand. One install at a time on the heavy host, like the release gate.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+    inputs:
+      old_ref:
+        description: "The release to upgrade from (a commit on main whose release.yaml is N)"
+        required: false
+        default: "349a1f4"
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Upgrade across box and engines
+    runs-on: [self-hosted, heavy]
+    # N's first run (setup in a browser, an agent published and run), the upgrade and its checks.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+    # The long heavy lane (see the `smoke` job in ci.yml): never beside the release gate, chaos or
+    # CI's non-required heavy jobs.
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_UPGRADE_PROJECT: oaf-smoke-upg-${{ github.run_id }}-${{ github.run_attempt }}
+      OAF_UPGRADE_OLD_REF: ${{ inputs.old_ref || '349a1f4' }}
+      # The script's private directory (the root key among it) is $OAF_UPGRADE_TMP/oaf-upg-<project>,
+      # so the backstop below can remove it by name.
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 0   # the release to upgrade from
+
+    - name: Paths on the runner
+      # `runner.temp` is a step-level context: it does not exist in job-level `env`, and using
+      # it there makes GitHub refuse to parse the whole file, so no job is ever created
+      # (OpenAgenticFramework#760). The runner exports the same directory as `RUNNER_TEMP`.
+      run: |
+        echo "OAF_UPGRADE_TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: Run the upgrade test
+      # upgrade_e2e.py writes the project to this file once its guard has found the name new, and
+      # only then; the cleanup below reads it.
+      run: OAF_UPGRADE_CREATED="$RUNNER_TEMP/upgrade-created" python3 -I scripts/upgrade_e2e.py
+
+    - name: Remove the upgrade test's stack
+      if: always()
+      # upgrade_e2e.py tears down on every exit path it sees; this is the backstop for a killed job.
+      # It removes the project only when this run recorded it as created: a name the guard refused
+      # (a previous run's leftovers, somebody's stack) is never in the file, so never touched here.
+      run: |
+        p="$OAF_UPGRADE_PROJECT"
+        if grep -qxF "$p" "$RUNNER_TEMP/upgrade-created" 2>/dev/null; then
+          ids=$( (docker ps -aq --filter "label=com.docker.compose.project=$p"; docker ps -aq --filter "label=org.openagenticframework.install=$p") | sort -u)
+          [ -z "$ids" ] || docker rm -f $ids >/dev/null || true
+          for n in $( (docker network ls -q --filter "label=org.openagenticframework.install=$p"; docker network ls -q --filter "label=com.docker.compose.project=$p") | sort -u); do
+            docker network rm "$n" >/dev/null || echo "WARN: could not remove network $n"
+          done
+          for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$p"); do
+            docker volume rm "$v" >/dev/null || echo "WARN: could not remove volume $v"
+          done
+          rm -rf "$HOME/.oaf-firstrun/$p" "${OAF_UPGRADE_TMP:-$RUNNER_TEMP}/oaf-upg-$p"
+        else
+          echo "this run created no project named $p; nothing removed"
+        fi
+        rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP/upgrade-created"

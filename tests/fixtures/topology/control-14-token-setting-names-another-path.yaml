@@ -1,0 +1,12 @@
+# Violation control for rule 3: a reader that holds its own token and names a different file.
+#
+# The mount is correct and the setting is not, which is the half no mount assertion can see: the
+# service would read a path nothing mounts, `_read_service_token` would raise on it, and the
+# service would restart-loop inside an install whose topology is otherwise exactly right.
+#
+# Rule 3 reads the setting from the RESOLVED document rather than from the generated text, because
+# `environment` accepts a list as well as a mapping and compose normalises both to a mapping here.
+services:
+  api:
+    environment:
+      OAF_SERVICE_TOKEN_FILE: /run/oaf/tokens/api.token

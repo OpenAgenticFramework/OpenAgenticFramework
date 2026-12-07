@@ -1,0 +1,87 @@
+# Test-only overlay for the first-run job (glue#69). NEVER part of the install: compose.yaml is
+# generated from release.yaml and this file is passed beside it only by scripts/first_run.sh.
+#
+# Two services: the provider stub, and a mail catcher (below, oaf-api#349).
+#
+# A provider stub that answers M04's live test for kind `ollama` (`GET <base>/api/tags`, no auth,
+# models read from `models[].name`), so setup step 4 runs without a paid key or a real model.
+#
+# Where it listens, and why not on a compose network: M04 never opens a socket to a tenant address
+# itself; the key test goes through oaf-runner's egress proxy (`proxy_fetch`, route kind
+# `key_test`), which refuses every compose-network address by class (ruling RA2: 172.28.0.0/16 and
+# 172.30.0.0/16), and an allowlist entry overlapping those ranges is refused at write time. So the
+# stub is published on the CI host's own private LAN address -- exactly where an operator's
+# on-premises Ollama would be -- and the test admits that address through the operator API
+# (`updateEgressAllowlist`, M10), for the test workspace and route kind `key_test` only.
+services:
+  provider-stub:
+    image: python:3.12-alpine3.22@sha256:a190708a2dec1bd18b1decb539f8e8f5407abaa9bf39cacda583f7f8c11db322
+    user: "65534:65534"
+    read_only: true
+    networks: [provider-stub]
+    ports:
+      - "${OAF_FIRSTRUN_STUB_ADDR:?set by scripts/first_run.sh}:${OAF_FIRSTRUN_STUB_PORT:?set by scripts/first_run.sh}:11434"
+    command:
+      - python
+      - -I
+      - -u
+      - -c
+      - |
+        import http.server, json
+        BODY = json.dumps({"models": [{"name": "first-run-stub:latest", "model": "first-run-stub:latest",
+                                       "size": 1, "digest": "0" * 64, "details": {}}]}).encode()
+        class Stub(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path.split("?", 1)[0] != "/api/tags":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(BODY)))
+                self.end_headers()
+                self.wfile.write(BODY)
+        http.server.ThreadingHTTPServer(("0.0.0.0", 11434), Stub).serve_forever()
+    restart: "no"
+
+  # A local SMTP catcher (oaf-api#349), so a test can read the mail the install sends -- sign-up's
+  # verification link above all. Mailpit (MIT), pinned by digest, a test-only separate program.
+  #
+  # Where it listens, and why not on the install's networks: it joins none of them. A container
+  # added to `internal` takes a dynamic address in the subnet where the runner and the broker hold
+  # fixed ones (rulings RA2 and RA3), so it is kept off it, and it shares the provider stub's bridge. Its SMTP port is published on the CI
+  # host's private address, like the provider stub's, and the API process reaches it there over
+  # `edge` -- a direct call (contract M13 rule 8), and a private address, which oaf-api requires of
+  # a plaintext setting. A test wires it in through the operator API (`configureEmailDelivery`,
+  # tls `none`, over which oaf-api never sends the credential); see `e2e/first_run/mail.py`.
+  #
+  # Its message API (port 8025) is published on 127.0.0.1. Both ports are picked by Docker; the
+  # script reads them back with `docker compose port` and hands them to the browser container.
+  mail-catcher:
+    image: axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_MAX_MESSAGES: "500"
+    # The provider stub's bridge, not one of its own: its /26 is picked inside 172.28.0.0/16 by
+    # scripts/lib/subnets.sh (see `networks` below), and one pinned bridge serves both.
+    networks: [provider-stub]
+    ports:
+      - "${OAF_FIRSTRUN_STUB_ADDR:?set by scripts/first_run.sh}::1025"
+      - "127.0.0.1::8025"
+    restart: "no"
+
+networks:
+  # Its own bridge: the stub (and the mail catcher) join neither `internal` nor `edge`, so nothing
+  # in the install reaches them except through the host address, which is the path the egress
+  # check judges.
+  provider-stub:
+    # A /26 inside 172.28.0.0/16 picked by scripts/lib/subnets.sh, never Docker's default pool,
+    # which on a busy host hands out 172.30.0.0/16: the runner's per-run box pool (ruling RA2). The
+    # fallback is only for a `down`, which renders this file but creates nothing.
+    ipam:
+      config:
+        - subnet: ${OAF_FIRSTRUN_STUB_SUBNET:-172.28.254.0/26}

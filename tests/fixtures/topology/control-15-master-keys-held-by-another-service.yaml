@@ -1,0 +1,19 @@
+# Violation control for rule 3: `worker` is handed M3's master-key volume.
+#
+# The shape this volume was added to the check's tables for (OpenAgenticFramework#173). Before it
+# was named, key material sat in a volume no rule looked at: measured, the mount was added to `api`
+# and rule 3 went red on the second `oaf-secrets` file while saying nothing whatever about the key
+# volume, because a volume this check does not name is not a secret volume to it at all.
+#
+# `worker` keeps its own login file and its own token, so every presence-only assertion still
+# passes. What it gains is the directory holding every master key and every sealed backup -- which
+# is strictly worse than another service's token, because the keys unwrap the whole vault.
+#
+# At a target of its own, like control-12: `api` holds this volume at `/run/oaf/master-keys`, so a
+# second mount there would be a shadowing mount, which this check refuses rather than reads.
+services:
+  worker:
+    volumes:
+      - type: volume
+        source: oaf-master-keys
+        target: /run/oaf/stolen-keys

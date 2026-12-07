@@ -1,0 +1,23 @@
+# Violation control for rule 3: `api` mounts M3's service login a second time.
+#
+# The case the per-file count exists for. `api` may hold two files from `oaf-secrets` since
+# OpenAgenticFramework#173 -- its own login and M3's -- and the first version of that allowance
+# counted only its OWN login, so three mounts passed: the login once, and the allowed file twice.
+# Both duplicates were filtered out of the "may not see" list and the count of the required file
+# was still one, so nothing objected.
+#
+# Measured: with the per-file count removed, every other control in this gate still passes, which
+# is why this fixture exists rather than the guard resting on the rendered file happening to be
+# right.
+#
+# At a second target, deliberately: repeating the same target would be a shadowing mount, which
+# this check refuses rather than reads.
+services:
+  api:
+    volumes:
+      - type: volume
+        source: oaf-secrets
+        target: /run/oaf/secrets/also_the_vault_login
+        read_only: true
+        volume:
+          subpath: oaf_vault_service.password

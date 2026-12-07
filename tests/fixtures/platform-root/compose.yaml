@@ -1,0 +1,14 @@
+# The per-run platform root's packages (OpenAgenticFramework#401), for E2E runs only: never part
+# of the install. scripts/first_run.sh signs oaf/builtin and oaf/assistant with a root it makes
+# for that run (the key never leaves the one container that signs), names the root's fingerprint
+# in a copy of release.yaml it generates its compose file from, and passes this overlay, which
+# puts the signed mounts where the api image carries its own (`platform_packages_dir`'s default,
+# oaf-api#556). `migrate-api`'s `oaf-platform-install` verifies them against that root and
+# stores them; nothing else reads the directory.
+services:
+  migrate-api:
+    volumes:
+      - type: bind
+        source: ${OAF_E2E_PLATFORM_PACKAGES:?the signed platform packages of this run}
+        target: /usr/share/oaf/platform-packages
+        read_only: true

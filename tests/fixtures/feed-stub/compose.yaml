@@ -1,0 +1,60 @@
+# Test-only overlay: the news feed the RSS digest sample agent reads, for the assistant's exit test
+# (OpenAgenticFramework#76). NEVER part of the install -- compose.yaml at the repository root is
+# generated from release.yaml, and this file is passed beside it only by scripts/first_run.sh with
+# OAF_FIRSTRUN_SUITE=phase3, after the GitHub stub's overlay:
+#
+#   docker compose -f compose.yaml ... -f tests/fixtures/github-stub/compose.yaml \
+#     -f tests/fixtures/phase3/compose.yaml -f tests/fixtures/mcp-stub/compose.yaml \
+#     -f tests/fixtures/feed-stub/compose.yaml --profile e2e up -d
+#
+# The stub (tests/fixtures/feed-stub/stub.py) serves one fixed RSS feed at
+# https://feeds.example.org/news.xml, so the sample agent's test can require its three titles.
+#
+# Why its own address, and why port 443. The agent reads the feed with `rss.read`, which reaches an
+# allowed host only through the broker's credential-free route `free.<host>`, fixed at
+# `https://<host>` on **port 443**. The GitHub stub already holds 443 on its bridge's gateway, so
+# this stub gets a bridge of its own, picked per project by scripts/lib/subnets.sh from outside the
+# platform range (as the GitHub stub's is: an address inside it is class 1 to the egress check,
+# and no allowlist entry lifts that), and is published on that bridge's gateway. The assistant exit
+# script admits the address with an allowlist entry for port 443, this tenant and route kind
+# `credential_free` only (a provider or connection entry never admits a builder's host, R30).
+#
+# Why the broker is told anything. Inside the broker's container only, `feeds.example.org`
+# resolves to that gateway (`extra_hosts`). The certificate names `feeds.example.org` and is signed
+# by the GitHub stub's run-only CA, which the broker already trusts through that overlay's
+# `SSL_CERT_FILE`. The broker still resolves, checks the address against the allowlist and verifies
+# the certificate against the host name: only where the name points and which CA signed it differ
+# from production. The `broker` block is not behind a profile (compose merges it into the generated
+# service), which is why only that one script passes this file.
+services:
+  feed-stub:
+    profiles: [smoke, e2e]
+    image: python:3.12-alpine3.22@sha256:a190708a2dec1bd18b1decb539f8e8f5407abaa9bf39cacda583f7f8c11db322
+    user: "65534:65534"
+    read_only: true
+    networks: [feed-stub]
+    environment:
+      OAF_FEED_STUB_PORT: "8443"
+      OAF_FEED_STUB_CERT: /run/feed-stub/stub.pem
+      OAF_FEED_STUB_KEY: /run/feed-stub/stub.key
+    volumes:
+      - ./tests/fixtures/feed-stub/stub.py:/stub/stub.py:ro
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the phase 3 exit}/feed-stub.pem:/run/feed-stub/stub.pem:ro
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the phase 3 exit}/feed-stub.key:/run/feed-stub/stub.key:ro
+    ports:
+      - "${OAF_P3_FEED_ADDR:?set by the script that runs the phase 3 exit}:443:8443"
+    command: ["python", "-I", "-u", "/stub/stub.py"]
+    restart: "no"
+
+  broker:
+    extra_hosts:
+      - "feeds.example.org:${OAF_P3_FEED_ADDR:?set by the script that runs the phase 3 exit}"
+
+networks:
+  feed-stub:
+    # Pinned, gateway included, for the reason the GitHub stub's bridge is: the gateway is the
+    # address the stub is published on, so nothing may assume which address Docker hands out.
+    ipam:
+      config:
+        - subnet: ${OAF_P3_FEED_STUB_SUBNET:?set by the script that runs the phase 3 exit}
+          gateway: ${OAF_P3_FEED_ADDR:?set by the script that runs the phase 3 exit}

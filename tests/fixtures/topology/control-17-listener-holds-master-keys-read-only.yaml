@@ -1,0 +1,15 @@
+# Violation control for rule 3: `api-internal` holds M3's master-key volume read-only.
+#
+# The listener builds the vault to serve M3 to `oaf-auth` (oaf-api#281). It creates no key, but the
+# api image's entry point sets the key directory's mode on every start and probes that a file can
+# be made in it, so a read-only mount refuses to start (oaf-api v0.3.0, `oaf_api/entrypoint.py`).
+#
+# At the same target as the generated mount, so Compose's merge replaces it rather than adding a
+# second one: the planted document holds the volume once, whole, and read-only.
+services:
+  api-internal:
+    volumes:
+      - type: volume
+        source: oaf-master-keys
+        target: /run/oaf/master-keys
+        read_only: true

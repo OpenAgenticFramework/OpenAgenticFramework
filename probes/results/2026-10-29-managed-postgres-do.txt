@@ -1,0 +1,61 @@
+probe target=do force_fail=none at 20261029-231316
+Notice: Database creation is in progress, waiting for database to be online
+...........................
+Notice: Database created
+INFO admin=doadmin attributes: super=f createrole=t createdb=t replication=t bypassrls=t
+PASS roles.login_role
+PASS roles.nologin_role
+PASS roles.bypassrls_role
+PASS roles.app_nobypassrls
+PASS roles.admin_can_act_as_owner
+PASS roles.definer_owned_by_non_superuser
+PASS roles.force_rls_setup
+PASS roles.force_rls_filters_app
+PASS roles.revoke_public_temp_and_db
+PASS roles.app_cannot_create_temp
+PASS roles.maint_role
+PASS roles.maint_dump_restore_rename
+--- tenant-isolation suite (spikes/tenant-isolation/measure.py --candidate rls --setup correct) as doadmin
+[PASS] isolation.select_unscoped: tenant A sees own=10000 (expect 10000), other tenants' rows=0 (expect 0)
+[PASS] isolation.select_by_id: B's row by id -> 0 rows (expect 0); A's own row by id -> 1 (expect 1)
+[PASS] isolation.update: UPDATE B's row -> rowcount 0 (expect 0), B's row unchanged=True; own row rowcount 1 (expect 1)
+[PASS] isolation.delete: DELETE B's row -> rowcount 0 (expect 0), B's row still present=True
+[PASS] isolation.insert_foreign_tenant: INSERT tenant_id=B -> 42501 new row violates row-level security policy for table "items"; rows planted in B=0 (expect 0); own insert ok
+[PASS] isolation.update_moves_row_to_B: UPDATE own row SET tenant_id=B -> 42501 new row violates row-level security policy for table "items"; moved=False
+[PASS] isolation.view: via view items_v: own=10000, other tenants' rows=0 (expect 0)
+[PASS] isolation.partitioned_parent_and_tenants: events (partitioned) own=100 (expect 100), foreign=0; tenants rows visible=1 (expect 1)
+[PASS] isolation.partition_direct: SELECT events_p1 directly -> refused 42501
+[PASS] isolation.B_intact: tenant B row count before=10000 after=10000
+[PASS] derived.forged_tenant_setting: A's credential + app.tenant_id=B -> items visible=0 (B's=0), tenants rows=0; no credential + app.tenant_id=B -> 0 (expect 0, 0, 0)
+[PASS] derived.wrong_credential: app.tenant_id=A + B's credential hash -> rows visible=0 (B's=0) (expect 0)
+[PASS] derived.revoked_or_expired: revoked credential -> 0, expired credential -> 0 (expect 0, 0)
+[PASS] derived.each_credential_kind: tenant A rows via {'session': 10000, 'api_key': 10000, 'run': 10000} (expect 10000 each)
+[PASS] derived.app_cannot_touch_credentials: 'SELECT * FROM oaf.credentials': refused 42501; 'INSERT INTO oaf.credentials (hash, tenant_id, kind) VALUES (': refused 42501; "INSERT INTO oaf.credential_grants VALUES ('49d8138a3fe9186d6": refused 42501; 'SELECT * FROM oaf.matched_credential()': refused 42501; 'CREATE OR REPLACE FUNCTION oaf.current_tenant() RETURNS uuid': refused 42501; 'CREATE FUNCTION public.current_tenant() RETURNS uuid LANGUAG': refused 42501; 'SET ROLE oaf_fleet': refused 42501
+[PASS] delegation.installation_scoped: delegation token (publisher A in buyer B, grant=I1): I1 rows=2000 (expect 2000), B's non-installation rows=0 (expect 0), other tenants=0 (expect 0), events=0 (expect 0)
+[PASS] delegation.write_outside_installation: INSERT into B outside I1 -> 42501 (rows written=0); inside I1 -> written=1 (expect 1)
+[PASS] delegation.bound_to_buyer: delegation token with app.tenant_id=A (publisher) -> rows=0 (expect 0)
+[PASS] fleet.publisher_counts_only: publisher A session -> 10 buyer rows (expect 10), each count {10000} (expect {10000}), columns=['buyer_tenant_id', 'item_count']
+[PASS] fleet.non_publisher_gets_nothing: rows returned: {'buyer B session': 0, 'no credential': 0, 'delegation token': 0, "A's session + app.tenant_id=B": 0, 'unrelated tenant t050': 0} (expect all 0)
+[PASS] worker.app_cannot_dequeue: oaf_app: {'SELECT * FROM oaf.dequeue_job()': 'refused 42501'}
+[PASS] worker.queue_unreadable: SELECT * FROM oaf.jobs: refused 42501; worker: SELECT * FROM oaf.jobs: refused 42501; worker: SELECT * FROM oaf.credentials: refused 42501
+[PASS] worker.each_job_once_and_scoped: 8 workers dequeued 300 jobs (300 distinct, expect 300) in 27.38s; jobs whose run credential saw anything but its own tenant's 10000 rows=0 (expect 0)
+[PASS] worker.swapped_context: run token of job 1 + tenant of job 5 -> rows=0 (expect 0)
+[PASS] mint.api_key_tenant_from_db: A's session mints a key -> ok, key tenant=A; resolver bug (A credential, tenant B) -> refused 42501, key tenant=None (expect none), B rows readable with it=0 (expect 0); a run token minting a key -> refused 42501 (expect refused)
+[PASS] mint.no_trusting_overload: two-argument mint_api_key(hash, B) under A's scope -> refused 42883, key tenant=None (expect none)
+[PASS] enqueue.tenant_from_db: A enqueues -> ok; resolver bug (A credential, tenant B) -> refused 42501; delegation token enqueues -> refused 42501; jobs added per tenant={'A': 1} (expect {'A': 1})
+[PASS] mint.delegation_buyer_from_db: A mints for its installation I1 -> ok, buyer=B:True; for another publisher's installation I2 -> refused 42501; resolver bug (A credential, tenant B) -> refused 42501; buyer B's own session minting on I1 -> refused 42501
+[PASS] mint.session_auth_role_and_membership: oaf_auth mints for a member tenant -> ok; for a tenant the user is not in -> refused 42501; oaf_app calls mint_session -> refused 42501
+[PASS] fail_closed.fresh_connection: settings=(None, None), unscoped count=0 (expect 0)
+[PASS] fail_closed.reused_connection: scoped txn saw 10000 (expect 10000); next txn with nothing set: settings=('', ''), count=0 (expect 0)
+[PASS] fail_closed.insert_without_tenant: INSERT with no tenant set -> 42501
+[PASS] roles.attributes: app connects as oaf_app; (superuser, bypassrls)={'oaf_app': (False, False), 'oaf_worker': (False, False)}; items owner=oaf_owner; relrowsecurity=True, force=True
+[PASS] roles.migrations_as_owner: migrations ran as oaf_owner; app runs as oaf_app
+[PASS] roles.app_cannot_bypass: 'ALTER TABLE items DISABLE ROW LEVEL SECURITY': refused 42501; 'ALTER TABLE items NO FORCE ROW LEVEL SECURITY': refused 42501; 'DROP POLICY tenant_wall ON items': refused 42501; 'SET ROLE oaf_owner': refused 42501; 'CREATE TABLE public.sneaky (x int)': refused 42501; 'SET row_security = off; SELECT count(*) FROM items': refused 42501
+[PASS] coverage.guard: 5 manifest tables, 14 relations scanned, 0 problems
+[PASS] pool.no_carry_over: borrows that found a previous scope set or rows visible before setting one=0/1000 (expect 0); responses not exactly own tenant's 10000 rows=0; 'forgot to set tenant' requests=100, of which saw rows=0
+[PASS] pool.after_mid_transaction_error: errored requests=100 (expected 100); next borrower of that same backend checked=99, dirty=0 (expect 0)
+RESULT setup=correct candidate=rls checks=38 failed=0 []
+OVERALL: PASS
+PASS suite.isolation_as_admin
+SUMMARY target=do failed=0
+cluster destroyed

@@ -1,0 +1,22 @@
+# Violation control for rule 3: `worker` holds M3's master-key volume AND carries `user: "0:0"`.
+#
+# The ruling on oaf-api#227 put the privilege grant in compose rather than in the image, so that
+# `bootstrap` and `migrate-api` would not silently become root. That decision only holds if a
+# THIRD service cannot take the same grant over this volume, which is what this control asserts
+# (OpenAgenticFramework#211).
+#
+# It trips two halves of rule 3 at once, deliberately and unavoidably: `worker` is in none of the
+# three secret tables, so holding the volume is refused on its own, and being root while holding it
+# is refused by the rule this ticket added. Both messages are expected. The second is the one this
+# control is for, and it names root and the key volume, so a reader can tell which fired.
+#
+# There is no way to plant the root half alone: only `api` and `api-internal` may hold the volume,
+# and both are meant to be root, so any service that can carry an unruled `user: "0:0"` over these
+# keys is by construction a service that may not hold them either.
+services:
+  worker:
+    user: "0:0"
+    volumes:
+      - type: volume
+        source: oaf-master-keys
+        target: /run/oaf/master-keys

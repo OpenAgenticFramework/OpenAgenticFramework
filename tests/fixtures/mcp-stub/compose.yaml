@@ -1,0 +1,43 @@
+# Test-only overlay: a user's own MCP server, for the live MCP tool check
+# (tests/integration/test_mcp_tool_live.py). NEVER part of the install -- compose.yaml at the
+# repository root is generated from release.yaml, and this file is passed beside it only by
+# scripts/first_run.sh with OAF_FIRSTRUN_SUITE=phase3, after the GitHub stub's overlay:
+#
+#   docker compose -f compose.yaml ... -f tests/fixtures/github-stub/compose.yaml \
+#     -f tests/fixtures/phase3/compose.yaml -f tests/fixtures/mcp-stub/compose.yaml --profile e2e up -d
+#
+# The service starts only under the `smoke` or `e2e` profile.
+#
+# Where it listens, and why there. Registering an MCP server fetches `tools/list` through the
+# runner's egress proxy, and a run reaches the server through the broker; both judge the address
+# with oaf-runner's `address_check.py`. The installation's own networks are class 1 and no
+# allowlist entry lifts them, so the stub is published on **the GitHub stub's bridge gateway**,
+# which `scripts/lib/subnets.sh` picks per project from outside the platform range: a class 2
+# address that the test admits with an allowlist entry for this port and route kinds `key_test`
+# (the import) and `mcp` (the run). It joins that bridge so the gateway exists while it runs.
+# The port is not 443, so it never meets the GitHub stub on the same address.
+#
+# Why TLS. oaf-api refuses an MCP URL that is not `https` (`mcp_server.url_invalid`). The
+# certificate is signed by the GitHub stub's run-only CA for the gateway's address (an IP SAN), so
+# the URL needs no name: the runner already trusts that CA through the phase 3 bundle
+# (tests/fixtures/phase3/compose.yaml) and the broker through the GitHub stub's overlay. Every
+# egress rule runs unchanged; only which CA signed the certificate differs from production.
+services:
+  mcp-stub:
+    profiles: [smoke, e2e]
+    image: python:3.12-alpine3.22@sha256:a190708a2dec1bd18b1decb539f8e8f5407abaa9bf39cacda583f7f8c11db322
+    user: "65534:65534"
+    read_only: true
+    networks: [github-stub]
+    environment:
+      OAF_MCP_STUB_PORT: "9443"
+      OAF_MCP_STUB_CERT: /run/mcp-stub/stub.pem
+      OAF_MCP_STUB_KEY: /run/mcp-stub/stub.key
+    volumes:
+      - ./tests/fixtures/mcp-stub/stub.py:/stub/stub.py:ro
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the phase 3 exit}/mcp-stub.pem:/run/mcp-stub/stub.pem:ro
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the phase 3 exit}/mcp-stub.key:/run/mcp-stub/stub.key:ro
+    ports:
+      - "${OAF_SLICE2_GITHUB_ADDR:?set by the script that runs the phase 3 exit}:${OAF_P3_MCP_STUB_PORT:-9443}:9443"
+    command: ["python", "-I", "-u", "/stub/stub.py"]
+    restart: "no"

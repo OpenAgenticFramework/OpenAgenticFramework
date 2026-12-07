@@ -1,0 +1,118 @@
+Chaos suite (tests/chaos/), OpenAgenticFramework#72, exit check E5 -- the runner host, 2026-11-17
+================================================================================================
+
+Pins: release.yaml of this branch on glue main 95bf95a (api 66f0870, orchestrator 535ae21 with
+the bounded worker database waits, oaf-orchestrator#71; compose OAF_INTERNAL_IP_RANGE, glue#326).
+One fresh install per scenario through scripts/first_run.sh (OAF_FIRSTRUN_SUITE=chaos), run one
+after another; the CI runners were busy on the same host.
+
+Negative control (OAF_CHAOS_PLANT=skip_ledger, chaos_kill_box_mid_step x2): CAUGHT.
+  pytest exit 1; both repetitions failed with "CHAOS VIOLATION duplicate_effect: effect a ...
+  was made 2 times". first-run: PASS chaos negative control.
+
+pytest tests/chaos, per scenario:
+  chaos_kill_orchestrator_mid_step      10 passed / 0 skipped  (382.96 s)
+  chaos_kill_box_mid_step               10 passed / 0 skipped  (247.73 s)
+  chaos_drop_database_connection_30s    10 passed / 0 skipped  (542.39 s)
+  chaos_restart_whole_platform_mid_run  10 passed / 0 skipped  (514.15 s)
+  => 40 of 40. Every run succeeded; no duplicated effect, no orphan box or network, no run left
+     running, every boxes row of an ended run gone.
+
+One line per repetition (attempts = run.run.starting events, which an approval's resume also
+writes; informational):
+test_chaos_kill_box_mid_step[rep01] run run_01a1ed0c51487ed6b015850ec4df91cb: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep02] run run_01a1ed0cb2627144ae92d40ffa928129: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep03] run run_01a1ed0d14ab76ffb00697eeb646f496: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep04] run run_01a1ed0d6eaa7f3197405d2bc7ef764e: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep05] run run_01a1ed0dd175742d93f95c919b624fac: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep06] run run_01a1ed0e37cc765fa7833fbe31f62ffe: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep07] run run_01a1ed0e97cd7edd842bfde45b1ea058: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep08] run run_01a1ed0efa127409a7dcaf3f434fbae7: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep09] run run_01a1ed0f5ac5713a8bee34465cd0d9c7: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep10] run run_01a1ed0fb66377c68328d443ea1ba17f: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep01] run run_01a1ed059385785e984cb4d44e948550: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep02] run run_01a1ed06281474ffa86b6f254b4703e9: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep03] run run_01a1ed06bde97ff8b0c09f677fb7509e: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep04] run run_01a1ed0755727788a89ac19f012e69c8: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep05] run run_01a1ed07ea2a73d8ab89c4751fc50280: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep06] run run_01a1ed087fad780ca603b34ff1d9ef41: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep07] run run_01a1ed09152c75d6a371ee0bf0f308c0: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep08] run run_01a1ed09aaec746ea5ca2fceb40303c2: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep09] run run_01a1ed0a403a74a1a7473a2ca0a1e5cd: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep10] run run_01a1ed0ad5ae79028bfb567f65f96020: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep01] run run_01a1ed1115a17328a85b0e7249188d31: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep02] run run_01a1ed11f8cd798285d36c5585f2bd06: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep03] run run_01a1ed12d90376ddbdd5df4314c480a7: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep04] run run_01a1ed139bbb72509c9d5ffc8209d845: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep05] run run_01a1ed147dee78e3bc572fb20ecb833c: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep06] run run_01a1ed1550ae716e8d7a2528882f90ea: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep07] run run_01a1ed1615b27257be6e999d49daff21: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep08] run run_01a1ed16dded7dceb364fce6af0a98b0: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep09] run run_01a1ed179f1a7d00a126dbd93c259fb6: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep10] run run_01a1ed1869537238861593e1bac3670d: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep01] run run_01a1ed1b095e786c8740dde283c84dc1: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep02] run run_01a1ed1bda1c777abe56c71dc8d9b901: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep03] run run_01a1ed1cb12a79d587e9a6262f14b9d3: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep04] run run_01a1ed1d80d27b568463366d848161d8: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep05] run run_01a1ed1e48dc7290bf056fe85518d581: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep06] run run_01a1ed1f0d7f7219bd4fe5cdb112f9fe: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep07] run run_01a1ed1fd0727b0c97df7112ac06d0ff: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep08] run run_01a1ed209dd37992bae1e624bac830eb: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep09] run run_01a1ed2157b27d769d19e6adb912ef53: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep10] run run_01a1ed221aed7126b50b72eecca4c3c9: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+
+Rerun after review round 1 (strike only while effect a is held, and prove it landed inside a
+recorded hold; hold 12 s; orphan deadline from the run's ended_at), same pins:
+  Negative control (skip_ledger, kill_box x2): CAUGHT, duplicate_effect on both.
+  chaos_kill_orchestrator_mid_step      10 passed / 0 skipped  (400.05 s)
+  chaos_kill_box_mid_step               10 passed / 0 skipped  (346.31 s)
+  chaos_drop_database_connection_30s    10 passed / 0 skipped  (559.62 s)
+  chaos_restart_whole_platform_mid_run  10 passed / 0 skipped  (535.59 s)
+  => 40 of 40, no not_in_flight: every fault landed inside a hold of effect a.
+
+test_chaos_kill_orchestrator_mid_step[rep01] run run_01a1ed2b0ccb7e3da3ec6b3fafc0dfb8: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep02] run run_01a1ed2bb5d2736b90090803f470a1fb: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep03] run run_01a1ed2c55ee726da81defa4f8be79c9: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep04] run run_01a1ed2cf10d7006afc5a8d2e9fa256a: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep05] run run_01a1ed2d8e2d7677b0b60b68bba13f99: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep06] run run_01a1ed2e28ff7eaf87a1362818778547: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep07] run run_01a1ed2ec1a47330b0ba7262199901bd: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep08] run run_01a1ed2f58b17d4088c16e149acfc7bf: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep09] run run_01a1ed2ff2bf77b5930aa5cb24c731f7: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_orchestrator_mid_step[rep10] run run_01a1ed308ae979eeac183c519d2427e7: succeeded after 3 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep01] run run_01a1ed3253ef7c8c94b4b6852efb05e0: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep02] run run_01a1ed32d35e7fd3addad88baf5e8d2d: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep03] run run_01a1ed3341197cbb81d5e6e987a771fd: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep04] run run_01a1ed33b15d7944aaba3837b701f609: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep05] run run_01a1ed3433147423821875fa6f99e901: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep06] run run_01a1ed34cdb773a39558c158accec3df: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep07] run run_01a1ed3571327fbb8d25d6c19288a20b: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep08] run run_01a1ed360f9f71a2b9d77f8b273dbdb6: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep09] run run_01a1ed368f3b7c8d99da75357d9106e7: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_kill_box_mid_step[rep10] run run_01a1ed370c437fac8bb0f2c9509854ce: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep01] run run_01a1ed38c2377fbfa93ccf5fc9990151: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep02] run run_01a1ed3999417c928fbf2ba11214e1d1: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep03] run run_01a1ed3a71d373dfabe79f8e098284f6: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep04] run run_01a1ed3b5908736b98c76f256c40da85: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep05] run run_01a1ed3c4d6c7d4d9a8e4acedd43ebc1: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep06] run run_01a1ed3d270d7c5e9050a4d251ecca20: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep07] run run_01a1ed3e114075979f5af2ba01ad82d8: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep08] run run_01a1ed3eceb578a59b7b39301a793c49: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep09] run run_01a1ed3f92647902938c6a04b1416df7: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_drop_database_connection_30s[rep10] run run_01a1ed4064a970238e1bc88b6bc661b9: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep01] run run_01a1ed4280567295a6bbf4821269fab4: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep02] run run_01a1ed434c98772b99cfa8715bbcfd26: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep03] run run_01a1ed4435097ca1880baad3eddb73c5: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep04] run run_01a1ed451290709289ffd4812c556df6: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep05] run run_01a1ed45e12d7884997bd022bfc0453e: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep06] run run_01a1ed46a95d7a86ad60dd4ec7a2a99a: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep07] run run_01a1ed477c0e7c499bb07b36888c29ca: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep08] run run_01a1ed484d3d7df6be31fc3e31338c21: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep09] run run_01a1ed4912027710b43f2cecdae458e0: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+test_chaos_restart_whole_platform_mid_run[rep10] run run_01a1ed49de79710c9d3f3757c7e7df1e: succeeded after 4 attempt(s); 2 approval(s) -- PASS
+
+History: the first full run (orchestrator dce2b6e) passed 33 of 40. The restart scenario broke the
+install after its third restart: every new run failed platform.internal. A partition that moved
+the orchestrator to a new address left the worker hung on a dead connection. Both were fixed
+upstream: glue#326 (#68) keeps Docker's dynamic addresses off the runner's and broker's fixed
+ones, and oaf-orchestrator#71 (#69) bounds the worker's database waits. This run is on those fixes.

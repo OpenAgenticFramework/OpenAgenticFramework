@@ -1,0 +1,103 @@
+# Test-only overlay: slice 2's GitHub stub (S18). NEVER part of the install -- compose.yaml at the
+# repository root is generated from release.yaml, and this file is passed beside it only by the
+# scripts that bring up a smoke or E2E stack for the repo slice (scripts/first_run.sh with
+# OAF_FIRSTRUN_SUITE=repo_slice):
+#
+#   docker compose -f compose.yaml -f tests/fixtures/llm-stub/compose.yaml \
+#     -f tests/fixtures/github-stub/compose.yaml --profile e2e up -d
+#
+# The stub service starts only under the `smoke` or `e2e` profile. The `broker` block below is not
+# behind a profile -- compose merges it into the generated service -- which is why this file is
+# passed by that one script and never by an install.
+#
+# Why the broker is told anything at all. A `github_token` connection's two routes name their
+# upstreams by URL, fixed in oaf-api's connection_kinds.json: `https://api.github.com` and
+# `https://github.com`. Nothing in the install can point them elsewhere, and slice 2 adds no setting
+# that could (a GitHub Enterprise address would be one; it is not in the slice). So the test does
+# what a corporate network does to a forge: inside the broker's container only, both names resolve
+# to the stub (`extra_hosts`), and the broker trusts the test's own certificate authority for them
+# (`SSL_CERT_FILE`, which OpenSSL's default verify paths read; the broker's context also loads the
+# system and certifi bundles, so nothing it already trusted is dropped). The broker still resolves,
+# checks the address against the egress allowlist, verifies the certificate against the host name,
+# and injects the secret -- every one of the slice's broker rules runs unchanged; only where the
+# name points and which CA signed the stub's certificate differ from production.
+#
+# Where it listens, and what decides that. The broker's upstream fetch is judged by the egress
+# check, and `oaf-runner`'s `address_check.py` has three classes: the installation's own networks
+# are **class 1, refused always, and no allowlist entry lifts them**; RFC 1918 addresses outside
+# them are **class 2, admitted by an entry** naming that address, port, tenant and route kind --
+# which the suites add for route kind `connection`; everything else is public. The port is not a
+# choice: a `github_token` route's URL names none, so it is 443.
+#
+# So this binds **the gateway of its own bridge**, which `scripts/lib/subnets.sh` picks per project
+# from outside 172.28.0.0/16 (the platform range, class 1) and outside 172.30.0.0/16 (the runner's
+# box pool). Being per project is the point: 443 is one per *address*, and while every project
+# shared the host's single private address this stub was effectively one per machine --
+# `Bind for <addr>:443 failed: port is already allocated`, which is what two stacks, or a by-hand
+# run and CI, got from each other (OpenAgenticFramework#419).
+#
+# CI's serialising heavy lanes are unaffected and still needed: they exist for subnet exhaustion
+# (#279) and for the host's capacity, not for this port. Since #390 there are two of them -- the
+# everything heavy in `glue-heavy-long` (the required Smoke is hosted and in no group) -- and this
+# per-project address is part of why a Smoke may run beside an E2E slice at all.
+#
+# Which image: the minimal engine's, from release.yaml (the script passes its reference). It
+# carries `git` with `http-backend` and the oaf-kernel the release's engine was built against, and
+# with it the kernel's `FakeGitHub`, which this stub serves; so the forge the E2E pushes to is the
+# kernel's own fake at the release's kernel version, and no further image is pulled or built.
+#
+# The token is planted, never real: `ghp-PLANTED-slice2` exists so a test can look for it, and every
+# encoded form of it, inside a box and find it nowhere.
+services:
+  github-stub:
+    profiles: [smoke, e2e]
+    image: ${OAF_SLICE2_GITHUB_STUB_IMAGE:?set by the script that runs the repo slice}
+    user: "10001:10001"
+    read_only: true
+    networks: [github-stub]
+    entrypoint: ["python", "-I", "-u", "/stub/stub.py"]
+    environment:
+      OAF_GITHUB_STUB_TOKEN: ${OAF_SLICE2_GITHUB_TOKEN:-ghp-PLANTED-slice2}
+      # Slice 4 (S39): the factory driver's own token, which it uses directly (never through the
+      # broker), and who may apply `oaf:build`. Planted like the box's token; the factory E2E looks
+      # for both in both boxes and in the driver's logs.
+      OAF_GITHUB_STUB_DRIVER_TOKEN: ${OAF_FACTORY_DRIVER_TOKEN:-ghp-PLANTED-driver}
+      OAF_GITHUB_STUB_COLLABORATORS: ${OAF_FACTORY_COLLABORATORS:-oaf-maintainer:write,oaf-reader:read}
+      # Phase 3 (oaf-runner#5): the `github_oauth` provider, its tenant OAuth app's planted client
+      # values (the phase 3 connection check creates that app with the same two).
+      OAF_GITHUB_STUB_OAUTH_CLIENT_ID: ${OAF_P3_OAUTH_CLIENT_ID:-oaf-e2e-oauth-client}
+      OAF_GITHUB_STUB_OAUTH_CLIENT_SECRET: ${OAF_P3_OAUTH_CLIENT_SECRET:-oauth-PLANTED-client-secret}
+      OAF_GITHUB_STUB_PORT: "8443"
+      OAF_GITHUB_STUB_ROOT: /tmp
+      OAF_GITHUB_STUB_CERT: /run/github-stub/stub.pem
+      OAF_GITHUB_STUB_KEY: /run/github-stub/stub.key
+      HOME: /tmp
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - ./tests/fixtures/github-stub/stub.py:/stub/stub.py:ro
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the repo slice}/stub.pem:/run/github-stub/stub.pem:ro
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the repo slice}/stub.key:/run/github-stub/stub.key:ro
+    ports:
+      - "${OAF_SLICE2_GITHUB_ADDR:?set by the script that runs the repo slice}:443:8443"
+    restart: "no"
+
+  broker:
+    extra_hosts:
+      - "api.github.com:${OAF_SLICE2_GITHUB_ADDR:?set by the script that runs the repo slice}"
+      - "github.com:${OAF_SLICE2_GITHUB_ADDR:?set by the script that runs the repo slice}"
+    environment:
+      SSL_CERT_FILE: /run/oaf-test/ca.pem
+    volumes:
+      - ${OAF_SLICE2_TLS_DIR:?set by the script that runs the repo slice}/ca.pem:/run/oaf-test/ca.pem:ro
+
+networks:
+  github-stub:
+    # Pinned for the same reason as the first-run stub's bridge (scripts/lib/subnets.sh picks it),
+    # and **from outside the platform range**, because this bridge's gateway is the address the stub
+    # is published on and an address inside that range is refused by the egress check as class 1.
+    # The gateway is pinned too, so nothing has to assume Docker hands out the first address.
+    ipam:
+      config:
+        - subnet: ${OAF_SLICE2_GITHUB_STUB_SUBNET:-172.19.0.0/26}
+          gateway: ${OAF_SLICE2_GITHUB_GATEWAY:-172.19.0.1}

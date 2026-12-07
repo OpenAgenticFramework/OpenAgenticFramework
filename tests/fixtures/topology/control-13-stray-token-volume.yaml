@@ -1,0 +1,20 @@
+# Refusal control: a member of the `oaf-token-*` family that this check does not name.
+#
+# A token volume is one of a FAMILY, so the set of names is open in a way nothing else in the
+# resolved document is -- and `check_topology.py` names its members in a table. Measured before the
+# refusal existed: `oaf-token-sweeper`, declared at the top level and mounted whole and writable on
+# `sweeper` AND on `ui`, with no writer holding it, passed all three rules. Every property this
+# check asserts about a service token was simply not asked about it.
+#
+# That is the "chase the next member of an unbounded set" fault the checker's own header was
+# written against, reappearing in the one place where the set grows by itself: a two-line change to
+# `TOKEN_CALLERS` adds a fifth volume the gate would never read. So the PREFIX is refused rather
+# than the members enumerated, and the gate fails until the table is extended on purpose. Exit 2.
+services:
+  ui:
+    volumes:
+      - type: volume
+        source: oaf-token-sweeper
+        target: /run/oaf/tokens
+volumes:
+  oaf-token-sweeper: {}

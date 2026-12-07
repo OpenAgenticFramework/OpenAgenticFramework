@@ -1,0 +1,17 @@
+# Test-only overlay: the chaos suite's NEGATIVE CONTROL (tests/chaos/, OpenAgenticFramework#72).
+# NEVER part of the install. scripts/first_run.sh passes it only when OAF_CHAOS_PLANT=skip_ledger,
+# and a run under it must FAIL: it plants an orchestrator that skips the operation ledger
+# (tests/chaos/plant/sitecustomize.py) in both of the orchestrator's processes.
+services:
+  orchestrator:
+    environment:
+      OAF_CHAOS_PLANT: skip_ledger
+      PYTHONPATH: /oaf-chaos-plant
+    volumes:
+      - ./tests/chaos/plant:/oaf-chaos-plant:ro
+  orchestrator-worker:
+    environment:
+      OAF_CHAOS_PLANT: skip_ledger
+      PYTHONPATH: /oaf-chaos-plant
+    volumes:
+      - ./tests/chaos/plant:/oaf-chaos-plant:ro

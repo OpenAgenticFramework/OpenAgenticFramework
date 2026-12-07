@@ -1,0 +1,44 @@
+diff --git a/scripts/first_run.sh b/scripts/first_run.sh
+index b8a93dd..30e663b 100755
+--- a/scripts/first_run.sh
++++ b/scripts/first_run.sh
+@@ -547,6 +547,19 @@ fi
+ # a run shows the assistant refused at its claim when nothing is installed.
+ PLATFORM_ROOT_MODE="${OAF_FIRSTRUN_PLATFORM_ROOT:-dev}"
+ case "$PLATFORM_ROOT_MODE" in dev|release) ;; *) fail "OAF_FIRSTRUN_PLATFORM_ROOT is dev or release, not '$PLATFORM_ROOT_MODE'" ;; esac
++# OAF_FIRSTRUN_PLATFORM_ROOT_KEY_FILE: the per-run root's key from a file instead of made here, for
++# the upgrade test only (scripts/upgrade_e2e.py, OpenAgenticFramework#607), which signs the next
++# release's packages with the same root, as a real release root is kept across releases. The file
++# is that run's, 0600 and this user's; it is mounted read-only into the one signing container and
++# read there, never into a variable of this script, an argument or a log.
++ROOT_KEY_ARGS=()
++if [ -n "${OAF_FIRSTRUN_PLATFORM_ROOT_KEY_FILE:-}" ]; then
++  [ "$PLATFORM_ROOT_MODE" = dev ] || fail "OAF_FIRSTRUN_PLATFORM_ROOT_KEY_FILE needs the per-run root"
++  k=$OAF_FIRSTRUN_PLATFORM_ROOT_KEY_FILE
++  { [ -f "$k" ] && [ ! -L "$k" ] && [ -O "$k" ] && [ "$(stat -c %a "$k")" = 600 ]; } \
++    || fail "OAF_FIRSTRUN_PLATFORM_ROOT_KEY_FILE is not a regular 0600 file of this user"
++  ROOT_KEY_ARGS=(-v "$k:/run/oaf-root/key.pem:ro")
++fi
+ # The workflow box image for that root (glue#506): `build` or `skip`. By default it is built for a
+ # suite that runs workflows (phase 3, phase 4, the workflow chaos suite) and for a kept install a
+ # person uses, and never in CI, whose runners hold no key that reads oaf-box (set it to `build`
+@@ -577,14 +590,18 @@ print(load("release.yaml")["pieces"]["engines-minimal"]["image"])
+   fp=$("$TO" 300 docker run --rm --network none --read-only --cap-drop ALL \
+         --security-opt no-new-privileges:true --user "$(id -u):$(id -g)" \
+         --tmpfs /tmp:rw,nosuid,nodev,size=64m -e HOME=/tmp \
+-        -v "$PLATFORM_DIR/packages:/out" --entrypoint sh "$sign_image" -c '
++        -v "$PLATFORM_DIR/packages:/out" "${ROOT_KEY_ARGS[@]}" --entrypoint sh "$sign_image" -c '
+ set -eu
++if [ -f /run/oaf-root/key.pem ]; then
++OAF_PLATFORM_ROOT_KEY=$(cat /run/oaf-root/key.pem)
++else
+ OAF_PLATFORM_ROOT_KEY=$(python -c "
+ from cryptography.hazmat.primitives import serialization as s
+ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+ k = Ed25519PrivateKey.generate()
+ print(k.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode(), end=str())
+ ")
++fi
+ export OAF_PLATFORM_ROOT_KEY
+ fp=$(python -m oaf_box.builtin.build fingerprint)
+ python -m oaf_box.builtin.build release --out /out/builtin --arch x86_64 --root-fingerprint "$fp" >/dev/null

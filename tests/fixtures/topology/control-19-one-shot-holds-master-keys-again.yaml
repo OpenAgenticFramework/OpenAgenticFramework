@@ -1,0 +1,27 @@
+# Violation control for rule 3: `secrets-init` is handed M3's master-key volume again.
+#
+# The exact regression OpenAgenticFramework#211 exists to prevent. The one-shot held this volume
+# until then, to chown a fresh root-owned volume for the api image's user; the api image prepares
+# its own key directory and drops privileges now (oaf-api#230), so the one-shot has no reason to
+# see it. Its row came out of `WHOLE_VOLUME`, and removing a row is only a guard if something
+# fails when the mount comes back -- which is what this control is.
+#
+# It is worse than another service holding it, not better, and the reason is the one recorded in
+# the generator: `secrets-init` is root and its whole job is to chown what it is given, so a mount
+# here is a root process with every master key and every sealed backup in reach. That it is the
+# service which legitimately held it yesterday is precisely why nothing would look twice.
+#
+# **Being root is also why this control does not isolate the allowlist removal on its own.** It
+# trips both halves of rule 3 -- the removed `WHOLE_VOLUME` row AND the root rule -- and this
+# script only reads the rule NUMBER, so restoring the row would leave this control red either way.
+# The half that distinguishes them is the message, asserted in
+# `test_the_one_shot_holding_it_again_fails_FOR_NOT_BEING_A_HOLDER`.
+#
+# At the generated target, so Compose's merge replaces that mount rather than adding a second one:
+# this plants the one shape a reviewer would read as a restoration rather than an addition.
+services:
+  secrets-init:
+    volumes:
+      - type: volume
+        source: oaf-master-keys
+        target: /run/oaf/master-keys

@@ -1,0 +1,14 @@
+# Refusal control: a mount that hides another mount.
+#
+# `runner` holds the engine socket at `/var/run/docker.sock`. A second mount over `/var/run` sits
+# above it, so inside the container the socket is whatever the new mount holds -- and rule 2 would
+# still report `runner` as holding it, because the mount providing it is still in the list.
+#
+# That is why shadowing is refused rather than treated as the safe direction: the positive halves
+# of rules 2 and 3 read presence, and a shadowed mount is present in the document and absent in the
+# container. Exit 2.
+services:
+  runner:
+    volumes:
+      - type: tmpfs
+        target: /var/run

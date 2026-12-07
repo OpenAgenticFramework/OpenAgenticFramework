@@ -1,0 +1,66 @@
+name: Reap closed pull requests
+
+# OpenAgenticFramework#390: a merged or closed pull request's runs keep their place in the
+# serialising heavy lanes (see the `smoke` job in ci.yml), so the one heavy host spends up to two
+# and a half hours on a tree nobody is on any more while an open pull request waits for its required
+# check. Measured on 2026-11-20: a glue pull request waited about three hours, and seven stale runs
+# were cancelled by hand in two passes.
+#
+# ci.yml's workflow-level supersession does not cover this. It cancels an OLDER run of a ref when a
+# NEWER one arrives, and a merge produces no newer run of the pull request's ref -- the stale run is
+# the only one there is.
+#
+# The rules, the guards and the negative controls are in scripts/cancel_closed_pr_runs.sh and
+# tests/test_cancel_closed_pr_runs.py. This file is the wiring: when, with what permission, and on
+# which runner.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  reap:
+    name: Reap a closed pull request's unfinished runs
+    # The same fork guard the heavy jobs in ci.yml carry. A fork's runs are not this repository's to
+    # cancel and its token could not cancel them; the script repeats the check against the event
+    # payload, as the second layer rather than the first.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    # Not the `heavy` label: this is a handful of API calls, and the job that clears the heavy lanes
+    # must not have to wait in one.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read       # the checkout
+      actions: write       # cancel a run
+      pull-requests: read  # is another pull request still open on this branch?
+    # One reaper per pull request. Not cancel-in-progress: a second close event for the same number
+    # (reopened, then closed again) should run after the first rather than replace it.
+    concurrency:
+      group: reap-closed-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+
+    steps:
+    # The BASE branch, not the pull request's tree, for two reasons. A merged or closed pull
+    # request's `refs/pull/<n>/merge` is not guaranteed to still resolve, and a checkout that fails
+    # is a reaper that never runs. And the script that cancels other people's runs should be the
+    # reviewed copy on the base branch rather than whatever the pull request last pushed.
+    - name: Checkout the base branch
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        ref: ${{ github.event.pull_request.base.ref }}
+        persist-credentials: false
+
+    - name: Cancel the pull request's unfinished runs
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+        OAF_CLOSED_PR: ${{ github.event.pull_request.number }}
+        OAF_CLOSED_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        OAF_CLOSED_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        OAF_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        # This job runs in a `pull_request` run of the branch it is clearing, so without these two
+        # it is in its own kill list. See the top of the script.
+        OAF_SELF_RUN_ID: ${{ github.run_id }}
+        OAF_SELF_WORKFLOW: ${{ github.workflow }}
+      run: scripts/cancel_closed_pr_runs.sh

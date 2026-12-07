@@ -1,0 +1,54 @@
+# Test-only overlay: the phase 4 suite's Mattermost server (OpenAgenticFramework#82). NEVER part of
+# the install. scripts/first_run.sh passes it only with OAF_FIRSTRUN_SUITE=phase4, beside the
+# generated compose.yaml:
+#
+#   docker compose -f compose.yaml ... -f tests/fixtures/mattermost-stub/compose.yaml --profile e2e up -d
+#
+# The stub (tests/fixtures/mattermost-stub/stub.py) answers the four calls M13's Mattermost adapter
+# makes and records each post, so the suite can verify a member's channel with the code M13 posts
+# and answer an approval from the link M13 posts (oaf-api#516).
+#
+# Where it listens, and why: M13's calls go through M10's egress proxy in the `runner` service,
+# which judges the address against the egress allowlist and refuses every compose-network address
+# by class (ruling RA2). So, like the model stub, it is published on the host's own private address
+# (a port Docker picks), and the setup admits that address and port for route kinds `key_test` (the
+# adapter's token check and channel codes) and `chat_delivery` (a pending action's message). The
+# adapter is https-only, so the stub serves TLS with a certificate for that address, signed by a CA
+# made for this run alone (first_run.sh).
+#
+# Why the runner is told anything at all: the runner's egress context loads the system default
+# verify paths before certifi's bundle (httpcore's default context), so `SSL_CERT_FILE` adds this
+# run's CA to what it trusts and drops nothing it already trusted. The runner still resolves,
+# checks the address against the allowlist, verifies the certificate against the URL's host and
+# injects the token -- every egress rule runs unchanged; only which CA signed the server's
+# certificate differs from production. The `runner` block is not behind a profile (compose merges
+# it into the generated service), which is why only that one script passes this file.
+#
+# The bot token is planted, never real: it exists to be looked for.
+services:
+  mattermost-stub:
+    profiles: [e2e]
+    image: python:3.12-alpine3.22@sha256:a190708a2dec1bd18b1decb539f8e8f5407abaa9bf39cacda583f7f8c11db322
+    user: "65534:65534"
+    read_only: true
+    # The default bridge: nothing in the install reaches it except through the host address above.
+    network_mode: bridge
+    environment:
+      OAF_MM_STUB_TOKEN: ${OAF_P4_MM_TOKEN:-mm-PLANTED-phase4-bot-token}
+      OAF_MM_STUB_PORT: "8443"
+      OAF_MM_STUB_CERT: /run/mm-stub/stub.pem
+      OAF_MM_STUB_KEY: /run/mm-stub/stub.key
+    volumes:
+      - ./tests/fixtures/mattermost-stub/stub.py:/stub/stub.py:ro
+      - ${OAF_P4_MM_TLS_DIR:?set by the script that runs the phase 4 suite}/stub.pem:/run/mm-stub/stub.pem:ro
+      - ${OAF_P4_MM_TLS_DIR:?set by the script that runs the phase 4 suite}/stub.key:/run/mm-stub/stub.key:ro
+    ports:
+      - "${OAF_P4_MM_ADDR:?set by the script that runs the phase 4 suite}::8443"
+    command: ["python", "-I", "-u", "/stub/stub.py"]
+    restart: "no"
+
+  runner:
+    environment:
+      SSL_CERT_FILE: /run/oaf-test/mm-ca.pem
+    volumes:
+      - ${OAF_P4_MM_TLS_DIR:?set by the script that runs the phase 4 suite}/ca.pem:/run/oaf-test/mm-ca.pem:ro

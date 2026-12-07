@@ -1,0 +1,121 @@
+name: Assistant bench
+
+# The assistant measured on real tasks (scripts/assistant_bench/): twelve build requests a customer
+# would type, each run end to end on a fresh install of this checkout with a REAL model, and each
+# scored by a check that reads the API, never the assistant's words. The report (bench.json,
+# bench.md and one transcript per task) is uploaded as this run's artifact.
+#
+# It costs money: every run spends the provider key's credit (the estimate is on the pull request
+# that added this file). So it runs by hand, and the nightly schedule does nothing unless the
+# repository variable ASSISTANT_BENCH_NIGHTLY is `true` -- the owner's call, off by default.
+#
+# The key never enters GitHub: it is read on the heavy runner host from the file the repository
+# variable OAF_BENCH_KEY_FILE names (default ~/.oaf-live-key of the runner's user; write a home-relative
+# path with ~, not $HOME, which is not expanded), and the script
+# redacts it from everything it writes.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model, in the provider's spelling"
+        required: false
+        default: "anthropic/claude-sonnet-5.5"
+      tasks:
+        description: "Comma list of task ids (empty: all twelve)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: Assistant bench (live model)
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ASSISTANT_BENCH_NIGHTLY == 'true' }}
+    runs-on: [self-hosted, heavy]
+    # The install (about 15 min with the workflow box build) and twelve builds of at most 15 min
+    # each, their checks and the teardown.
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      packages: read
+    # The long heavy lane (see tests/test_heavy_job_serialisation.py): one install at a time here.
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_BENCH_PROJECT: oaf-smoke-bench-${{ github.run_id }}-${{ github.run_attempt }}
+      OAF_BENCH_MODEL: ${{ inputs.model || 'anthropic/claude-sonnet-5.5' }}
+      OAF_BENCH_TASKS: ${{ inputs.tasks || '' }}
+      OAF_BENCH_KEY_FILE: ${{ vars.OAF_BENCH_KEY_FILE || '~/.oaf-live-key' }}
+      # OpenAgenticFramework#724: on the heavy host the runner's check of the UI port fails setup.
+      OAF_RUNNER_CHECK_HOST_PORTS: ${{ vars.OAF_BENCH_RUNNER_CHECK_HOST_PORTS || '[22]' }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+    # The workflow box build needs buildx (BuildKit's SSH mount), which lives in the host user's
+    # ~/.docker/cli-plugins; a job-private DOCKER_CONFIG hides it unless linked in (as chaos.yml).
+    - name: Paths on the runner
+      # `runner.temp` is a step-level context: it does not exist in job-level `env`, and using
+      # it there makes GitHub refuse to parse the whole file, so no job is ever created
+      # (OpenAgenticFramework#760). The runner exports the same directory as `RUNNER_TEMP`.
+      run: |
+        echo "OAF_BENCH_TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "OAF_BENCH_OUT=$RUNNER_TEMP/bench-out" >> "$GITHUB_ENV"
+
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        if [ -d "$HOME/.docker/cli-plugins" ]; then
+          ln -s "$HOME/.docker/cli-plugins" "$RUNNER_TEMP/docker/cli-plugins"
+        fi
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: Run the bench
+      # run.py writes the project to this file once its guard has found the name new; the cleanup
+      # below removes only a project named there.
+      run: |
+        OAF_BENCH_KEY_FILE="${OAF_BENCH_KEY_FILE/#\~/$HOME}" OAF_BENCH_CREATED="$RUNNER_TEMP/bench-created" \
+          python3 -I scripts/assistant_bench/run.py
+
+    - name: Upload the report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: assistant-bench-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/bench-out
+        if-no-files-found: warn
+        retention-days: 30
+
+    - name: Remove the bench's stack
+      if: always()
+      # run.py tears down on every exit path it sees; this is the backstop for a killed job.
+      run: |
+        p="$OAF_BENCH_PROJECT"
+        if grep -qxF "$p" "$RUNNER_TEMP/bench-created" 2>/dev/null; then
+          [ -x "$HOME/.oaf-firstrun/$p/teardown.sh" ] && "$HOME/.oaf-firstrun/$p/teardown.sh" --volumes || true
+          ids=$( (docker ps -aq --filter "label=com.docker.compose.project=$p"; docker ps -aq --filter "label=org.openagenticframework.install=$p") | sort -u)
+          [ -z "$ids" ] || docker rm -fv $ids >/dev/null || true
+          for n in $( (docker network ls -q --filter "label=org.openagenticframework.install=$p"; docker network ls -q --filter "label=com.docker.compose.project=$p") | sort -u); do
+            docker network rm "$n" >/dev/null || echo "WARN: could not remove network $n"
+          done
+          for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$p"); do
+            docker volume rm "$v" >/dev/null || echo "WARN: could not remove volume $v"
+          done
+          imgs=$(docker image ls -q --filter "label=org.openagenticframework.firstrun-project=$p" | sort -u)
+          [ -z "$imgs" ] || docker image rm -f $imgs >/dev/null || true
+          rm -rf "$HOME/.oaf-firstrun/$p" "$RUNNER_TEMP/oaf-bench-$p"
+        else
+          echo "this run created no project named $p; nothing removed"
+        fi
+        rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP/bench-created" "$RUNNER_TEMP/bench-out"

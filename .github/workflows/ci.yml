@@ -1,0 +1,941 @@
+name: Repository Checks
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+    # `ready_for_review` is load-bearing. The heavy jobs below skip on a draft, and a skipped job
+    # counts as passing for a required check, so marking a pull request ready must start a fresh
+    # run that executes them. GitHub refuses to merge a draft, so a skip can never be merged on.
+    # `converted_to_draft` makes a ready pull request turned back into a draft run Smoke's draft
+    # failure, so its earlier green result on the same head does not stand when it is marked ready again.
+    types: [ opened, synchronize, reopened, ready_for_review, converted_to_draft ]
+  # The propose-release workflow starts these checks on its own branch: the pull request it opens
+  # with GITHUB_TOKEN starts no workflow by itself.
+  workflow_dispatch:
+  # Nightly, on main: the only automatic run of the long heavy jobs (first-run, repo-slice, factory).
+  # Pull requests and pushes run the light jobs and smoke only. See NIGHTLY_ONLY at `first-run`.
+  schedule:
+    - cron: "53 10 * * *"
+
+# Supersession: a newer run of the same ref replaces the older one. It covers `pull_request` and
+# `workflow_dispatch` as well as `push`, because the group is keyed on whatever ref GitHub reports
+# for the event -- `refs/pull/<n>/merge` for a pull request, `refs/heads/<branch>` for a dispatch.
+# It is keyed on the REF, so two pull requests from one source branch do not share a group.
+#
+# It lives here rather than on the individual jobs because the heavy jobs now share the serialising
+# queue described at the `smoke` job, and `queue: max` cannot be combined with
+# `cancel-in-progress: true` -- GitHub refuses the workflow. Without supersession somewhere, a
+# superseded commit's heavy jobs would keep their place in that queue and spend the heavy host on a
+# tree nobody is on any more.
+#
+# WHAT THIS CANCELS THAT NOTHING USED TO. Previously only `smoke` and `first-run` were superseded,
+# per ref, and the cheap jobs and a RUNNING `repo-slice` or `factory` were left alone. Now a newer
+# run of the same ref cancels the whole older run, a running heavy job included. That is the
+# intended trade -- a superseded tree should stop consuming the host rather than finish -- and it
+# costs an in-flight heavy job when somebody pushes twice in a few minutes.
+#
+# It is NOT the defect in #278, and the difference is which commit the cancellation lands on: here
+# it lands on the SUPERSEDED sha, which nobody is reading, and the new head gets a full set of
+# checks. #278 was a cancellation on the head being reviewed.
+#
+# `main` gets a group of its own PER RUN, which is what it takes to keep every main run. Two
+# weaker versions of this were wrong and are worth naming, because each reads as sufficient:
+#
+#   * `cancel-in-progress: false` alone. This block keeps the default single pending slot, so with
+#     one main run active and a second pending, a third arrival displaces the pending one. Exempt
+#     from `cancel-in-progress` is not exempt from cancellation.
+#   * a group per COMMIT (`github.sha`). Two runs of the same commit — a push and a dispatch of it,
+#     or two dispatches — share that group, so the third arrival still displaces a pending one.
+#
+# `github.run_id` is unique per run, so no two main runs ever share a group. And the two shapes sit
+# in separate namespaces (`ci-main-run-<id>` against `ci-ref-<ref>`) rather than being concatenated,
+# so no branch name can be contrived that lands in main's group — with the sha appended to the ref,
+# a branch called `main-<that sha>` would have.
+#
+# A main run is the record of what was merged and there is no second copy of it. Branches and pull
+# requests keep one group per ref, which is what makes supersession work for them.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && format('ci-main-run-{0}', github.run_id) || format('ci-ref-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Whether this change is documentation-only (#351). The four heavy jobs below read the answer and
+  # skip on a documentation-only PULL REQUEST; on a push to main and on a dispatch they run
+  # whatever it says. The light jobs do not read it and always run.
+  #
+  # The rules are in scripts/ci_docs_only.py, unit-tested in tests/test_ci_docs_only.py. Every way
+  # of not knowing -- no range, a failed diff, an empty diff, an error -- answers `false`, and a
+  # failure of this job does not skip anything either: each heavy job's `if:` starts with
+  # `!cancelled()`, so a failed `changes` still lets it run, and an empty output is not `'true'`.
+  # Without that guard a failed `changes` would SKIP the required `Smoke (docker compose)`, and
+  # GitHub counts a skipped required check as passing.
+  changes:
+    name: Documentation-only change
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.decide.outputs.docs_only }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        fetch-depth: 0   # the merge base of the range must be reachable
+
+    # Pull request: the PR base against its head. Push: the push range. Dispatch: no range, so
+    # the answer is `false`. Values pass through env, never into the script text.
+    #
+    # The classifier is taken from the BASE revision, never from the checkout: the checkout is the
+    # pull request's tree, and a pull request that could edit the classifier could skip its own
+    # heavy jobs. On a push the base is the before-sha. A base without the script (no range, an
+    # all-zero before-sha, or a base older than #351) answers `false`, so the heavy jobs run.
+    - name: Decide
+      id: decide
+      env:
+        BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
+        HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'push' && github.sha || '' }}
+      run: |
+        cls="$RUNNER_TEMP/ci_docs_only.py"
+        rm -f "$cls"
+        if [ -z "$BASE" ] || ! git show "$BASE:scripts/ci_docs_only.py" > "$cls" 2>/dev/null; then
+          echo "heavy  <no classifier at the base revision '$BASE': cannot tell, so run>"
+          echo "docs_only=false"
+          echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        python3 -I "$cls" "$BASE" "$HEAD"
+
+  validate:
+    name: Validate Repository Files
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    - name: Check required files exist
+      run: |
+        test -f LICENSE
+        test -f README.md
+        test -f CONTRIBUTING.md
+        test -f SECURITY.md
+        test -f CODE_OF_CONDUCT.md
+        test -f .clabot
+        echo "All required template files present"
+
+    # GitHub rejects a workflow file with a repeated key and runs none of its jobs. The release,
+    # nightly and reap workflows do not run on a pull request, so nothing else here would see it.
+    - name: Every workflow file is one GitHub can load
+      run: python3 -I .github/scripts/check_workflows.py
+
+    - name: Validate markdown files
+      uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7  # v25.1.0
+      with:
+        globs: '**/*.md'
+        config: |
+          {
+            "default": true,
+            "MD013": false,
+            "MD033": false,
+            "MD041": false
+          }
+      continue-on-error: true
+
+  compose-drift:
+    name: Compose drift
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    # Unit tests of the generator and the checks, with their negative controls.
+    - name: Release manifest tests
+      run: python3 -I -m unittest discover -s tests -v
+
+    - name: compose.yaml matches release.yaml
+      run: scripts/check_compose_drift.sh
+
+    # Negative control: a hand edit of the generated file must fail the check above.
+    - name: A hand-edited compose.yaml is caught
+      run: |
+        cp compose.yaml "$RUNNER_TEMP/compose.yaml"
+        echo "# hand edit" >> "$RUNNER_TEMP/compose.yaml"
+        if scripts/check_compose_drift.sh "$RUNNER_TEMP/compose.yaml"; then
+          echo "FAIL the drift check passed a hand-edited file"; exit 1
+        fi
+        echo "PASS the drift check caught the hand edit"
+
+  kernel-major:
+    name: Kernel major
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    - name: One oaf-kernel major across release.yaml
+      run: python3 -I scripts/check_kernel_major.py release.yaml
+
+  # oaf-kernel's dependents.yaml equals the pieces of release.yaml that carry a kernel version
+  # (ADR 0021 point 6), read from the kernel's main with its read-only deploy key.
+  dependents:
+    name: Dependents
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    # Fails closed: without the key the kernel cannot be read, and that is not a pass.
+    - name: The oaf-kernel deploy key is available
+      env:
+        HAS_KEY: ${{ secrets.OAF_KERNEL_DEPLOY_KEY != '' }}
+      run: |
+        if [ "$HAS_KEY" != "true" ]; then
+          echo "FAIL secret OAF_KERNEL_DEPLOY_KEY is not available to this repository; oaf-kernel cannot be read"
+          exit 1
+        fi
+
+    - name: Checkout oaf-kernel
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        repository: OpenAgenticFramework/oaf-kernel
+        ref: main
+        path: .oaf-kernel
+        fetch-depth: 0   # every commit and tag: the kernel-value check below reads ancestry
+        ssh-key: ${{ secrets.OAF_KERNEL_DEPLOY_KEY }}
+        persist-credentials: false
+
+    - name: every kernel piece of release.yaml is in dependents.yaml
+      run: python3 -I scripts/check_dependents.py release.yaml .oaf-kernel
+
+    # The `kernel:` values verified against the kernel's history (OpenAgenticFramework#201): a bare
+    # X.Y.Z names a real tag, and X.Y.Z+<commit> names a real commit whose highest ancestor tag is
+    # vX.Y.Z. It runs here because this job already holds the kernel checkout.
+    - name: every kernel value of release.yaml is true of oaf-kernel's history
+      run: python3 -I scripts/check_kernel_major.py release.yaml .oaf-kernel
+
+    # Planted control on a copy: the api's kernel rewritten to the v0.8.0 commit under the tag part
+    # 0.7.0, a value that was true of nothing (v0.8.0 is a higher ancestor tag). The copy is checked
+    # to differ first, so a substitution that matched nothing cannot pass as a control.
+    - name: A kernel value whose tag part is not the commit's highest ancestor tag is caught
+      run: |
+        rev=$(git -C .oaf-kernel rev-parse 'v0.8.0^{commit}')
+        sed "/^  api:$/,/^  [a-z]/ s/^    kernel: .*/    kernel: 0.7.0+$rev/" release.yaml > "$RUNNER_TEMP/release-kernel.yaml"
+        if cmp -s release.yaml "$RUNNER_TEMP/release-kernel.yaml"; then
+          echo "FAIL could not plant: no kernel line in the api piece"; exit 1
+        fi
+        if out=$(python3 -I scripts/check_kernel_major.py "$RUNNER_TEMP/release-kernel.yaml" .oaf-kernel); then
+          echo "$out"; echo "FAIL the check passed a kernel value whose tag part is too low"; exit 1
+        fi
+        echo "$out"; echo "$out" | grep -q '^FAIL api: kernel 0\.7\.0+.* also descends from v0\.8\.0'
+
+    # Planted controls on copies. Both real lists name oaf-runner since the runner piece was pinned
+    # (oaf-kernel#116), so the step above is the positive control; here oaf-runner is taken out of
+    # one list at a time. Each copy is checked to differ from its source first, so a removal that
+    # matched nothing cannot pass as a control.
+    #
+    # **The two directions stopped being symmetric** (OpenAgenticFramework#261). A released piece
+    # whose repository is unlisted is still a hard failure. A listed repository that no released
+    # piece is built from is now LEGAL, so the second planting below asserts a **pass** -- and
+    # asserts that the pass line names the repository, because a check that returned 0 while
+    # skipping the comparison altogether would satisfy a bare exit-code assertion. That is the
+    # control for the relaxation itself: loosening a safety check without one is how a check
+    # quietly stops checking.
+    - name: A released piece missing from dependents.yaml is caught; a listed repository with no piece is allowed
+      run: |
+        k="$RUNNER_TEMP/kernel"; mkdir -p "$k"
+        # dependents.yaml without the oaf-runner entry (its `- repo:` line and the line after it).
+        awk '/^  - repo: oaf-runner$/ {skip=2} skip > 0 {skip--; next} {print}' \
+          .oaf-kernel/dependents.yaml > "$k/dependents.yaml"
+        if cmp -s .oaf-kernel/dependents.yaml "$k/dependents.yaml"; then
+          echo "FAIL could not plant: oaf-runner is not in oaf-kernel's dependents.yaml"; exit 1
+        fi
+        if out=$(python3 -I scripts/check_dependents.py release.yaml "$k"); then
+          echo "$out"; echo "FAIL the check passed with oaf-runner missing from dependents.yaml"; exit 1
+        fi
+        echo "$out"; echo "$out" | grep -q '^FAIL oaf-runner (piece runner) .* missing from dependents.yaml$'
+        # release.yaml without the runner piece: from `  runner:` up to the next piece or top-level
+        # key. dependents.yaml then names oaf-runner with no released piece built from it, which is
+        # exactly the state #261 makes legal -- `oaf-box` is in it for real, and this plants a
+        # second one so the case is covered by a control rather than by the live list alone.
+        awk '/^  runner:$/ {skip=1; next} skip && /^(  [a-z]|[^ #])/ {skip=0} !skip {print}' \
+          release.yaml > "$RUNNER_TEMP/release.yaml"
+        if cmp -s release.yaml "$RUNNER_TEMP/release.yaml"; then
+          echo "FAIL could not plant: release.yaml has no runner piece"; exit 1
+        fi
+        if ! out=$(python3 -I scripts/check_dependents.py "$RUNNER_TEMP/release.yaml" .oaf-kernel); then
+          echo "$out"
+          echo "FAIL the check rejected a dependents.yaml naming a repository with no released piece, which #261 makes legal"
+          exit 1
+        fi
+        echo "$out"
+        # Not the exit code alone: the pass line must name the repository it allowed.
+        if ! echo "$out" | grep -q '^PASS .*no released piece: .*oaf-runner'; then
+          echo "FAIL the check passed but its pass line does not name oaf-runner as listed with no released piece"
+          exit 1
+        fi
+        echo "PASS the unlisted-released-piece direction is caught and the listed-without-a-piece direction is allowed"
+
+  # The shared licence workflow, generated from scripts/licences/, matches its sources.
+  licences-drift:
+    name: Licence workflow drift
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    - name: licences-reusable.yml matches its generator
+      run: |
+        python3 -I scripts/licences/gen_reusable.py | diff -u - .github/workflows/licences-reusable.yml \
+          || { echo "FAIL regenerate: python3 -I scripts/licences/gen_reusable.py > .github/workflows/licences-reusable.yml"; exit 1; }
+
+    # Negative control: a disallowed licence in an environment fails, naming the package.
+    - name: A disallowed licence is caught
+      run: |
+        site="$RUNNER_TEMP/site/bad_pkg-1.0.dist-info"; mkdir -p "$site"
+        printf 'Metadata-Version: 2.4\nName: bad-pkg\nVersion: 1.0\nLicense-Expression: GPL-3.0-only\n' > "$site/METADATA"
+        if out=$(python3 -I scripts/licences/check_licences.py --allowlist scripts/licences/allowlist.txt \
+            --repo-licence Apache-2.0 --path "$RUNNER_TEMP/site"); then
+          echo "$out"; echo "FAIL a GPL-3.0-only dependency passed"; exit 1
+        fi
+        echo "$out"; echo "$out" | grep -q "^FAIL bad-pkg 1.0: licence 'GPL-3.0-only'"
+        echo "PASS the disallowed licence was caught"
+
+  # The reusable workflow run end to end on this repository (no runtime dependencies).
+  licences:
+    name: Licences
+    uses: ./.github/workflows/licences-reusable.yml
+    with:
+      repo-licence: Apache-2.0
+      runs-on: '["ubuntu-latest"]'
+
+  contracts:
+    name: Contract checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    - name: Contract consistency
+      run: python3 -I scripts/contracts/check_contracts.py docs/architecture/contracts
+
+    # Each planted fault counts only when its own check fires.
+    - name: Planted faults are caught
+      run: |
+        out=$(python3 -I scripts/contracts/plant_faults.py docs/architecture/contracts) || { echo "$out"; exit 1; }
+        echo "$out"
+        # Every planted fault caught, and no fewer planted than the floor of 22, so adding a fault
+        # needs no edit here and deleting one still fails.
+        counts=$(echo "$out" | sed -n 's/^planted faults: \([0-9][0-9]*\) of \([0-9][0-9]*\) caught$/\1 \2/p')
+        caught=${counts% *} planted=${counts#* }
+        [ -n "$counts" ] && [ "$caught" = "$planted" ] && [ "$planted" -ge 22 ]
+
+    # User help (P3-16): both languages, required sections, links and anchors, wording, and a
+    # docs/help page for every help topic. The UI half (--ui) needs an oaf-ui checkout, which this
+    # repository cannot read here; run it by hand before changing the topics (docs/user/README.md).
+    - name: User help
+      run: python3 -I scripts/contracts/check_user_help.py
+
+  # Every expression example in docs/builders evaluated by the real library (ADR 0003). The library
+  # comes from a checkout of oaf-kernel's main, the way `dependents` reads the kernel: this
+  # repository depends on nothing and pins no kernel, so there is no version here to use instead.
+  #
+  # Nothing about this job is allowed to turn "I could not evaluate it" into a pass -- that is the
+  # one failure a documentation check cannot be useful with. So: no key is a hard failure, and the
+  # two planted controls below prove the check still bites at the head of this branch, one for a
+  # wrong example and one for the library being absent.
+  doc-expressions:
+    name: Builder documentation expressions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    # Fails closed: without the key the kernel cannot be read, and that is not a pass.
+    - name: The oaf-kernel deploy key is available
+      env:
+        HAS_KEY: ${{ secrets.OAF_KERNEL_DEPLOY_KEY != '' }}
+      run: |
+        if [ "$HAS_KEY" != "true" ]; then
+          echo "FAIL secret OAF_KERNEL_DEPLOY_KEY is not available to this repository; oaf-kernel cannot be read"
+          exit 1
+        fi
+
+    - name: Checkout oaf-kernel
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        repository: OpenAgenticFramework/oaf-kernel
+        ref: main
+        path: .oaf-kernel
+        ssh-key: ${{ secrets.OAF_KERNEL_DEPLOY_KEY }}
+        persist-credentials: false
+
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+
+    - name: Install the expression library
+      run: |
+        uv python install 3.12
+        uv sync --frozen --no-dev --project .oaf-kernel
+        uv run --project .oaf-kernel --frozen --no-dev python -c \
+          'from oaf_kernel.expressions import LANGUAGE_VERSION as v; print("expression language", v)'
+
+    - name: Every expression example evaluates as written
+      run: |
+        uv run --project .oaf-kernel --frozen --no-dev \
+          python scripts/check_doc_expressions.py docs/builders
+
+    # Planted control on a copy: one rendered text changed. The copy is checked to differ from its
+    # source first, so a substitution that matched nothing cannot pass as a control, and the failure
+    # must be the example check naming that page -- not merely a non-zero exit, which a broken
+    # script, a missing folder or an unreadable library would also give.
+    - name: An example that no longer evaluates as written is caught
+      run: |
+        cp -r docs/builders "$RUNNER_TEMP/builders"
+        sed -i '0,/^text: "Ada"$/s//text: "Grace"/' "$RUNNER_TEMP/builders/expressions.md"
+        if diff -q docs/builders/expressions.md "$RUNNER_TEMP/builders/expressions.md" > /dev/null; then
+          echo "FAIL could not plant: no 'text: \"Ada\"' expectation in expressions.md"; exit 1
+        fi
+        if out=$(uv run --project .oaf-kernel --frozen --no-dev \
+            python scripts/check_doc_expressions.py "$RUNNER_TEMP/builders"); then
+          echo "$out"; echo "FAIL the check passed a page whose expected value is wrong"; exit 1
+        fi
+        echo "$out"
+        echo "$out" | grep -q "^FAIL \[example\] .*expressions.md:.* produced 'Ada' (str), not 'Grace'$"
+        echo "PASS a wrong example is caught"
+
+    # The fences a first version of this check silently ignored: an indented block, a tilde block and
+    # a four-backtick block. Each is valid Markdown, each holds a WRONG expectation, and each used to
+    # leave the run at exit 0 -- an example nobody checked on a page reporting success. One control
+    # per form, because the regex could regress on any one of them alone, plus one for a type a level
+    # down, which a top-level-only comparison let through.
+    - name: A wrong example in an indented, tilde or four-backtick block is caught
+      run: |
+        d="$RUNNER_TEMP/fences"; rm -rf "$d"; mkdir -p "$d/es"
+        {
+          printf '# T\n<!-- {%% raw %%} -->\n\n'
+          printf '   ```oaf-expression\n   item: {"id": 42}\n   expr: "{{ item.id }}"\n   text: "INDENTED"\n   ```\n\n'
+          printf '~~~oaf-expression\nitem: {"id": 42}\nexpr: "{{ item.id }}"\ntext: "TILDE"\n~~~\n\n'
+          printf '````oaf-expression\nitem: {"id": 42}\nexpr: "{{ item.id }}"\ntext: "FOURTICK"\n````\n\n'
+          printf '```oaf-expression\nitem: {"x": true}\nexpr: "item"\nvalue: {"x": 1}\n```\n\n'
+          printf '<!-- {%% endraw %%} -->\n'
+        } > "$d/a.md"
+        cp "$d/a.md" "$d/es/a.md"
+        if out=$(uv run --project .oaf-kernel --frozen --no-dev \
+            python scripts/check_doc_expressions.py "$d"); then
+          echo "$out"; echo "FAIL the check passed a page of wrong examples in unusual fences"; exit 1
+        fi
+        echo "$out"
+        for want in INDENTED TILDE FOURTICK; do
+          echo "$out" | grep -q "^FAIL \[example\] .*a.md:.* not '$want'$" \
+            || { echo "FAIL the $want block was not read, so its wrong example was not caught"; exit 1; }
+        done
+        echo "$out" | grep -q "^FAIL \[example\] .*a.md:.*{'x': True} (dict), not {'x': 1}$" \
+          || { echo "FAIL a nested bool passed as a nested int"; exit 1; }
+        echo "PASS every fence form is read and a nested type is compared"
+
+    # The second control, and the one that matters more: with no library the check must say NOT RUN
+    # and fail. `python3 -I` has no oaf_kernel, so this is that path exactly.
+    - name: With no expression library the check fails rather than passing
+      run: |
+        if out=$(python3 -I scripts/check_doc_expressions.py docs/builders); then
+          echo "$out"; echo "FAIL the check passed without an expression library"; exit 1
+        fi
+        echo "$out"
+        echo "$out" | grep -q '^NOT RUN oaf_kernel.expressions cannot be imported'
+        echo "PASS an unevaluated page is not a pass"
+
+  # Draft pull requests run the light checks only. The four heavy jobs (Smoke, First run, E2E repo
+  # slice, E2E factory) start a full compose stack each, and on 2026-11-20..27 they were about 60% of
+  # this repository's CI minutes, run on every push of work that was not finished yet. Work is
+  # tested locally while it is a draft; the heavy jobs run once it is marked ready, and on main.
+  # First run and both E2Es skip on a draft. Smoke, the required one, fails on a draft instead.
+  smoke:
+    name: Smoke (docker compose)
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    # THIS JOB RUNS ON A GITHUB-HOSTED RUNNER AND IS DELIBERATELY IN NO SERIALISING GROUP.
+    # It is the required check, it drives no browser and it takes about three minutes, so it is
+    # small and simple by the rule in `tests/test_heavy_job_serialisation.py`: browser work and
+    # anything thirty minutes or longer runs on the runner host, everything else here.
+    #
+    # It used to hold `glue-heavy-smoke`, a lane of its own, because it shared one host with the
+    # long jobs. A hosted runner gives every job its own virtual machine, so there is nothing left
+    # to serialise -- and the group would now be actively harmful: it is scoped to the REPOSITORY,
+    # so it would queue every pull request's Smoke behind every other one's, which is the waiting
+    # this move exists to remove. A lane that protected the required check on one host becomes the
+    # thing that delays it once the host is no longer shared.
+    #
+    # The heavy jobs that stayed on the runner host still share it, so they still need `glue-heavy-long`.
+    # `tests/test_heavy_job_serialisation.py` asserts that shape over every workflow file rather
+    # than this one, because a guard that lives inside its subject is removed by the same edit.
+    #
+    # Read the names as what they are: GitHub concurrency is scoped to a REPOSITORY, so these are
+    # not locks on the machine, and nothing in this file could make them so. In this fleet the
+    # `heavy` label is answered by runners on one box -- every heavy job in every run cited on #279
+    # and #289 ran on an `the runner host-oaf*` runner -- so another repository's heavy jobs can still
+    # land beside these. That is a fact about how the runners are deployed rather than something
+    # this workflow establishes or can fix. What it bounds is this repository's own demand, which is
+    # what the measured failures were made of.
+    #
+    # WHAT WENT WRONG WITH NO GROUP AT ALL (#279). On 2026-11-13 three heavy compose jobs ran at
+    # once and Docker answered `507: no subnet left to cut`; `First run` and `E2E (repo slice)` both
+    # failed with that error on a change that had nothing to do with it. **All three were jobs of
+    # the same run** -- the only other runs in the window were on `main` and executed nothing -- so
+    # no concurrency group was involved at all. They simply had no ordering between them, and a
+    # single push started three compose stacks on one host. A per-ref group cannot fix that, because
+    # the three jobs share a ref. That is why the group names here are constants: per-ref would
+    # serialise a branch against itself and leave every other ref, and the run's own jobs, free to
+    # pile onto the same host.
+    #
+    # WHAT WENT WRONG WITH ONE GROUP (#390), which is why there are now two. #289 put all four heavy
+    # jobs in this file, and later both chaos jobs, into a single group. The required check then
+    # queued behind every non-required heavy job, oldest first, and behind runs of branches that had
+    # already merged. Measured: on 2026-11-20 glue pull requests waited about three hours for Smoke
+    # while four of six runners sat idle, and seven stale runs were cancelled by hand; on 2026-11-24
+    # a Chaos run on main held the group for about 1h35m with #474 and #475 behind it. Chaos is
+    # nightly, by hand and before a release, runs for up to 5½ hours per job, and is required by
+    # nothing -- so it has no business sitting in front of the one check a merge waits for.
+    #
+    # Two things make that bearable rather than merely rearranged:
+    #
+    #   * the required check has its own lane, so its wait is bounded by one other Smoke (15 minutes
+    #     of timeout) rather than by the sum of everything heavy that was queued first;
+    #   * `.github/workflows/reap-closed-pull-requests.yml` cancels a pull request's unfinished runs
+    #     when it closes, so a merged branch stops holding a place in either lane. The
+    #     workflow-level block at the top of this file does not cover that case: it cancels an OLDER
+    #     run of a ref when a NEWER one arrives, and a merge produces no newer run.
+    #
+    # WHY TWO AND NOT THREE. A third lane is a third compose install on the one heavy host, which is
+    # the count #279 measured as too many. Two is a bound on this repository's demand and NOT a
+    # measurement that the host survives two installs; the argument that it does is that #279's
+    # named cause -- stub bridges created with no explicit subnet, each taking a whole /16 from
+    # Docker's default pool -- was closed afterwards by #421, which pins every stub bridge inside a
+    # picked /24 (`scripts/lib/subnets.sh`), and that the release gate, the topology gate and the
+    # release proposal were heavy with no shared group at all until #390, so the repository's real
+    # ceiling has been higher than one all along. If two turns out to be one too many, put this job
+    # back in `glue-heavy-long`; the serialisation suite then fails and says so.
+    #
+    # `queue: max` is the other half of both lanes, and it is what stops this becoming #278. The
+    # default is `queue: single`: one run may be pending, and the arrival of a newer one CANCELS it.
+    # That is how an E2E here was reported as `cancelled` with an empty `runner_name` and zero steps
+    # -- neither pass nor fail, and read by a reviewer as nothing to worry about. With `queue: max`
+    # up to 100 wait instead of being cancelled.
+    #
+    # Two limits of that, neither of which this change removes. Past 100 pending the old behaviour
+    # returns. And GitHub documents no ORDER among the waiting jobs, so nothing here guarantees
+    # first-in-first-out: a job can be delayed by a stream of arrivals, and one delayed past the
+    # platform's queue lifetime is cancelled. A cancellation from either cause would look exactly
+    # like #278 to a reader, so it is worth recognising as a different thing.
+    #
+    # `cancel-in-progress: true` cannot be set beside `queue: max` -- GitHub refuses the workflow --
+    # so supersession moved to the workflow-level block at the top of this file.
+    #
+    # What the long lane costs, because the next person to widen it should know. Mutual exclusion
+    # makes the non-required heavy half of a run the SUM of those jobs rather than the longest of
+    # them, and on a busy day a run waits for the heavy jobs already being served. A release gate or
+    # a release proposal can now wait behind a nightly chaos run, which it could not before. That is
+    # the price of one heavy host and it is paid deliberately: the alternative measured here was two
+    # jobs failing on a defect in neither of them.
+    #
+    # The other lever is Docker's `default-address-pools` on the host, which raises the subnet
+    # ceiling rather than bounding the demand. It needs a daemon restart, which interrupts every
+    # containerised job on that machine; whether the runner processes themselves survive depends on
+    # how they are deployed and on live-restore, which is not something this workflow can state.
+    # #279 records it as worth doing as well as this rather than instead of it -- that is the
+    # ticket's ruling and not a conclusion this file establishes. It is also what a third lane would
+    # need first.
+    env:
+      OAF_SMOKE_PROJECT: oaf-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+    # Smoke is a required check, and a skipped job counts as passing. So on a draft it is not
+    # skipped: it fails here, before any work, and a draft can never read green. Marking the pull
+    # request ready starts a new run (`ready_for_review` above), and that run is the one that counts.
+    - name: A draft runs Smoke when it is marked ready
+      if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+      run: |
+        echo "This pull request is a draft. Smoke runs when it is marked ready for review."
+        exit 1
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    # A per-job registry credential, so concurrent jobs on a shared host do not share one.
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    # Pulling the private images needs package read access for this repository's token.
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    # The assistant tools gate (3 Dec 2026). glue#751 pinned a box whose oaf/assistant adds
+    # recipes.find beside an orchestrator on a kernel that does not list it, and every assistant run
+    # ended engine_spec_invalid while every gate here was green. It is in this job because this is
+    # the required check: in `dependents`, which already reads the kernel, a pin pull request could
+    # merge on Validate and Smoke with it red. It reads the kernel at each reader's pinned commit and
+    # the box manifest from the pinned engines-minimal image, then plants the 3 Dec pair on a copy.
+    # Fails closed without the key, like `dependents`.
+    - name: The oaf-kernel deploy key is available
+      env:
+        HAS_KEY: ${{ secrets.OAF_KERNEL_DEPLOY_KEY != '' }}
+      run: |
+        if [ "$HAS_KEY" != "true" ]; then
+          echo "FAIL secret OAF_KERNEL_DEPLOY_KEY is not available to this repository; oaf-kernel cannot be read"
+          exit 1
+        fi
+
+    - name: Checkout oaf-kernel
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        repository: OpenAgenticFramework/oaf-kernel
+        ref: main
+        path: .oaf-kernel
+        fetch-depth: 0   # every pinned kernel commit, read with `git show <commit>:<path>`
+        ssh-key: ${{ secrets.OAF_KERNEL_DEPLOY_KEY }}
+        persist-credentials: false
+
+    - name: Every reader's kernel knows every tool the api serves with the pinned box
+      run: scripts/check_assistant_tools.sh .oaf-kernel
+
+    # The control for the `--wait` on the smoke's second up (#262). It brings up two small busybox
+    # compose files -- a one-shot nothing waits for, and the same one-shot with a dependant -- and
+    # requires the first to fail, naming the one-shot as the cause, and the second to pass. Its subject is the Compose version this
+    # runner has, which the repository does not pin and does not choose, so a measurement taken
+    # when #259 was fixed is not a claim about today. It runs before the smoke: if `--wait` has
+    # stopped distinguishing the two, the smoke's exit 0 is not evidence about #259's shape and
+    # this job says so rather than passing quietly.
+    - name: up --wait still catches a dangling one-shot
+      run: scripts/check_up_wait.sh
+
+    # The repo slice line is the "E2E (repo slice)" job's: it holds port 443 on the host's private
+    # address, so it runs in that job's serialising group and not here as well. The diagnostic run
+    # line is the "First run" job's, which already drives the setup screens.
+    - name: Run smoke test
+      env:
+        OAF_SMOKE_FREE_PORTS: "1"
+        OAF_SMOKE_REPO_SLICE: "0"
+        OAF_SMOKE_DIAGNOSTIC: "0"
+      run: scripts/smoke.sh
+
+    # Runs when the job is cancelled too, where the script's own trap may never get to run.
+    - name: Remove the smoke stack
+      if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+      run: |
+        timeout 120 docker compose -p "$OAF_SMOKE_PROJECT" -f compose.yaml down -v --remove-orphans \
+          || echo "WARN: cleanup of $OAF_SMOKE_PROJECT failed" >&2
+        rm -rf "$RUNNER_TEMP/docker"
+
+  # Phase 1 exit check line 1 (glue#69, plan Task 46): a fresh `docker compose up` of the generated
+  # compose.yaml, the setup link read from first-boot's log, and a real browser driving the setup
+  # screens to Home with no hand edits (scripts/first_run.sh, e2e/first_run/).
+  #
+  # NIGHTLY_ONLY: this job, repo-slice and factory run on the nightly schedule and on dispatch only,
+  # not on pull requests or pushes, to keep a pull request's wait to the light jobs and smoke. None
+  # of the three is a required check, so skipping them blocks nothing. A nightly failure opens or
+  # updates the ci-nightly issue (`report-nightly`). The fork guard below is kept for dispatches.
+  #
+  # It used to run on pushes, on dispatch, and on pull requests from this repository only: the job logs in to
+  # ghcr, which a fork's pull request must not be able to do. It first ran green on 2026-11-06
+  # against api 0.3.2, ui 0.1.2 and runner 0.1.0. Adding the context `First run (docker compose)`
+  # to branch protection is the coordinator's step; this job does not change protection itself.
+  first-run:
+    name: First run (docker compose)
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: [self-hosted, heavy]
+    # Four installs in turn: the first run to Home, the thin slice's agent run on a fresh one, the
+    # diagnostic run on a third and the packages suite on a fourth.
+    timeout-minutes: 80
+    permissions:
+      contents: read
+      packages: read
+    # The long heavy lane; see the `smoke` job for the two lanes and why this job is not in the
+    # required check's one. This job used to be `first-run-${{ github.ref }}` with
+    # `cancel-in-progress`, which serialised a branch against itself and nothing else -- it did not
+    # contend with the smoke beside it in the same run, which is the case that failed (#279).
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_FIRSTRUN_PROJECT: oaf-firstrun-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    # A per-job registry credential, so concurrent jobs on a shared host do not share one.
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    # Pulling the private images needs package read access for this repository's token.
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: First run to Home
+      run: scripts/first_run.sh
+
+    # The thin slice (OpenAgenticFramework#246): the same setup on a fresh install, then a published
+    # agent answers a prompt in one sealed box, through the broker, and the answer shows in the UI
+    # (e2e/agent_slice/). Its own project, so the first install's volumes cannot leak into it.
+    # Last, one assistant conversation must reach its model call (3 Dec 2026: every assistant run
+    # ended engine_spec_invalid while every gate was green, because none started an assistant turn).
+    # Like this whole job it runs nightly and on dispatch, never on a pull request: the pull-request
+    # guard for the same failure is the assistant tools gate in the Smoke job.
+    - name: Agent slice, one run answered in the UI
+      env:
+        OAF_FIRSTRUN_SUITE: agent_slice
+        OAF_FIRSTRUN_PROJECT: oaf-firstrun-slice-${{ github.run_id }}-${{ github.run_attempt }}
+      run: scripts/first_run.sh
+
+    # Phase 2 Task 11 (OpenAgenticFramework#71): the same setup, through step 6, on a fresh install,
+    # then the built-in diagnostic run (`emit_log`, `brokered_call`, `succeed`) ends `succeeded`
+    # against the diag-sink and prints the event latency p95, then a header-key webhook trigger
+    # fired through /v1/hooks starts a run that succeeds (e2e/diagnostic/).
+    - name: Diagnostic run succeeds
+      env:
+        OAF_FIRSTRUN_SUITE: diagnostic
+        OAF_FIRSTRUN_PROJECT: oaf-firstrun-diag-${{ github.run_id }}-${{ github.run_attempt }}
+      run: scripts/first_run.sh
+
+    # oaf-kernel#185: the same setup on a fresh install, then two signed extension packages
+    # installed by the operator, an agent pinning one whose box starts with it mounted (its
+    # certificate and archive fetched through the runner's internal operations), and the runner's
+    # ask for an unpinned and an absent package refused alike (e2e/packages/).
+    - name: Packages, a pinned package mounted and an unpinned one refused
+      env:
+        OAF_FIRSTRUN_SUITE: packages
+        OAF_FIRSTRUN_PROJECT: oaf-firstrun-pkg-${{ github.run_id }}-${{ github.run_attempt }}
+      run: scripts/first_run.sh
+
+    # Runs when the job is cancelled too, where the script's own trap may never get to run.
+    - name: Remove the first-run stack
+      if: always()
+      env:
+        # The overlay requires these to render; `down` needs a value, not the run's.
+        OAF_FIRSTRUN_STUB_ADDR: 127.0.0.1
+        OAF_FIRSTRUN_STUB_PORT: "1"
+      run: |
+        docker rm -f "${OAF_FIRSTRUN_PROJECT}-browser" >/dev/null 2>&1 || true
+        timeout 120 docker compose -p "$OAF_FIRSTRUN_PROJECT" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          down -v --remove-orphans || echo "WARN: cleanup of $OAF_FIRSTRUN_PROJECT failed" >&2
+        slice="oaf-firstrun-slice-${{ github.run_id }}-${{ github.run_attempt }}"
+        docker rm -f "${slice}-browser" >/dev/null 2>&1 || true
+        OAF_SLICE_STUB_ADDR=127.0.0.1 OAF_SLICE_STUB_PORT=1 \
+        timeout 120 docker compose -p "$slice" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/llm-stub/compose.yaml --profile e2e \
+          down -v --remove-orphans || echo "WARN: cleanup of $slice failed" >&2
+        diag="oaf-firstrun-diag-${{ github.run_id }}-${{ github.run_attempt }}"
+        docker rm -f "${diag}-browser" >/dev/null 2>&1 || true
+        OAF_DIAG_SINK_ADDR=127.0.0.1 OAF_DIAG_SINK_PORT=1 \
+        timeout 120 docker compose -p "$diag" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/diag-sink/compose.yaml --profile e2e \
+          down -v --remove-orphans || echo "WARN: cleanup of $diag failed" >&2
+        pkg="oaf-firstrun-pkg-${{ github.run_id }}-${{ github.run_attempt }}"
+        docker rm -f "${pkg}-browser" >/dev/null 2>&1 || true
+        OAF_SLICE_STUB_ADDR=127.0.0.1 OAF_SLICE_STUB_PORT=1 \
+        timeout 120 docker compose -p "$pkg" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/llm-stub/compose.yaml --profile e2e \
+          down -v --remove-orphans || echo "WARN: cleanup of $pkg failed" >&2
+        rm -rf "$RUNNER_TEMP/docker"
+
+  # Slice 2 (OpenAgenticFramework#254, S18): the smoke, then on a fresh install an agent with tools
+  # edits `acme/demo` in its sealed box and opens a pull request through the broker, with no secret
+  # in the box (scripts/smoke.sh, whose last step runs scripts/first_run.sh with
+  # OAF_FIRSTRUN_SUITE=repo_slice; e2e/repo_slice/). Its log ends with
+  # `smoke: agent opened a pull request`.
+  #
+  # Never beside the factory job, and not per ref: the GitHub stub is published on the host's
+  # private address at port 443 (the connection's routes name no port), and one address has one
+  # port 443. That requirement is now met by the wider serialising group these two share with the
+  # smoke and the first run — see the `smoke` job, and note the group is scoped to THIS repository
+  # rather than to the host. Same fork rule as the first-run job: it logs in to ghcr.
+  repo-slice:
+    name: E2E (repo slice)
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: [self-hosted, heavy]
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      packages: read
+    # The long heavy lane; see the `smoke` job for the two lanes. This job and the factory one are
+    # also kept in order by the `needs:` on that job, which is what the GitHub stub's address needs:
+    # it binds the gateway of its own bridge, picked per project since #421, so two stub-using stacks
+    # no longer contend for one host's port 443 -- but these two drive the same E2E fixtures and
+    # there is nothing to gain from overlapping them. `queue: max` is what keeps a pending run:
+    # under the old `queue: single` a second open pull request displaced this job while it was
+    # pending and it was reported `cancelled`, having never started (#278).
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_SMOKE_PROJECT: oaf-smoke-repo-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: Smoke, then the repo slice
+      env:
+        OAF_SMOKE_FREE_PORTS: "1"
+        # The diagnostic run line is the "First run" job's; one install of it per CI run.
+        OAF_SMOKE_DIAGNOSTIC: "0"
+        TMPDIR: ${{ runner.temp }}
+      run: scripts/smoke.sh
+
+    # Runs when the job is cancelled too, where the scripts' own traps may never get to run.
+    - name: Remove the stacks
+      if: always()
+      env:
+        OAF_FIRSTRUN_STUB_ADDR: 127.0.0.1
+        OAF_FIRSTRUN_STUB_PORT: "1"
+        OAF_SLICE_STUB_ADDR: 127.0.0.1
+        OAF_SLICE_STUB_PORT: "1"
+        OAF_SLICE2_GITHUB_ADDR: 127.0.0.1
+        OAF_SLICE2_TLS_DIR: /nonexistent
+        OAF_SLICE2_GITHUB_STUB_IMAGE: none
+      run: |
+        timeout 120 docker compose -p "$OAF_SMOKE_PROJECT" -f compose.yaml down -v --remove-orphans \
+          || echo "WARN: cleanup of $OAF_SMOKE_PROJECT failed" >&2
+        repo="${OAF_SMOKE_PROJECT}-repo"
+        docker rm -f "${repo}-browser" "${repo}-scan-control" >/dev/null 2>&1 || true
+        timeout 120 docker compose -p "$repo" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/llm-stub/compose.yaml -f tests/fixtures/github-stub/compose.yaml --profile e2e \
+          down -v --remove-orphans || echo "WARN: cleanup of $repo failed" >&2
+        rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP"/oaf-repo-slice.*
+
+  # Slice 4 (OpenAgenticFramework#269, S39): on a fresh install, a maintainer's `oaf:build` label on
+  # an issue of `acme/demo` makes the factory driver (factory/driver/, run beside the browser test
+  # with its own planted token) start an implementer that opens a pull request and then a reviewer
+  # that posts one COMMENT review carrying its marker; the issue ends `oaf:reviewed` with the
+  # driver's summary, and no secret is in either box or in the driver's logs (scripts/first_run.sh
+  # with OAF_FIRSTRUN_SUITE=factory; e2e/factory/).
+  #
+  # The GitHub stub holds port 443 on the host's private address, like the repo slice's, so this job
+  # shares that job's serialising group and runs after it (`needs`), never beside it. It runs even
+  # when the repo slice failed, so each slice reports for itself.
+  factory:
+    name: E2E (factory)
+    needs: [changes, repo-slice]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: [self-hosted, heavy]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    # The long heavy lane; see the `smoke` job. `needs: repo-slice` above is what keeps these two in
+    # order; the lane is what keeps them away from the first run and the chaos jobs as well. Since
+    # #390 the required Smoke is in a lane of its own and can run beside this job -- which is safe
+    # for the reason in the comment above: the smoke does not start the GitHub stub
+    # (`OAF_SMOKE_REPO_SLICE: "0"`), and the stub's address is per project in any case.
+    concurrency:
+      group: glue-heavy-long
+      queue: max
+      cancel-in-progress: false
+    env:
+      OAF_FIRSTRUN_PROJECT: oaf-firstrun-factory-${{ github.run_id }}-${{ github.run_attempt }}
+      OAF_FIRSTRUN_SUITE: factory
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+    - name: Use a job-private Docker config
+      run: |
+        mkdir -p "$RUNNER_TEMP/docker"
+        echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+    - name: Log in to ghcr.io
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: The factory loop, one labelled issue
+      env:
+        TMPDIR: ${{ runner.temp }}
+      run: scripts/first_run.sh
+
+    # Runs when the job is cancelled too, where the script's own trap may never get to run.
+    - name: Remove the stack
+      if: always()
+      env:
+        OAF_FIRSTRUN_STUB_ADDR: 127.0.0.1
+        OAF_FIRSTRUN_STUB_PORT: "1"
+        OAF_SLICE_STUB_ADDR: 127.0.0.1
+        OAF_SLICE_STUB_PORT: "1"
+        OAF_SLICE2_GITHUB_ADDR: 127.0.0.1
+        OAF_SLICE2_TLS_DIR: /nonexistent
+        OAF_SLICE2_GITHUB_STUB_IMAGE: none
+      run: |
+        docker rm -f "${OAF_FIRSTRUN_PROJECT}-browser" "${OAF_FIRSTRUN_PROJECT}-scan-control" >/dev/null 2>&1 || true
+        timeout 120 docker compose -p "$OAF_FIRSTRUN_PROJECT" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/llm-stub/compose.yaml -f tests/fixtures/github-stub/compose.yaml --profile e2e \
+          down -v --remove-orphans || echo "WARN: cleanup of $OAF_FIRSTRUN_PROJECT failed" >&2
+        rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP"/oaf-repo-slice.*
+
+  # A nightly failure is visible: one open issue labelled ci-nightly, opened or commented on.
+  # Only trusted values (the sha and the run's address) go into its text.
+  report-nightly:
+    name: Report a nightly failure
+    needs: [validate, compose-drift, contracts, smoke, first-run, repo-slice, factory]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+    - name: Open or update the ci-nightly issue
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        SHA: ${{ github.sha }}
+        WORKFLOW: ${{ github.workflow }}
+      run: |
+        set -euo pipefail
+        gh label create ci-nightly --color B60205 --description "A nightly CI run failed" 2>/dev/null || true
+        body="Nightly \`$WORKFLOW\` failed on \`${SHA:0:7}\`: $RUN_URL"
+        open=$(gh issue list --label ci-nightly --state open --limit 1 --json number --jq '.[0].number // empty')
+        if [ -n "$open" ]; then
+          gh issue comment "$open" --body "$body"
+        else
+          gh issue create --label ci-nightly --title "Nightly CI is failing" --body "$body"
+        fi

@@ -1,0 +1,19 @@
+# Violation control for rule 3: `worker` is handed `auth`'s service token.
+#
+# The shape ADR 0020 point 3 exists to prevent, and the one a volume per token makes visible: the
+# service keeps its own login file and its own token, so every presence-only assertion still
+# passes, and it can now read the token of a service it is not.
+#
+# At a target of its own, deliberately. Every service mounts its own token at the SAME path, so a
+# second token mount there sits exactly on top of the first; that is a shadowing mount, which this
+# check refuses rather than reads, and it is covered by a unit test instead. This control is for
+# the case the rule can answer about.
+services:
+  worker:
+    volumes:
+      - type: volume
+        source: oaf-token-auth
+        target: /run/oaf/tokens/auth.token
+        read_only: true
+        volume:
+          subpath: service.token

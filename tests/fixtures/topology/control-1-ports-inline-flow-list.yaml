@@ -1,0 +1,9 @@
+# Negative control for rule 1, in the inline flow form.
+#
+# `ports: ["9999:9999"]` is a published host port on a service that may not have one. The form is
+# the one that defeated the mount assertions on OpenAgenticFramework#154: a block scan keyed on a
+# line being exactly `    volumes:` walked straight past the flow list. Resolved, compose returns
+# the same mapping the long form gives, so rule 1 sees it either way -- which is the claim.
+services:
+  worker:
+    ports: ["9999:9999"]
