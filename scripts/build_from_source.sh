@@ -213,6 +213,14 @@ say "release file:  $OUT/release.yaml"
 say "compose file:  $OUT/compose.yaml"
 say "$(wc -l < "$WORK/images.txt") images built and pushed (list: $WORK/images.txt)"
 
+# The generated file names its project `oaf`, as a published install's does. This install gets a
+# name of its own (COMPOSE_PROJECT_NAME, default oaf-src) in the .env Compose reads from this
+# folder, so it never takes over the containers and volumes of a published install on this host.
+touch "$OUT/.env"
+grep -q '^COMPOSE_PROJECT_NAME=' "$OUT/.env" \
+  || echo "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-oaf-src}" >> "$OUT/.env"
+say "compose project: $(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$OUT/.env" | tail -n 1)"
+
 # --- 6. the install ---------------------------------------------------------------------------
 DC=(docker compose --project-directory "$OUT" -f "$OUT/compose.yaml")
 if [ "$UP" = 1 ]; then

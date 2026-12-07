@@ -238,7 +238,9 @@ It needs what [What the host needs](#what-the-host-needs) lists, plus `docker bu
 
 From there the install is the one this page describes, run from `build-from-source/oaf-src`
 (`docker compose ps`, `docker compose logs`, the settings above in its shell or a `.env` there).
-Its Compose project is named `oaf-src` after that folder; set `COMPOSE_PROJECT_NAME` to change it.
+Its Compose project is `oaf-src`, written to the `.env` in that folder, so it never collides with an
+install of the published images on the same machine; set `COMPOSE_PROJECT_NAME` before running the
+script to choose another name.
 Continue with [Keep the maintenance password now](#keep-the-maintenance-password-now) and
 [First sign-in](first-run.md).
 
