@@ -61,7 +61,7 @@ services:
   # password file per login (0400, directory 0700). A later `up` finds the install complete
   # and changes nothing. It prints the oaf_maint password once, on the first run only.
   bootstrap:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       postgres:
         condition: service_healthy
@@ -82,7 +82,7 @@ services:
   # the image carries, verified against the release's platform root and stored as M18
   # installation objects on the files volume. With the all-zeros root it installs nothing.
   migrate-api:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -201,7 +201,7 @@ services:
   # holds every token volume whole and writable -- it creates the files the readers mount
   # by subpath -- and no token of its own, because it calls nobody.
   first-boot:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -230,7 +230,7 @@ services:
     restart: "no"
 
   api:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     user: "0:0"
     depends_on:
       migrate-api:
@@ -316,7 +316,7 @@ services:
   # the secrets volume but its own login's file. The gateway forwards `/v1/auth/` to it on
   # the internal network, so it publishes no port.
   auth:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -374,7 +374,7 @@ services:
   # creates no key: the image's entry point sets the directory's mode on every start and
   # probes that a file can be made in it, and refuses a read-only mount at the mode.
   api-internal:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     user: "0:0"
     depends_on:
       migrate-api:
@@ -439,7 +439,7 @@ services:
   # mints the `job` credential each one runs under (R38, C9, C53) — no table grant, no
   # listener of its own and so no port.
   worker:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -480,7 +480,7 @@ services:
   # definers and no table grant; each job takes an advisory lock, so a second sweeper is
   # safe. No listener and no port.
   sweeper:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -508,7 +508,7 @@ services:
   # `oaf_files_maintenance`, which may execute exactly the purge's definers, and the
   # object volume, whose bytes it deletes. No token, no vault, no listener and no port.
   files-maintenance:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c20f50deb72b6a86fa9edf50e1bc2b7b921a6001caf84c6e86fea514bdf3b25b
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f664fe451f1f146d58947bc15e0ffb439db1ef80336a04b7a8fba28ff1eeab92
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -1017,7 +1017,7 @@ services:
     restart: "no"
 
   ui:
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:67b04743268ecb86830ff3b646dafd2282e10205be0398f83f030b054b0c10df
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:aff170d0ce2a24972fed5059a4b8aac86c5de8837df4fab5d9269d9b819ae0f3
     depends_on:
       api:
         condition: service_healthy
