@@ -3,7 +3,7 @@
     {
       "engine_id": "minimal",
       "version": "0.1.0",
-      "image_digest": "sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6",
+      "image_digest": "sha256:ab865e379f21fc9917a8bdeb863543581199b32ea4a6c1d39e4646ad8041f4ef",
       "optional_events": [
         "run.llm_call.completed"
       ],
@@ -20,7 +20,7 @@
     {
       "engine_id": "minimal",
       "version": "0.2.0",
-      "image_digest": "sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6",
+      "image_digest": "sha256:ab865e379f21fc9917a8bdeb863543581199b32ea4a6c1d39e4646ad8041f4ef",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -40,7 +40,7 @@
     {
       "engine_id": "minimal",
       "version": "0.3.0",
-      "image_digest": "sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6",
+      "image_digest": "sha256:ab865e379f21fc9917a8bdeb863543581199b32ea4a6c1d39e4646ad8041f4ef",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -61,7 +61,7 @@
     {
       "engine_id": "minimal",
       "version": "0.4.0",
-      "image_digest": "sha256:e66516d348f8dcab7158d3fb167892802fac53d0293f328c0efcb6afcb15dfc6",
+      "image_digest": "sha256:ab865e379f21fc9917a8bdeb863543581199b32ea4a6c1d39e4646ad8041f4ef",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -84,7 +84,7 @@
     {
       "engine_id": "engine_a.claude_code",
       "version": "0.1.0",
-      "image_digest": "sha256:f2a7f2467cc6b9bcce4fc16d2e60c5569baa3ef77f8014c3df7f91f79252860a",
+      "image_digest": "sha256:1d1bbbfca390166f8fbb91295a46793cbbf412533974230aaf820c49ef35b6c5",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
