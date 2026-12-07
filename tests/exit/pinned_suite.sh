@@ -17,7 +17,7 @@
 #   docker   `-m docker` against this host's engine, as oaf-runner's box-tests job does; the git
 #            box image is built here as oaf-probe-git:exit2-<pid> and removed afterwards
 #
-# Needs git with SSH access to the organization (the source and the kernel dependency), uv, docker,
+# Needs git, uv, docker,
 # python3. Heavy (a database, boxes): the runner host, the build host or the self-hosted runner only. Everything
 # it makes (a temporary directory, the container, the image) is removed on every exit path.
 set -u
@@ -63,7 +63,7 @@ redact() { python3 -I "$ROOT/scripts/exit_checks.py" redact; }
 result() { python3 -I scripts/exit_checks.py local-result "$label" "$1" "$log"; exit $?; }
 
 note "$repo at ${commit:0:7} ($mode): ${tests[*]}"
-"$TO" 300 git clone -q --no-checkout "git@github.com:OpenAgenticFramework/$repo.git" "$work/src" \
+"$TO" 300 git clone -q --no-checkout "https://github.com/OpenAgenticFramework/$repo.git" "$work/src" \
   && git -C "$work/src" -c advice.detachedHead=false checkout -q "$commit" \
   || { echo "NOT RUN $label could not check out $repo at $commit"; exit 1; }
 cd "$work/src" || exit 1

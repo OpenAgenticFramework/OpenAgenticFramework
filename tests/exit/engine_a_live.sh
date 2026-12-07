@@ -18,7 +18,7 @@
 # is OAF_LIVE_PROVIDER, default openrouter like every other live gate here. Without the key the line
 # is NOT RUN. On demand only, never in CI. A run costs well under a cent on the low-cost test model.
 #
-# Needs git with SSH access to the organization, uv, docker with ghcr.io read access, python3.
+# Needs git, uv, docker with ghcr.io read access, python3.
 # Everything it makes (a temporary directory, a stopped container) is removed on every exit path.
 set -u
 set -o pipefail
@@ -72,7 +72,7 @@ trap 'exit 130' INT TERM
 note() { echo "engine_a_live: $*"; }
 
 note "oaf-engines at ${commit:0:7}, CLI from $image"
-"$TO" 300 git clone -q --no-checkout git@github.com:OpenAgenticFramework/oaf-engines.git "$work/src" \
+"$TO" 300 git clone -q --no-checkout https://github.com/OpenAgenticFramework/oaf-engines.git "$work/src" \
   && git -C "$work/src" -c advice.detachedHead=false checkout -q "$commit" \
   || { out "NOT RUN -- could not check out oaf-engines at $commit"; exit 1; }
 cd "$work/src" || exit 1

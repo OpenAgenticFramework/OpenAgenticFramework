@@ -9,8 +9,6 @@
 #       uses: OpenAgenticFramework/OpenAgenticFramework/.github/workflows/licences-reusable.yml@main
 #       with:
 #         repo-licence: AGPL-3.0        # or Apache-2.0 (the SDKs, the sample app)
-#       secrets:
-#         OAF_KERNEL_DEPLOY_KEY: ${{ secrets.OAF_KERNEL_DEPLOY_KEY }}   # when it pins oaf-kernel
 #
 # It installs the caller's runtime dependencies (uv sync --frozen --no-dev) and fails, naming the
 # package, on any whose licence is unreadable or not on the allowlist for that repository licence.
@@ -28,10 +26,6 @@ on:
         required: false
         type: string
         default: '["ubuntu-latest"]'
-    secrets:
-      OAF_KERNEL_DEPLOY_KEY:
-        description: Read-only deploy key on oaf-kernel; needed when the caller pins it.
-        required: false
 
 permissions:
   contents: read
@@ -43,27 +37,11 @@ jobs:
     timeout-minutes: 15
     env:
       REPO_LICENCE: ${{ inputs.repo-licence }}
-      HAS_KERNEL_KEY: ${{ secrets.OAF_KERNEL_DEPLOY_KEY != '' }}
     steps:
     - name: Checkout the calling repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       with:
         persist-credentials: false
-
-    - name: Load the oaf-kernel deploy key
-      if: env.HAS_KERNEL_KEY == 'true'
-      uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555  # v0.10.0
-      with:
-        ssh-private-key: ${{ secrets.OAF_KERNEL_DEPLOY_KEY }}
-
-    - name: Trust github.com's published host keys only
-      run: |
-        cat > "$RUNNER_TEMP/known_hosts" <<'OAF_HOSTS_END'
-        github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
-        github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
-        github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
-        OAF_HOSTS_END
-        echo "GIT_SSH_COMMAND=ssh -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
 
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
 

@@ -41,9 +41,8 @@ teardown removes it.
 This happens by default for the phase 3 and phase 4 suites, the workflow chaos suite and a kept
 install (`OAF_FIRSTRUN_KEEP=1`), and never in CI. `OAF_FIRSTRUN_WORKFLOW_BOX=build` or `skip`
 chooses explicitly. The build needs Docker's containerd image store, because the orchestrator takes
-the image only by digest, and an SSH agent or key that can read oaf-box and oaf-kernel
-(`OAF_FIRSTRUN_BUILD_SSH`, by default `$SSH_AUTH_SOCK`, else `~/.ssh/id_ed25519`). If the build
-fails, the run stops with the end of the build log.
+the image only by digest. oaf-box and oaf-kernel are fetched over https, so no key is needed. If
+the build fails, the run stops with the end of the build log.
 
 **What production must do instead.** Publish the first signed oaf-box release after section 1 is
 done. oaf-box's `release.yml` runs on a published release: it signs `oaf/builtin` and

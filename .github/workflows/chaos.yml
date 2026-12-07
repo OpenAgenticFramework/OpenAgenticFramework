@@ -197,7 +197,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
-    # The artifact cases build the workflow box image, which needs buildx (BuildKit's SSH mount). A
+    # The artifact cases build the workflow box image, which needs buildx (BuildKit RUN mounts). A
     # private DOCKER_CONFIG hides the host user's ~/.docker/cli-plugins, where it lives, so link that
     # directory in (read-only use; nothing is written to it). first_run.sh checks buildx answers
     # before it builds.
@@ -262,10 +262,10 @@ jobs:
       run: scripts/first_run.sh
 
     # The artifact cases (OpenAgenticFramework#655): their step runs in the workflow box, so each
-    # install builds that image for its own root (OAF_FIRSTRUN_WORKFLOW_BOX=build), reading oaf-box
-    # and oaf-kernel with the SSH key of the heavy runner host's user, as a test install on that host
-    # does by hand. The control runs first: with the reserved file's write key forgotten, every
-    # repetition must fail on a second file, or no clean run below is believed.
+    # install builds that image for its own root (OAF_FIRSTRUN_WORKFLOW_BOX=build), fetching oaf-box
+    # and oaf-kernel over https, as a test install on that host does by hand. The control runs
+    # first: with the reserved file's write key forgotten, every repetition must fail on a second
+    # file, or no clean run below is believed.
     - name: "Negative control: a forgotten write key fails the artifact cases"
       if: success() || failure()
       timeout-minutes: 60

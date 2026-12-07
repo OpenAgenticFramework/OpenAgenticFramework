@@ -58,7 +58,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-    # The workflow box build needs buildx (BuildKit's SSH mount), which lives in the host user's
+    # The workflow box build needs buildx (BuildKit RUN mounts), which lives in the host user's
     # ~/.docker/cli-plugins; a job-private DOCKER_CONFIG hides it unless linked in (as chaos.yml).
     - name: Paths on the runner
       # `runner.temp` is a step-level context: it does not exist in job-level `env`, and using

@@ -290,7 +290,7 @@ class Workflow(unittest.TestCase):
             if m:
                 seen += 1
                 self.assertRegex(m.group(1), r"@[0-9a-f]{40}$", line)
-        self.assertEqual(seen, 3, "checkout, ssh-agent and setup-uv")
+        self.assertEqual(seen, 2, "checkout and setup-uv")
 
 
 if __name__ == "__main__":

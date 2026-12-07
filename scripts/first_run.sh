@@ -632,9 +632,7 @@ echo "$fp"
   #
   # The orchestrator and the runner take the image only as `<name>@sha256:<digest>`, and a local
   # build has one only with Docker's containerd image store; without it this refuses rather than
-  # run with no workflow box. oaf-box's build reads oaf-kernel over SSH (the BuildKit SSH mount, as
-  # oaf-box's own workflows do): OAF_FIRSTRUN_BUILD_SSH names the agent socket or key file to hand
-  # it, by default $SSH_AUTH_SOCK, else ~/.ssh/id_ed25519.
+  # run with no workflow box. oaf-box and oaf-kernel are public and fetched over https.
   WF_IMAGE=""
   if [ "$WF_MODE" = build ]; then
     command -v git >/dev/null || fail "git not found (the workflow box image is built from oaf-box's source)"
@@ -647,31 +645,22 @@ print(p["commit"], p["version"], p["kernel"])
 ') || fail "reading the oaf-box commit release.yaml pins for \`box\`"
     read -r box_commit box_version box_kernel <<< "$box_pin"
     printf '%s' "$box_commit" | grep -qxE '[0-9a-f]{40}' || fail "release.yaml's \`box\` piece names no 40-hex commit"
-    wf_ssh="${OAF_FIRSTRUN_BUILD_SSH:-${SSH_AUTH_SOCK:-}}"
-    if [ -z "$wf_ssh" ] && [ -f "$HOME/.ssh/id_ed25519" ]; then wf_ssh="$HOME/.ssh/id_ed25519"; fi
-    [ -n "$wf_ssh" ] && [ -e "$wf_ssh" ] \
-      || fail "building the workflow box image needs an SSH agent socket or key that reads oaf-box and oaf-kernel: set OAF_FIRSTRUN_BUILD_SSH, or OAF_FIRSTRUN_WORKFLOW_BOX=skip to run without data, code and tool nodes"
-    if [ -S "$wf_ssh" ]; then
-      git_env=(env SSH_AUTH_SOCK="$wf_ssh" GIT_SSH_COMMAND="ssh -o BatchMode=yes")
-    else
-      git_env=(env GIT_SSH_COMMAND="ssh -o BatchMode=yes -o IdentitiesOnly=yes -i $(printf %q "$wf_ssh")")
-    fi
     wf_repo="${OAF_FIRSTRUN_OAF_BOX_REPO:-https://github.com/OpenAgenticFramework/oaf-box.git}"
     wf_src="$PLATFORM_DIR/oaf-box"
     git init -q "$wf_src" \
-      && "$TO" 300 "${git_env[@]}" git -C "$wf_src" fetch -q --depth 1 "$wf_repo" "$box_commit" \
+      && "$TO" 300 git -C "$wf_src" fetch -q --depth 1 "$wf_repo" "$box_commit" \
       && git -C "$wf_src" -c advice.detachedHead=false checkout -q FETCH_HEAD \
       || fail "fetching oaf-box at $box_commit from $wf_repo (the workflow box image is built from it)"
     [ "$(git -C "$wf_src" rev-parse HEAD)" = "$box_commit" ] || fail "oaf-box's checkout is not at $box_commit"
     cp -R "$PLATFORM_DIR/packages/builtin" "$wf_src/firstrun-builtin" || fail "copying the signed oaf/builtin into the build"
     WF_TAG="oaf-workflow-dev:$PROJECT"
-    # oaf-box's Dockerfile reads oaf-kernel through BuildKit's SSH mount, so the classic builder
-    # cannot build it: refuse up front, by name, rather than in the build's log. A job-private
+    # oaf-box's Dockerfile uses BuildKit RUN mounts, so the classic builder cannot build it: refuse
+    # up front, by name, rather than in the build's log. A job-private
     # DOCKER_CONFIG hides the plugins of the user's own ~/.docker (chaos.yml links them in).
     docker buildx version >/dev/null 2>&1 \
       || fail "building the workflow box image needs docker buildx, and this Docker CLI has none (DOCKER_CONFIG=${DOCKER_CONFIG:-~/.docker}: is cli-plugins in it?); OAF_FIRSTRUN_WORKFLOW_BOX=skip runs without data, code and tool nodes"
     echo "first-run: building the workflow box image from oaf-box $box_commit for the per-run root (minutes)"
-    DOCKER_BUILDKIT=1 "$TO" 1800 docker build --ssh "default=$wf_ssh" -f "$wf_src/images/workflow/Dockerfile" \
+    DOCKER_BUILDKIT=1 "$TO" 1800 docker build -f "$wf_src/images/workflow/Dockerfile" \
       --build-arg PLATFORM_ROOT_FINGERPRINT="$fp" --build-arg BUILTIN_DIR=firstrun-builtin \
       --label "org.openagenticframework.firstrun-project=$PROJECT" \
       -t "$WF_TAG" "$wf_src" > "$PLATFORM_DIR/workflow-build.log" 2>&1 \

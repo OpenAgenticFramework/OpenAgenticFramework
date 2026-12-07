@@ -28,7 +28,7 @@
 #   G-kernel-gate    every kernel tag the release pins went through oaf-kernel's tag gate
 #
 # Needs what scripts/release_gate.sh, scripts/first_run.sh and tests/topology/run.sh need (Docker
-# Engine 26+ with WireGuard, Compose v2, ghcr.io read access, curl, ip), git over SSH and uv for the
+# Engine 26+ with WireGuard, Compose v2, ghcr.io read access, curl, ip), git and uv for the
 # pinned suites, and `gh` signed in with read access to the organization. Heavy: the runner host, the build host
 # or the self-hosted runner only. Every stack it brings up is a new project of its own
 # (oaf-smoke-exit2*-<pid>, oaf-smoke-topo-exit2-<pid>), refused if it exists, and torn down.
