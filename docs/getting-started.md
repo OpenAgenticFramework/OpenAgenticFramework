@@ -102,7 +102,8 @@ verification, a backup of the master key, your AI provider, sign-in options and 
 After setup you land on **Home**, signed in.
 
 - **With the assistant:** on Home, give the assistant an AI provider and model, then choose
-  **Build an agent** and say in plain words what the agent should do.
+  **Build an agent** and say in plain words what the agent should do. Pick a larger model for the
+  assistant, such as `anthropic/claude-sonnet-5.5`; the agents it builds can use cheaper ones.
   [The assistant](user/en/assistant.md) shows how.
 - **By hand:** open **Agents**, choose **New agent**, give it instructions and a model, and
   **Publish** it. Then start a **New chat** with it. [Agents](user/en/agents.md) covers every tab.

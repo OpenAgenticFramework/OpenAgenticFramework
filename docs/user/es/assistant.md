@@ -19,6 +19,12 @@ un proveedor de IA al asistente**: elige uno y pega su clave, o apunta a un Olla
 elige el modelo que debe usar. Solo aparecen modelos que pueden usar herramientas, porque un modelo
 que no puede usarlas no puede construir por ti.
 
+Construir flujos necesita un modelo más grande, como `anthropic/claude-sonnet-5.5`; los modelos
+pequeños (nombres con mini, nano, lite o haiku) suelen conectar mal los pasos, e Inicio te avisa si
+eliges uno. Los agentes que construye el asistente pueden usar un modelo más pequeño y barato: defínelo
+como **El modelo para agentes nuevos** en **Configuración**. Mientras no lo hagas, los agentes nuevos
+usan el modelo del asistente.
+
 Si no administras el espacio de trabajo, pide a un administrador que agregue el proveedor y elija el
 modelo.
 

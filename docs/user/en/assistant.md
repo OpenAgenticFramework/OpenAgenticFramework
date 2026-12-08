@@ -19,6 +19,11 @@ assistant an AI provider**: pick one and paste its key, or point at a local Olla
 model it should use. Only models that can use tools are listed, because a model that can't use tools
 can't build for you.
 
+Building workflows needs a larger model, such as `anthropic/claude-sonnet-5.5`; small models (names
+with mini, nano, lite or haiku) often wire steps wrong, and Home warns when you pick one. The agents
+the assistant builds can use a smaller, cheaper model: set it as **The model for new agents** in
+**Settings**. Until you do, new agents use the assistant's model.
+
 If you are not an admin, ask a workspace admin to add the provider and choose the model.
 
 ## Get started
