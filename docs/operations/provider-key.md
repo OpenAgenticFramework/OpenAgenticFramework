@@ -19,18 +19,18 @@ unless an allowlist entry admits that target, on that port, for that workspace a
 call. Loopback, link-local, cloud-metadata addresses and the platform's own networks are refused
 always, and no entry can admit them.
 
-So a provider needs an entry if it is on a private address, **or if its host name resolves to any
-IPv6 address**. Hosted providers on dual-stack networks do, `api.openai.com` among them. Check a
-host with:
+A public IPv6 address without an entry is skipped rather than refused: when the host also has an
+IPv4 address, the server connects over IPv4. So a provider needs an entry only if it is on a
+private address, **or if its host name resolves to IPv6 addresses and no IPv4 one**. Hosted
+providers such as `api.openai.com`, `api.anthropic.com` and `openrouter.ai` have IPv4 addresses
+and need no entry. Check a host with:
 
 ```bash
-dig +short AAAA api.openai.com
+dig +short A openrouter.ai
 ```
 
-Any answer at all is an IPv6 address, and the host needs an entry. This asks DNS for IPv6 answers
-directly, so it shows them even on a machine with no IPv6 of its own. Without `dig`, use
-`getent ahostsv6 api.openai.com | grep -v '::ffff:'`: the filter drops the IPv4 addresses `getent`
-rewrites into IPv6 form, and anything left is a real IPv6 answer.
+Any answer is an IPv4 address, and the host needs no entry. Without `dig`, use
+`getent ahostsv4 openrouter.ai`.
 
 Without one, adding the provider fails with **`provider.unreachable`** and nothing is saved. In
 setup's step 4 that is the step refusing to finish.
