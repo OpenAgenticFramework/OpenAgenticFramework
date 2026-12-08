@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.3+89235ba
-    commit: 89235ba675c82aaf13a62aabab2203a044ce9837
-    image: ghcr.io/openagenticframework/oaf-api@sha256:aa2e22ef83511e4881e45e04c83301aca6824a2fa7c7d1abfa41cdf121083b13
+    version: 0.8.3+210ea18
+    commit: 210ea18bce63244464600f81af89c736bc307c8c
+    image: ghcr.io/openagenticframework/oaf-api@sha256:1202b84a9463fc117020cb03bb4784d43cd4c73ed7a2ce6769d30364f600ac6b
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -867,9 +867,9 @@ pieces:
     # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
     # emitted as the service `broker` beside every runner.
   engines-minimal:
-    version: 0.4.0+d564810
-    commit: d564810890d66082193cfc79da384f935e689872
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:b3e088e6f535aa6e63820e0a16b4e1698fba978167782948052a6cd0a4b8404e
+    version: 0.4.0+d0de71e
+    commit: d0de71e92591c971734715d82e121709e005e8f1
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:6752764b43824b18f686a26442204474795b78101e7fb4440239226d4e164084
     # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
     # oaf-engines at c38ee2b: box 2f2d8d8, the commit oaf-box release v0.2.0 was cut from, so this image installs the code the signed packages were built from (#590, #155). oaf/assistant 0.11.0, kernel 562ad87 unchanged. Images run 47257199721. Earlier pin:
@@ -1281,9 +1281,9 @@ pieces:
     # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
     # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
   engines-engine-a:
-    version: 0.4.0+d564810
-    commit: d564810890d66082193cfc79da384f935e689872
-    image: ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:e36319c5b93f10f72ff994955d30f5627a529e27e59f2e09baf5b484e4ae3e5f
+    version: 0.4.0+d0de71e
+    commit: d0de71e92591c971734715d82e121709e005e8f1
+    image: ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:12795093c57fcb0f13b2ccdc0b821fcc5fca64d05b24118e68aed1d0d2042653
     kernel: 0.8.0+d5ae7535cd2aca3a85b71d1d4375c321a78149df
     # oaf-engines at f136555, the same Images run as engines-minimal (47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # oaf-engines at 6b8ab92, the same Images run as engines-minimal (47379882997, job images/engine-a, digest from its push line and the run's engines.json): box 9e2f79b, kernel 66a8579. Earlier pin:
@@ -1694,8 +1694,8 @@ pieces:
     # `oaf_worker`, and holds its own service token. Both header-key and signing-secret webhooks
     # work at this pin.
   box:
-    version: 0.1.0+ecddf53
-    commit: ecddf537378ab5a42d9692ca420bf074344bafdc
+    version: 0.1.0+bacfd0c
+    commit: bacfd0ce882183c77ed914d0dac19e1e0e461128
     kernel: 0.8.0+d5ae7535cd2aca3a85b71d1d4375c321a78149df
     # oaf-box at 7f09bad, tagged v0.3.1: the commit the signed release was cut from (run 47643118135) and the commit oaf-engines f136555 installs, read from that image. oaf/builtin 0.1.4, oaf/assistant 0.13.0 (licence headers, oaf-box#129). Kernel 73da904 (oaf-box#130), read from box-diagnostic at 7f09bad. Earlier pin:
     # oaf-box at 9e2f79b, tagged v0.3.0: the commit the signed release was cut from (run 47376420597) and the commit oaf-engines 6b8ab92 installs. oaf/assistant 0.12.0: an unattended workflow is not published to wait on every run unasked (#788, oaf-box#128); oaf/builtin 0.1.3 unchanged. Kernel 51cd737 unchanged. Earlier pin:
@@ -1792,9 +1792,9 @@ pieces:
     # (platform_root_fingerprint above). Earlier pin 4605dab (oaf-box#19, slices 3-4's S35), kernel
     # ddf459e (v0.7.0).
   box-diagnostic:
-    version: 0.1.0+ecddf53
-    commit: ecddf537378ab5a42d9692ca420bf074344bafdc
-    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d0dc23de108b377338c74645c1acb39323e2263a75d1d2868f4f53cd587c4dfa
+    version: 0.1.0+bacfd0c
+    commit: bacfd0ce882183c77ed914d0dac19e1e0e461128
+    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d80e705373102e20a2f1f6f9f6234dbb58d0d0963e825e40d63ad5a678edbf97
     kernel: 0.8.0+d5ae7535cd2aca3a85b71d1d4375c321a78149df
     # The box piece's commit, 7f09bad. Image run 47643054134 (job images/diagnostic); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # The box piece's commit, 9e2f79b. Image run 47348363193 (job images/diagnostic, digest from its push line). Earlier pin:
@@ -1838,9 +1838,9 @@ pieces:
     # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
     # image installs.
   box-ingestion:
-    version: 0.4.0+d564810
-    commit: d564810890d66082193cfc79da384f935e689872
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:1611b5c7224c10e937470c3bbee2444d3e2a2f0f84b38e51d9febfae032e92b3
+    version: 0.4.0+d0de71e
+    commit: d0de71e92591c971734715d82e121709e005e8f1
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3a032a474c151a8aad76b6f4fa1092e1f0e68f588b1f5e9fb910a0e1af78abc1
     # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
     # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
@@ -1976,9 +1976,9 @@ pieces:
     # runner's allowlist. oaf-runner refuses a kind=system box until oaf-runner#87, so an
     # ingestion run fails `box.start_failed` at this runner pin.
   box-workflow:
-    version: 0.5.0+ecddf53
-    commit: ecddf537378ab5a42d9692ca420bf074344bafdc
-    image: ghcr.io/openagenticframework/oaf-workflow@sha256:5f637e12391fdbe4f8057bff4fad97d0e8ad07cc5cab89f7f46f055e38ee66e5
+    version: 0.6.0+bacfd0c
+    commit: bacfd0ce882183c77ed914d0dac19e1e0e461128
+    image: ghcr.io/openagenticframework/oaf-workflow@sha256:0ecd4d7be8a728bf4f81d7efac008420b7f7f1aa2b7c19e865a5146113a88fde
     kernel: 0.8.0+d5ae7535cd2aca3a85b71d1d4375c321a78149df
     # From the signed release v0.3.1 at the box piece's commit 7f09bad: Release run 47643118135, digest equal to its oaf-box-image-digests-0.3.1 artifact; revision label 7f09bad (oaf-box#131). Earlier pin:
     # From the signed release v0.3.0 at the box piece's commit 9e2f79b: Release run 47376420597,
