@@ -15,7 +15,7 @@ A first install, from an empty machine to an agent that answers, is these pages 
 2. [First sign-in](first-run.md): open the one-time setup link, create the first account, back up
    the master key, connect an AI provider, pass the isolation check.
 3. [Add an AI provider key](provider-key.md): which providers need an egress allowlist entry, and
-   how to add one. Read it before setup's step 4 if you use OpenAI or another hosted provider.
+   how to add one. Read it before setup's step 4 if your provider runs on your own network.
 4. **Your first agent:** after setup you land on Home. Ask the assistant for the agent you want in
    plain words, or build one under **Agents**. [The assistant](../user/en/assistant.md) and
    [Agents](../user/en/agents.md) describe both screens.
@@ -286,6 +286,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/readyz        # 2
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/config.json   # 200: the UI is served
 ```
 
+With `OAF_API_PORT` or `OAF_UI_PORT` set, use those ports instead.
+
 In `docker compose ps`, `api` and `postgres` show `(healthy)` and the other services show
 `running`. The one-shot jobs have exited; `docker compose ps -a` shows each with `Exited (0)`. A job
 that exited with any other code stopped the services after it from starting: read its log with
@@ -375,7 +377,7 @@ that shows anything but `Exited (0)` stopped everything after it; its log says w
 | `denied`, `unauthorized` or `not found` when pulling an image | Engine A's image is not public: start without `--profile engine-a`. For any other image, check the address and your network, or [build everything from source](#build-everything-from-source). |
 | The UI loads on the server itself but not from your laptop, or sign-in fails with an origin or network error | The defaults assume you browse on the server at `localhost`. From another machine, set the four addresses to the one you browse to (below). |
 | The setup link does not open, or names `localhost` when you browse from another machine | Same cause. Fix the addresses, then get a new link with `oaf-admin setup-link` ([First sign-in](first-run.md#lost-or-expired-setup-link)). |
-| Setup's step 4 says `provider.unreachable` | Most hosted providers, OpenAI among them, need an egress allowlist entry first: [Add an AI provider key](provider-key.md). |
+| Setup's step 4 says `provider.unreachable` | A provider on a private address, or a host with IPv6 addresses only, needs an egress allowlist entry first: [Add an AI provider key](provider-key.md). Otherwise check the address and the host's outbound network. |
 | Setup's step 6, the isolation check, does not pass | Usually a host firewall (`ufw` on Ubuntu) dropping the runner's probe, or `OAF_BIND_ADDR=127.0.0.1` without `OAF_RUNNER_CHECK_HOST_PORTS`. [Check the runner](runner-check.md) shows the rule to add and how to read each failure. |
 | `partial install; finish it with oaf-migrate bootstrap --resume` | [If bootstrap stopped half-way](#if-bootstrap-stopped-half-way). Do not delete anything. |
 

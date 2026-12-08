@@ -70,10 +70,8 @@ Keep the file and the passphrase somewhere that survives the server, and not on 
 Connect one AI provider and pass its live test. This step cannot be skipped.
 
 - **A hosted provider** (OpenAI, Anthropic, OpenRouter, Google Gemini, AWS Bedrock): pick it and
-  paste a key. Several of them, OpenAI among them, need an **egress allowlist entry before the test
-  can reach them**, and the setup screen cannot add one. Read
-  [Add an AI provider key](provider-key.md) first and add the entry from a terminal while this
-  screen waits.
+  paste a key. They need no allowlist entry: a host with both IPv4 and IPv6 addresses is reached
+  over IPv4. Only a host with IPv6 addresses alone needs one ([Add an AI provider key](provider-key.md)).
 - **An Ollama or other server you run yourself**: give its address, as the server reaches it. A
   private address (your own network) also needs an allowlist entry; see the same page.
 

@@ -63,6 +63,9 @@ docker compose ps
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/readyz   # 200
 ```
 
+If you set `OAF_API_PORT` in step 2, use that port instead of `8000`. Another program on the
+usual port answers with something else, such as `404`.
+
 ## 4. Keep the maintenance password
 
 The first start prints the password of the `oaf_maint` database login once, and stores it nowhere.
@@ -86,8 +89,9 @@ Open it in a browser. Setup takes you through its steps in order: your account a
 verification, a backup of the master key, your AI provider, sign-in options and an isolation check.
 [First sign-in](operations/first-run.md) describes each one.
 
-- **OpenAI and most other hosted providers need an egress allowlist entry** before setup's provider
-  test can reach them. Read [Add an AI provider key](operations/provider-key.md) before step 4.
+- **A provider on your own network, such as Ollama, needs an egress allowlist entry** before
+  setup's provider test can reach it. Hosted providers (OpenAI, Anthropic, OpenRouter, Gemini) do
+  not. [Add an AI provider key](operations/provider-key.md) has the details.
 - **The isolation check** (step 6) can fail on a host firewall. [Check the runner](operations/runner-check.md)
   shows what to allow.
 - **The link expired, or names the wrong address?** Fix the addresses (step 2 above), then print a
@@ -101,8 +105,10 @@ verification, a backup of the master key, your AI provider, sign-in options and 
 
 After setup you land on **Home**, signed in.
 
-- **With the assistant:** on Home, give the assistant an AI provider and model, then choose
-  **Build an agent** and say in plain words what the agent should do. For the assistant, pick a
+- **With the assistant:** on Home, give the assistant an AI provider and model. It then asks up to
+  five short questions about your work; answer them, or choose **Skip for now** to go to Agents.
+  Choose **Build an agent** (or **Build with the assistant** on the Agents page) and say in plain
+  words what the agent should do. For the assistant, pick a
   model marked **Recommended for building**; the agents it builds can use any model, including
   cheaper ones.
   [The assistant](user/en/assistant.md) shows how.
