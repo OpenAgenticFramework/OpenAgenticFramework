@@ -19,6 +19,12 @@ un proveedor de IA al asistente**: elige uno y pega su clave, o apunta a un Olla
 elige el modelo que debe usar. Solo aparecen modelos que pueden usar herramientas, porque un modelo
 que no puede usarlas no puede construir por ti.
 
+Cómo elegir: para el asistente, elige un modelo marcado como **Recomendado para construir**, como
+`anthropic/claude-sonnet-5.5`. Construir flujos necesita un modelo más grande, e Inicio te avisa si
+eliges uno que parece demasiado pequeño. Los agentes que construye pueden usar cualquier modelo,
+incluso uno más barato: define **El modelo para agentes nuevos** en **Configuración**; mientras no lo
+hagas, los agentes nuevos usan el modelo del asistente.
+
 Si no administras el espacio de trabajo, pide a un administrador que agregue el proveedor y elija el
 modelo.
 
