@@ -3,7 +3,7 @@
     {
       "engine_id": "minimal",
       "version": "0.1.0",
-      "image_digest": "sha256:fbe7795518a6cd0a5a50c0cbc73fb6e2ca1d3f16e88b48f10ef03c6236a09dd2",
+      "image_digest": "sha256:741255c48dc8fdbad68bbb8baceebbb79f4ae92e38cc02a49a542365f7a60c65",
       "optional_events": [
         "run.llm_call.completed"
       ],
@@ -20,7 +20,7 @@
     {
       "engine_id": "minimal",
       "version": "0.2.0",
-      "image_digest": "sha256:fbe7795518a6cd0a5a50c0cbc73fb6e2ca1d3f16e88b48f10ef03c6236a09dd2",
+      "image_digest": "sha256:741255c48dc8fdbad68bbb8baceebbb79f4ae92e38cc02a49a542365f7a60c65",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -40,7 +40,7 @@
     {
       "engine_id": "minimal",
       "version": "0.3.0",
-      "image_digest": "sha256:fbe7795518a6cd0a5a50c0cbc73fb6e2ca1d3f16e88b48f10ef03c6236a09dd2",
+      "image_digest": "sha256:741255c48dc8fdbad68bbb8baceebbb79f4ae92e38cc02a49a542365f7a60c65",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -61,7 +61,7 @@
     {
       "engine_id": "minimal",
       "version": "0.4.0",
-      "image_digest": "sha256:fbe7795518a6cd0a5a50c0cbc73fb6e2ca1d3f16e88b48f10ef03c6236a09dd2",
+      "image_digest": "sha256:741255c48dc8fdbad68bbb8baceebbb79f4ae92e38cc02a49a542365f7a60c65",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -84,7 +84,7 @@
     {
       "engine_id": "engine_a.claude_code",
       "version": "0.1.0",
-      "image_digest": "sha256:dfb6c8640105b88c794082277b46d2d9b102149fd1e771359eed27c57d7df9a6",
+      "image_digest": "sha256:6aca1cde7dbad00247b6936abdda7eff8d9d85a3a79f913593454dbb833586aa",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
