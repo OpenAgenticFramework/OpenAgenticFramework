@@ -591,9 +591,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.14+aa5b31b
-    commit: aa5b31b60f92ae3c6d0dab2318958a493aaec55d
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:60a9bc3ed913ae2ae2e3e60d6a4d86134de600cfa822ad5110ff6c083290c536
+    version: 0.2.14+e5ac40a
+    commit: e5ac40a3b351e29ba4993f086f445a1d4389f510
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:b920a7be0d661a42ad2df6526b1bd28d3c9ad20eb80be67a24ee9791ddc5a465
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
