@@ -27,6 +27,8 @@ Read the pages in order the first time:
 
 Then, to look after the install:
 
+- [Send email](email.md): connecting an SMTP server so the install can send sign-up, reset,
+  invitation, alert and approval emails, testing it, and what happens when the server is down.
 - [Backup and restore](backup-restore.md): where the maintenance commands run, the maintenance
   session on a Compose install, taking a backup, restoring it, and the restore drill.
 - [Upgrade and rollback](upgrade-rollback.md): checking an upgrade on a copy of the data, upgrading,
