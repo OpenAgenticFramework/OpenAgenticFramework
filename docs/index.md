@@ -7,10 +7,11 @@ nav_order: 1
 
 **Build, ship, and own your AI agents and workflows across local, remote, or hybrid setups, with any model and zero vendor lock-in.**
 
-OpenAgenticFramework is a fully Open Source platform for designing, testing and running agentic
-solutions: agents and the workflows around them. It gives you the same infrastructure the industry
-leaders sell, and it lets you use, serve and sell what you build on it. Build on OAF cloud services
-and deploy to your own remote runners. Run it in the cloud, fully on premises, or both.
+Open Agentic Framework (OAF) is a fully open-source platform infrastructure for designing, testing,
+and running AI solutions such as agents and workflows at scale. It gives you the same foundation
+industry leaders sell, with the freedom to use, serve, and monetize what you build. Develop on OAF
+cloud services and deploy to your own remote runners, whether in the cloud, fully on-premises, or
+both.
 
 ## Our mission
 
