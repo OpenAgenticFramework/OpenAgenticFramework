@@ -83,7 +83,7 @@ def sign_in(page: Page, cfg: dict) -> None:
     code is retyped once, because a 30-second TOTP window races a browser's fill-and-click."""
     served(page, cfg["ui"] + "/sign-in", page.get_by_label("Email"))
     page.get_by_label("Email").fill(cfg["email"])
-    page.get_by_label("Password").fill(cfg["password"])
+    page.get_by_label("Password", exact=True).fill(cfg["password"])
     page.get_by_role("button", name="Sign in").click()
     code = page.get_by_label("Verification code")
     code.wait_for()
