@@ -1218,3 +1218,12 @@ empty Run click, a schedule or a webhook, it has to use `SemClone` without anyon
    *Amendments (2026-11-29, OpenAgenticFramework#671)* item 6): `connection.use_forbidden`, then
    `connection.not_assigned`. Nothing else here changes in slice 1.
 2. **Section 7** gains `test_publish_and_test_run_refuse_a_connection_not_assigned_to_the_agent`.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+1. **A frozen version's generation is backfilled after the release step, never by a migration.** When
+   OpenAgenticFramework#34 has `FrozenAgent` and its test snapshot record a release generation, a
+   version frozen before that column existed needs a value. The migration that adds the column leaves
+   it to a step that runs after `oaf-release-record` in `migrate-api` (M05 *Amendments (2026-12-09,
+   OpenAgenticFramework#33)* points 2 and 3), because on an existing install no generation row exists
+   until the migrations have run. Nothing else in this contract changes on this date.

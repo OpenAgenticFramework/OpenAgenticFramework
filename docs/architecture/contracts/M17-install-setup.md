@@ -359,3 +359,12 @@ Records what oaf-api built and merged; the body text above is fixed in place to 
    check decides it until the finish, the later-started of two overlapping checks winning, and
    `oaf.record_setup_step` refuses to record step 6 itself. After the finish the operator may still run
    the check (phase 2 plan ruling G22); it is audited and records no step. oaf-api#384.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+1. **A check that starts a box resolves it as a run.** Any step of `oaf-admin upgrade` or of setup that
+   starts a box to prove the install works, such as a self-check after an upgrade, creates it through
+   `M09.start_run` and gets its image and its `oaf` package from the current release generation, like
+   any run (M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point 3). It never takes the engine
+   from the orchestrator's loaded descriptor file, from `release.yaml` or from the compose file. No such
+   check is added here. Nothing else in this contract changes on this date.
