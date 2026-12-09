@@ -99,7 +99,7 @@ def served(page: Page, url: str, ready) -> None:
 def sign_in(page: Page, cfg: dict) -> None:
     served(page, cfg["ui"] + "/sign-in", page.get_by_label("Email"))
     page.get_by_label("Email").fill(cfg["email"])
-    page.get_by_label("Password").fill(cfg["password"])
+    page.get_by_label("Password", exact=True).fill(cfg["password"])
     page.get_by_role("button", name="Sign in").click()
     code = page.get_by_label("Verification code")
     code.wait_for()

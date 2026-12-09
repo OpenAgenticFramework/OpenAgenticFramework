@@ -218,7 +218,9 @@ class FirstRun(unittest.TestCase):
         with self.step(page, "step 2: create the first admin"):
             page.get_by_label("Your name").fill(ADMIN["name"])
             page.get_by_label("Your email").fill(ADMIN["email"])
-            page.get_by_label("Password").fill(ADMIN["password"])
+            # Exact: "Confirm password" also matches a plain "Password" (oaf-ui asks for it twice).
+            page.get_by_label("Password", exact=True).fill(ADMIN["password"])
+            page.get_by_label("Confirm password", exact=True).fill(ADMIN["password"])
             page.get_by_label("Workspace name").fill(ADMIN["workspace"])
             page.get_by_role("button", name="Create account and continue").click()
             expect(page.get_by_role("heading", name="Add two-factor verification")).to_be_visible()

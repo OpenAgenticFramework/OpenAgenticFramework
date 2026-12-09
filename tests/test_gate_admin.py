@@ -213,11 +213,11 @@ class PreviousRelease(unittest.TestCase):
         self.assertGreater(check, text.index('gate_admin.py prev-release "$api_version"'))
         self.assertGreater(check, text.index('gate_admin.py earlier "$prev" "$api_version"'))
 
-    def test_the_gate_derives_the_previous_release_from_main_not_a_tag(self):
+    def test_the_gate_asks_gate_admin_for_the_previous_release(self):
+        # One place decides (release tags, else main's history): the shell does not pick its own.
         text = (SCRIPTS / "release_gate.sh").read_text()
         self.assertIn('gate_admin.py prev-release "$api_version"', text)
         self.assertNotIn("git tag", text)
-        self.assertNotIn("is tagged", text)
 
 
     def test_an_untagged_build_orders_by_its_tag_part(self):
@@ -331,6 +331,58 @@ class PinHistory(unittest.TestCase):
         self.pin("0.6.0")
         rc, out = self.prev("0.7.0")  # HEAD itself pins 0.6.0, and HEAD is what is gated
         self.assertEqual(rc, 1)
+
+    def test_the_newest_release_tag_wins_over_a_newer_untagged_pin(self):
+        # The case that failed the gate: main's newest earlier pin was an untagged commit whose own
+        # first run could not pass; the tagged release before it is what customers run.
+        self.pin("0.6.0")
+        self.git("tag", "v2026.12.4")
+        self.pin("0.6.1")
+        self.pin("0.7.0")
+        rc, out = self.prev("0.7.0")
+        self.assertEqual((rc, out), (0, "v2026.12.4"))
+
+    def test_tags_sort_by_version_not_text(self):
+        self.pin("0.5.0")
+        self.git("tag", "-a", "-m", "r", "v2026.12.9")
+        self.pin("0.6.0")
+        self.git("tag", "-a", "-m", "r", "v2026.12.10")
+        self.pin("0.7.0")
+        self.assertEqual(self.prev("0.7.0"), (0, "v2026.12.10"))
+
+    def test_a_tag_on_the_gated_commit_is_skipped(self):
+        self.pin("0.6.0")
+        self.git("tag", "v2026.12.4")
+        self.pin("0.7.0")
+        self.git("tag", "v2026.12.5")
+        self.assertEqual(self.prev("0.7.0"), (0, "v2026.12.4"))
+
+    def test_a_tag_not_before_head_does_not_count(self):
+        base = self.pin("0.6.0")
+        self.git("checkout", "-q", "-b", "side")
+        self.pin("0.6.5")
+        self.git("tag", "v2026.12.4")
+        self.git("checkout", "-q", "main")
+        self.pin("0.7.0")
+        # No tag is an ancestor of HEAD, so main's history decides.
+        self.assertEqual(self.prev("0.7.0"), (0, base))
+
+    def test_a_tag_on_the_same_api_is_passed_over_for_an_earlier_one(self):
+        self.pin("0.6.0")
+        self.git("tag", "v2026.12.3")
+        self.pin("0.7.0")
+        self.git("tag", "v2026.12.4")
+        self.pin("0.7.0+aaaaaaa")
+        self.assertEqual(self.prev("0.7.0"), (0, "v2026.12.3"))
+
+    def test_tags_with_none_earlier_are_refused_not_replaced_by_main(self):
+        self.pin("0.6.0")  # main's history would pick this one
+        self.pin("0.7.0")
+        self.git("tag", "v2026.12.4")
+        self.pin("0.7.0+aaaaaaa")
+        rc, out = self.prev("0.7.0")
+        self.assertEqual(rc, 1)
+        self.assertIn("no release tag before HEAD pins an oaf-api version earlier than 0.7.0", out)
 
 
 class MaintenanceOverride(unittest.TestCase):

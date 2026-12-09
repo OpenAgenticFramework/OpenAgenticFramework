@@ -29,8 +29,9 @@ must print `PASS`; `NOT RUN` fails the gate like `FAIL`.
       E2E on fresh installs, both through setup step 6 (the runner check).
 - [ ] `restore drill`: `oaf-admin restore-drill` on a throwaway install.
 - [ ] `upgrade from the previous release`: the previous release's install, this release's bootstrap
-      on it, then `oaf-admin upgrade-check` on a copy. The previous release is the newest commit on
-      `main` that pinned an earlier oaf-api (ruled on glue#36), not a tag. It is brought up as its
+      on it, then `oaf-admin upgrade-check` on a copy. The previous release is the newest release
+      tag (`v20*`) before the commit being gated that pins an earlier oaf-api; only when no tag
+      exists, the newest commit on `main` that did (ruled on glue#36). It is brought up as its
       customers run it: kept, on **its own platform root** (`OAF_FIRSTRUN_PLATFORM_ROOT=release`),
       so it holds exactly the platform packages that release installs -- none while it pins the
       all-zeros root, its own signed ones once it pins a real root. Changed on 4 Dec 2026 (gate run

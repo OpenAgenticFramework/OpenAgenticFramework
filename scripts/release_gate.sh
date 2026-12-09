@@ -99,11 +99,13 @@ else
     --project "$OAF_SMOKE_PROJECT-drill"
 fi
 
-# The previous release (ruled on glue#36) is the release.yaml at the newest commit on main
-# (origin/main, else main; first-parent history) that pinned an oaf-api version other than this
-# one's: not a glue tag. Only an earlier version counts (a later one is a downgrade), and never the
-# commit being gated. OAF_GATE_PREV_REF names another ref instead, refused unless its release.yaml
-# pins an earlier oaf-api. That release is brought up and set up to Home by its own first-run E2E
+# The previous release is the newest release tag (v20*, by version) before the commit being gated
+# that pins an oaf-api version other than this one's: a release is a tag on main. Only when there
+# is no release tag before it does the old rule of glue#36 apply: the newest commit on main
+# (origin/main, else main; first-parent history) that did. Either way only an earlier version
+# counts (a later one is a downgrade), and never the commit being gated. OAF_GATE_PREV_REF names
+# another ref instead, refused unless its release.yaml pins an earlier oaf-api. That release is
+# brought up and set up to Home by its own first-run E2E
 # (setup finished, as on a real install), this release's bootstrap service runs on it from this
 # release's compose.yaml (the operator's first step: upgrade-check refuses until it has run,
 # oaf-api#364), this release's upgrade-check dry-runs this release's migrations on a copy of it,

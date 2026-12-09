@@ -194,10 +194,10 @@ def upgrade_to(version: str, image: str, commit: str | None) -> str:
 def previous_pin(history: list[tuple[str, str | None]], current: str, head: str | None = None) -> str | None:
     """The commit whose ``release.yaml`` is the previous release of the one being gated.
 
-    Ruled on glue#36 (2026-11-15): the previous release is not a glue tag (none is cut yet); it is
-    the ``release.yaml`` at the newest commit on ``main`` that pinned a **different** oaf-api
-    version from ``current`` (the gated pin's ``pieces.api.version``). ``history`` is ``main``'s
-    first-parent history of ``release.yaml``, newest first, as ``(commit, api version or None)``.
+    The newest entry of ``history`` that pinned a **different** oaf-api version from ``current``
+    (the gated pin's ``pieces.api.version``). ``history`` is newest first, as ``(ref, api version
+    or None)``: the release tags before HEAD (``release_tags``), or, when there is none, ``main``'s
+    first-parent history of ``release.yaml`` (the rule of glue#36, from before releases were tagged).
 
     Only a version strictly *earlier* than ``current`` counts: a later one would test a downgrade,
     which is no upgrade check. The gated commit itself (``head``) is never chosen, whatever it pins.
@@ -216,6 +216,27 @@ def previous_pin(history: list[tuple[str, str | None]], current: str, head: str 
             # some older pin, so an out-of-order main shows up as NOT RUN rather than a quiet pick.
             return commit if v < now else None
     return None
+
+
+#: A release tag: a release is a tag on main (docs/release-checklist.md).
+RELEASE_TAG_GLOB = "v20*"
+
+
+def release_tags(head: str) -> list[str]:
+    """The release tags older than ``head``, newest version first.
+
+    A tag counts when its commit is an ancestor of ``head`` and is not ``head`` itself: the
+    commit being gated is never its own previous release. Empty when no tag qualifies, and then
+    the previous release falls back to main's history (``previous_pin``).
+    """
+    listed = run(["git", "-C", str(ROOT), "tag", "--merged", head, "--sort=-v:refname", "--list",
+                  RELEASE_TAG_GLOB], timeout=60, check=True).stdout.split()
+    tags = []
+    for tag in listed:
+        commit = run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"{tag}^{{commit}}"], timeout=60)
+        if commit.returncode == 0 and commit.stdout.strip() != head:
+            tags.append(tag)
+    return tags
 
 
 #: How far back ``main``'s history of release.yaml is read for the previous pin.
@@ -1389,8 +1410,9 @@ def main(argv: list[str]) -> int:
                    help="the api piece's commit, required when --to is an untagged build (X.Y.Z+<sha>)")
     u.add_argument("--new-compose", type=Path, required=True,
                    help="this release's compose file, whose bootstrap service runs on the previous install first")
-    pr = sub.add_parser("prev-release", help="print the commit on main whose release.yaml is the previous release "
-                        "(the newest one pinning an oaf-api version other than CURRENT_API), or why there is none")
+    pr = sub.add_parser("prev-release", help="print the previous release: the newest release tag before HEAD "
+                        "pinning an earlier oaf-api than CURRENT_API, else (no tag) the newest commit on main "
+                        "that did, or why there is none")
     pr.add_argument("current_api")
     er = sub.add_parser("earlier", help="exit 0 when REF's release.yaml pins an oaf-api version before CURRENT_API")
     er.add_argument("ref")
@@ -1410,12 +1432,21 @@ def main(argv: list[str]) -> int:
         print(theirs)
         return 0
     if ns.mode == "prev-release":
-        # Exit 0 with the commit on stdout, or exit 1 with why there is none.
+        # Exit 0 with the ref on stdout, or exit 1 with why there is none.
+        head = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], timeout=60, check=True).stdout.strip()
+        tags = release_tags(head)
+        if tags:
+            found = previous_pin([(t, api_version_at(t)) for t in tags], ns.current_api)
+            if not found:
+                print(f"no release tag before HEAD pins an oaf-api version earlier than {ns.current_api} "
+                      f"(newest: {tags[0]})")
+                return 1
+            print(found)
+            return 0
         ref = main_ref()
         if ref is None:
             print("neither origin/main nor main exists in this checkout")
             return 1
-        head = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], timeout=60, check=True).stdout.strip()
         commits = run(["git", "-C", str(ROOT), "log", "--first-parent", f"-n{PIN_HISTORY_LIMIT}", "--format=%H",
                        ref, "--", "release.yaml"], timeout=60, check=True).stdout.split()
         history = [(c, api_version_at(c)) for c in commits]
