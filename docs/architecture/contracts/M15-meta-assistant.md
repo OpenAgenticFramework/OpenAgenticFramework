@@ -1946,7 +1946,8 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    `M05.pin_tools(..., package_version=...)` (M05 *Amendments (2026-12-09, OpenAgenticFramework#33)*
    point 5) instead of the newest stored copy (section 3, row *Pin*). M9 writes the generation on the
    run at the start of the first claim, before it asks for the definition (M09, same date, point 2),
-   so `get_run_pins` already answers it. The current generation names the copy the release installed, which is the newest stored
+   so `get_run_pins` already answers it. A run with no recorded generation (first claimed by an
+   orchestrator from before this amendment) keeps the pins it was answered then, as today. The current generation names the copy the release installed, which is the newest stored
    one unless an operator installed a newer version by hand; then the run gets the release's copy,
    which pairs with the release's image. When a queued run's pins are fixed is
    OpenAgenticFramework#34's to state.

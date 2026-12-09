@@ -3049,14 +3049,14 @@ and **U6-10**.
      together with that M10 change.
    - **A first claim that ends early** (its claimant lost after the generation is written and before
      the pins are) is finished by the next claim from the recorded generation, never from a newer
-     current one.
-   - **During `migrate-api`** only an older orchestrator can be up (the new services wait for it), and
-     an older orchestrator does not read generations. After the first upgrade into this release, a run
-     claimed while the release steps run reads the previous current generation, which is still a
-     matching pair whose packages are still stored, because nothing is deleted.
-   - **A run with no recorded generation** (first claimed before this amendment) records the current one
-     at its next claim and keeps its recorded package pins. That can pair an old package with a new
-     image, exactly as today, and it ends with those runs.
+     current one. Between the two writes `get_run_pins` answers the generation with `packages` and
+     `image_versions` empty.
+   - **An orchestrator from before this amendment** reads no generation, and a run it first claimed has
+     none. Such a run keeps today's rules for the rest of its life: its pins and its image are resolved
+     as they were before this amendment, and M15 answers its pins as today. That can pair an old package
+     with a new image, exactly as today, and it ends with those runs. New services start only after
+     `migrate-api` has finished, so every run a new orchestrator first claims finds the current
+     generation recorded.
    - **A run already claimed on a generation** keeps it across an upgrade. If the new release no longer
      admits that generation's image, its next box start fails with `box.image_not_allowed` until #34.
      Today the same run starts the new image with its old package and fails with `CodeMismatch`; the
@@ -3069,7 +3069,7 @@ and **U6-10**.
    generation-derived package. The workflow and diagnostic images are not engines and are not in the
    descriptors; they keep today's source, the release's box-image pieces, and are recorded in
    `image_versions` from it. Adding them to the generation is not part of this amendment.
-4. **A claim re-resolves nothing.** It reads the recorded generation with `M05.get_release_generation`
+4. **A claim after the pins are recorded re-resolves nothing.** It reads the recorded generation with `M05.get_release_generation`
    and the recorded pins. `platform.internal` is the answer only when the recorded generation is not
    stored. A newer current generation is **not** a reason to fail a claim: the run keeps its own. A
    generation that names no `oaf/assistant`, or a copy that lacks a tool, is M15's

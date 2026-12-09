@@ -814,7 +814,7 @@ release generation; this amendment makes the descriptors readable from it. Rulin
 6. **Section 7 gains three names**, the last a negative control:
    - `test_get_engine_in_answers_from_the_set_it_is_given_not_from_the_environment`;
    - `test_two_generations_give_one_engine_version_two_image_digests`, which the file-reading form
-     cannot express;
+     cannot express (the functions only; that a run uses its own generation's answer is M09's test);
    - `test_a_descriptor_file_that_disagrees_with_the_generation_changes_nothing_a_run_starts`.
 7. **What must be added.** `oaf-kernel`: the two `_in` forms and `DescriptorSet` (additive; the
    existing forms keep their signatures). `oaf-api`: the write of the descriptors (M05's half).

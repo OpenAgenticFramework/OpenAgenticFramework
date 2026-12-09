@@ -1937,7 +1937,9 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    ```
 
    `ReleaseGeneration(generation: str, engine_descriptors: list[EngineDescriptor], platform_packages:
-   list[PackagePin], recorded_at: datetime)` lives in the kernel beside the shared pins. Callers:
+   list[PlatformPackage], recorded_at: datetime)` and `PlatformPackage(publisher: str, name: str,
+   version: str, identity_digest: str)` live in the kernel beside the shared pins. A run's
+   `PackagePin` for one of them is `package = "<publisher>/<name>"`, the version and the digest. Callers:
    `oaf-orchestrator` (M9, at a run's claims) and `oaf-api` (M15, for the assistant's
    definition), kinds `run` (own run), `session` and `api_key` for the operator's screens, none of them
    tenant data. A stored generation the caller names and that is not there is a bug, not a state, so it
