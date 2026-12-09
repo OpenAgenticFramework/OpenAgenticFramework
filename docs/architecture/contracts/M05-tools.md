@@ -1928,6 +1928,13 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
        """The current generation; raises platform.unavailable when none is recorded."""
    ```
 
+   `pin_tools` gains an optional argument, additive, used only by M15's call:
+
+   ```python
+   async def pin_tools(self, ctx: TenantContext, refs: list[ToolRef], package_version: str | None = None) -> list[PinnedTool]:
+       """With package_version, pins to that stored version of oaf/assistant; without it, as today."""
+   ```
+
    `ReleaseGeneration(generation: str, engine_descriptors: list[EngineDescriptor], platform_packages:
    list[PackagePin], recorded_at: datetime)` lives in the kernel beside the shared pins. Callers:
    `oaf-orchestrator` (M9, at a run's claims) and `oaf-api` (M15, for the assistant's
@@ -1935,7 +1942,8 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    tenant data. A stored generation the caller names and that is not there is a bug, not a state, so it
    is `platform.internal`.
 6. **What this does not change.** Platform package installation and its refusals,
-   `package.version_conflict`, `pin_tools`, `package_mounts` and retention are untouched. No digest is
+   `package.version_conflict`, `pin_tools` for every caller but M15, `package_mounts` and retention are
+   untouched. No digest is
    moved and nothing is deleted; when an old generation's packages and images may go is
    OpenAgenticFramework#35.
 7. **Section 7 gains four names**, the last a negative control:
@@ -1946,7 +1954,7 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
      join or subquery on it); creating it and adding an index or constraint are allowed. A planted
      migration that selects from it is the positive control.
 8. **What must be added.** `oaf-api`: the table, `oaf-release-record` in `migrate-api` after
-   `oaf-platform-install`, the two read operations and the section 7 names with 0 skipped.
+   `oaf-platform-install`, the two read operations, `pin_tools`'s `package_version`, and the section 7 names with 0 skipped.
    `oaf-kernel`: `ReleaseGeneration`. Glue: the compose generator runs the new step at the end of `migrate-api` and gives that service
    `OAF_ENGINES_DESCRIPTOR`, as it already does the orchestrator. No change in
    `oaf-box`, `oaf-engines` or the broker.

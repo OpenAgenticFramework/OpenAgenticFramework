@@ -1940,8 +1940,11 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    pins*), so the shape does not change; only who answers it does.
 2. **The version comes from the run's generation, not from the newest stored copy.** M15 reads the
    run's `release_generation` with `M09.get_run_pins` (own run) and the `oaf/assistant` version that
-   generation lists with `M05.get_release_generation`, and takes the schema versions from that copy's
-   manifest. The current generation names the copy the release installed, which is the newest stored
+   generation lists with `M05.get_release_generation`, and pins that version with
+   `M05.pin_tools(..., package_version=...)` (M05 *Amendments (2026-12-09, OpenAgenticFramework#33)*
+   point 5) instead of the newest stored copy (section 3, row *Pin*). M9 writes the generation on the
+   run at the start of the first claim, before it asks for the definition (M09, same date, point 2),
+   so `get_run_pins` already answers it. The current generation names the copy the release installed, which is the newest stored
    one unless an operator installed a newer version by hand; then the run gets the release's copy,
    which pairs with the release's image. When a queued run's pins are fixed is
    OpenAgenticFramework#34's to state.
