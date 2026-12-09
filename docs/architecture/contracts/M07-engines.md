@@ -795,9 +795,8 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    ```
 
    They stay pure functions over a descriptor set (section 6). The file-reading forms stay for the
-   release step and for checking a draft. Anything resolved for a **run that has a generation** uses
-   the `_in` form with it (M09, same date; a run first claimed before that amendment keeps today's
-   rules for its life). The caller passes the descriptors, not a generation id, because
+   release step and for checking a draft. Anything resolved for a **run** uses the `_in` form with the
+   run's generation (M09, same date). The caller passes the descriptors, not a generation id, because
    M07 reads no database and owns no table.
 3. **A stored generation's descriptors never change**, so an engine version's image cannot change under
    a run that recorded that generation.
@@ -812,11 +811,11 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    release metadata is added beside the descriptors: a generation is the descriptors and the platform
    package digests, nothing else. A rule that needs to know what an engine build can do is answered by
    the build, not by the release (M09, same date, point 5).
-6. **Section 7 gains three names**, the last a negative control:
+6. **Section 7 gains two names**:
    - `test_get_engine_in_answers_from_the_set_it_is_given_not_from_the_environment`;
    - `test_two_generations_give_one_engine_version_two_image_digests`, which the file-reading form
-     cannot express (the functions only; that a run uses its own generation's answer is M09's test);
-   - `test_a_descriptor_file_that_disagrees_with_the_generation_changes_nothing_a_run_starts`.
+     cannot express. These test the functions only; that a run starts its own generation's image is
+     M09's `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`.
 7. **What must be added.** `oaf-kernel`: the two `_in` forms and `DescriptorSet` (additive; the
    existing forms keep their signatures). `oaf-api`: the write of the descriptors (M05's half).
    `oaf-orchestrator`: every run-resolving call on the `_in` form. `oaf-engines`: nothing.

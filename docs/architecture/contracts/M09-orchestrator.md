@@ -3027,12 +3027,13 @@ and **U6-10**.
    Empty for a run that starts no box. Section 2's `runs` row has **no** `engine_image` column, and
    none is added: `image_versions` is the field that says which image is a run's.
 2. **A run records its release generation, and its engine image and the assistant's package come from
-   that one read.** `RunPins` gains `release_generation: str` (`sha256:<64 lower-case hex>`). At the
+   that one read.** `RunPins` gains `release_generation: str | None` (`sha256:<64 lower-case hex>`,
+   `None` only until the run's first claim has written it). At the
    start of the run's **first claim**, before it asks M15 for an assistant's definition and before it
    records the run's pins ahead of `M10.start_box` (*Amendments (2026-11-20, oaf-orchestrator#6)* point
    2), M9 reads `M05.current_release_generation` once and writes it on the run. From then on:
    - the run's **engine image** comes from that generation's descriptors through `M07.get_engine_in`;
-     no descriptor file is read for a run that has a generation;
+     no descriptor file is read for a run;
    - an **`oaf` pin with no recorded digest** (the assistant's `tool_pins`, M15 of the same date) gets
      the digest that generation lists for that package and version;
    - an **`oaf` pin a frozen object recorded with its digest**, and every pin of another publisher,
@@ -3051,12 +3052,13 @@ and **U6-10**.
      the pins are) is finished by the next claim from the recorded generation, never from a newer
      current one. Between the two writes `get_run_pins` answers the generation with `packages` and
      `image_versions` empty.
-   - **An orchestrator from before this amendment** reads no generation, and a run it first claimed has
-     none. Such a run keeps today's rules for the rest of its life: its pins and its image are resolved
-     as they were before this amendment, and M15 answers its pins as today. That can pair an old package
-     with a new image, exactly as today, and it ends with those runs. New services start only after
-     `migrate-api` has finished, so every run a new orchestrator first claims finds the current
-     generation recorded.
+   - **A run with no recorded generation is treated as not yet first claimed**, whatever an
+     orchestrator from before this amendment did with it. Its next claim writes the current generation
+     and resolves its image and its assistant pins from it, replacing pins recorded before this
+     amendment. For a run parked across the upgrade into this release that is the one time its pins can
+     change, and they change to a matching pair; today that run would start the new image with its old
+     package and fail with `CodeMismatch`. New services start only after `migrate-api` has finished, so
+     every claim by a new orchestrator finds the current generation recorded.
    - **A run already claimed on a generation** keeps it across an upgrade, a first claim that ended
      early included. If the new release no longer
      admits that generation's image, its next box start fails with `box.image_not_allowed` until #34.
@@ -3081,8 +3083,8 @@ and **U6-10**.
    `failed` rows written before *Amendments (2026-11-28, OpenAgenticFramework#629)*) cannot read it
    from the release. It is answered by what the build itself reports when it completes the entry,
    stored on the `operation_ledger` row, with an absent value meaning a build from before the field.
-   That rule and its field are not defined here: whoever designs it adds the field to what the box
-   reports on completion. This point only rules out the release as the source.
+   That rule and its field are not defined here, and designing it will need a box change, which this
+   amendment does not make. This point only rules out the release as the source.
 6. **Section 7 gains five names**, the last two negative controls:
    - `test_a_run_records_the_current_generation_at_its_first_claim_and_reads_both_halves_from_it`;
    - `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`: the
