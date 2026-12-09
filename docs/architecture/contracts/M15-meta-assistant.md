@@ -1939,7 +1939,9 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    `release_generation`. `ToolPin.identity_digest` is already `str | None` (M09 section 2 *Shared
    pins*), so the shape does not change; only who answers it does.
 2. **The version comes from the run's generation, not from the newest stored copy.** M15 reads the
-   run's `release_generation` with `M09.get_run_pins` (own run) and the `oaf/assistant` version that
+   run's `release_generation` with `M09.get_run_pins` (an internal call to `oaf-orchestrator`, as its
+   other M9 calls are, under the assistant run's own credential that `get_assistant_definition` is
+   called with) and the `oaf/assistant` version that
    generation lists with `M05.get_release_generation`, and pins that version with
    `M05.pin_tools(..., package_version=...)` (M05 *Amendments (2026-12-09, OpenAgenticFramework#33)*
    point 5) instead of the newest stored copy (section 3, row *Pin*). M9 writes the generation on the
@@ -1955,8 +1957,9 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
 4. **The fake** (section 6): `install_assistant_package(version, identity_digest)` gains a `generation`
    argument, and a scripted definition answers pins without a digest, so a test that expects M15 to
    supply one fails.
-5. **Section 7.** `test_assistant_definition_pins_the_stored_assistant_package` keeps its name and drops
-   the digest from what it asserts. New: `test_the_assistant_definition_answers_no_identity_digest`.
+5. **Section 7.** `test_assistant_definition_pins_the_stored_assistant_package` keeps its name, drops
+   the digest from what it asserts, and now installs a newer `oaf/assistant` by hand first: the pins
+   name the version the run's generation lists, not the newer copy. New: `test_the_assistant_definition_answers_no_identity_digest`.
    M15's answer leaves `identity_digest` unset on every pin, and the digest M9 fills is the one the
    run's generation names. It is the negative control for the contradiction above: it fails if anyone
    puts the digest back here.

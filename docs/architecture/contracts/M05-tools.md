@@ -1889,8 +1889,9 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    generation: `generation` (the key), `engine_descriptors` (the release's whole `engines.json`
    content), `platform_packages` (each `oaf` package the release ships as `(publisher, name, version,
    identity_digest)`), `recorded_at`, and `is_current`, true on exactly one row once any row exists.
-   - **The key is a content digest**: `sha256:<64 lower-case hex>` over the canonical JSON of the
-     descriptors and the sorted package list together. Two releases that ship the same engines and the
+   - **The key is a content digest**: `sha256:<64 lower-case hex>` over the RFC 8785 canonical JSON of
+     `{"engines": <the engines.json content>, "platform_packages": [<{"publisher", "name", "version",
+     "identity_digest"} per package, sorted by publisher, then name, then version>]}`. Two releases that ship the same engines and the
      same platform packages are the same generation, so a release that changes neither writes no new
      row. A release that changes only a platform package writes a new one, even when the gate's line
      says `covers: nothing` (U6-6), which watches images only.
