@@ -23,21 +23,50 @@ You need an SMTP server the install can reach, and an account on it.
 
 ## Set it up
 
-There is no screen for this yet; it is set through the API as the installation operator. Sign in
-from a terminal first, as in [Sign in to the API from a terminal](provider-key.md#sign-in-to-the-api-from-a-terminal),
-which gives you the `oaf` helper and `$API`. Operator calls need a sign-in less than 15 minutes old.
-
-The settings:
+Sign in as the installation operator and open **Server → Email**. Fill in:
 
 | Field | Value |
 |---|---|
-| `host` | The SMTP server's name or IPv4 address. |
-| `port` | Usually `587` for `starttls` and `465` for `implicit`. |
-| `tls` | `starttls` (upgrade a plain connection), `implicit` (TLS from the start) or `none` (see below). The server's certificate must be valid for its name. |
-| `from_address` | The address mail is sent from, such as `agents@example.com`. Your SMTP server must allow it. |
-| `credential` | `{"username": ..., "password": ...}` for the SMTP login. Stored in the vault and never shown again. |
+| **Server** | The SMTP server's name or IPv4 address, such as `smtp.example.com`. |
+| **Security** | **STARTTLS** (port 587 usually), **TLS** (port 465) or **None** (see below). The server's certificate must be valid for its name. |
+| **Port** | Follows the security you choose; change it if your server uses another. |
+| **Send from** | The address mail is sent from, such as `agents@example.com`. Your SMTP server must allow it. |
+| **Username** and **Password** | The SMTP login. The password is stored in the vault and never shown again, so enter it each time you save. |
 
-Send them (the password is read without echo and never appears on a command line):
+Choose **Save**. The **Status** box then says where mail goes. A refused setting says why under the
+form, for example that a server with no security must be on the install's own network.
+
+### No security
+
+Only for a server on the install's own network, such as a mail catcher for testing or a relay on
+the same LAN. The host must resolve only to private, loopback or link-local addresses, and the
+server checks that again at every send. Over a plain connection **the login is never sent**, so the
+server must accept mail without one. A username and password are still required in the form.
+
+## Send a test email
+
+On the same page, under **Send a test email**, enter an address and choose **Send test email**. If
+your SMTP server accepts the message, the page says so and it arrives with the subject *Message from
+your OpenAgenticFramework installation* (choose **Español** to get it in Spanish). **Status** shows
+the result of the last test.
+
+If it fails, the page says why:
+
+| Reason shown | What to check |
+|---|---|
+| The server could not be reached | The host or port is wrong, or the `api` container cannot reach it (firewall, wrong network). |
+| The server did not answer in time | The server is slow or the port is filtered. |
+| The secure connection failed | **Security** does not match the port, the server does not offer STARTTLS, or its certificate is not valid for the host name. |
+| The server refused the username or password | The login is wrong. |
+| The server refused the sender or the recipient | **Send from** is not allowed, or the server wants a login and **Security** is **None**. |
+
+The API log has the same reason: `docker compose logs api | grep 'email delivery'`.
+
+### From a terminal
+
+The page uses three API calls, which the operator can also make directly
+([Sign in to the API from a terminal](provider-key.md#sign-in-to-the-api-from-a-terminal) gives you
+the `oaf` helper and `$API`; operator calls need a sign-in less than 15 minutes old):
 
 ```bash
 read -r -s -p "SMTP password: " SMTP_PASSWORD; echo
@@ -46,47 +75,16 @@ SMTP_PASSWORD="$SMTP_PASSWORD" jq -n '{host: "smtp.example.com", port: 587, tls:
     credential: {username: "agents@example.com", password: env.SMTP_PASSWORD}}' \
   | oaf -X PUT "$API/v1/operator/email-delivery" -H "Content-Type: application/json" --data-binary @- | jq .
 unset SMTP_PASSWORD
-```
 
-The answer shows the settings with `"configured": true` and never the password. Sending the call
-again replaces the settings.
-
-`notify.email_settings_invalid` means a field is missing or not accepted: a host with a scheme or a
-port in it, a bad address, or `tls: none` for a server that is not on your own network.
-
-### Plain SMTP (`tls: none`)
-
-Only for a server on the install's own network, such as a mail catcher for testing or a relay on
-the same LAN. The host must resolve only to private, loopback or link-local addresses, and the
-server checks that again at every send. Over a plain connection **the login is never sent**, so the
-server must accept mail without one. A `credential` is still required in the settings.
-
-## Send a test email
-
-```bash
 jq -n '{to: "you@example.com", language: "en"}' \
   | oaf -X POST "$API/v1/operator/email-delivery/test" -H "Content-Type: application/json" --data-binary @-
+
+oaf "$API/v1/operator/email-delivery" | jq .
 ```
 
-`{"ok": true}` means your SMTP server accepted the message. It arrives with the subject
-*Message from your OpenAgenticFramework installation* (`"language": "es"` sends it in Spanish).
-
-If it fails, the answer is `502` with `notify.email_delivery_failed`. The reason is in the API's log:
-
-```bash
-docker compose logs api | grep 'email delivery'
-```
-
-| Reason in the log | What to check |
-|---|---|
-| `SmtpConnectFailed` | The host or port is wrong, or the `api` container cannot reach it (firewall, wrong network). |
-| `SmtpTimeout` | The server did not answer in time. |
-| `SmtpTlsFailed` | `tls` does not match the port, the server does not offer STARTTLS, or its certificate is not valid for the host name. |
-| `SmtpAuthRefused` | The username or password is wrong. |
-| `SmtpRefused` | The server refused the sender or the recipient: check that `from_address` is allowed, or that the server accepts mail without a login when `tls` is `none`. |
-
-`GET $API/v1/operator/email-delivery` shows the settings and `last_test_ok`, the result of the last
-test.
+`tls` is `starttls`, `implicit` or `none`. A refused setting is `notify.email_settings_invalid` and a
+failed test `notify.email_delivery_failed`; both carry the reason in `details.reason`, such as
+`smtp_connect_failed` or `plaintext_needs_private_address`.
 
 ## What sends email
 
@@ -99,7 +97,6 @@ Once delivery is on:
 | You have been invited to a workspace | The invited address | An admin invites someone. The invitation no longer shows a link and code to copy. |
 | Alert: *what happened* | The workspace's owners and admins | An alert rule matches, for example a connection that needs attention. |
 | An action is waiting for your answer | The people who may approve it | An agent run asks for approval. |
-| Someone has asked for support access | The workspace's owners and admins | Support access to the workspace is requested. |
 | One of your buyers has restored its workspace | The publisher's owners and admins | A buyer undoes its deletion. |
 
 Each email is in the recipient's language where it is known (English or Spanish). Links work once
@@ -108,10 +105,13 @@ and expire: 24 hours for confirmation and reset, 7 days for an invitation.
 ## If the SMTP server is down
 
 Emails are queued and the `api` service sends the queue every 15 seconds. A message that cannot be
-sent is tried 5 times, about a minute in all, and then dropped. The person who caused it is not
-told: an admin who invites someone sees the invitation as sent. A dropped message shows only as
-`email delivery failed (...), attempt 5` in the API log and in the `oaf_email_sent_total` metric
-([dashboards](dashboards/README.md)).
+sent is tried 5 times, about a minute in all, and then given up on. The person who caused it is not
+told: an admin who invites someone sees the invitation as sent.
+
+The operator is. **Server → Email** shows how many emails could not be delivered in the last 24
+hours, with the kind of the most recent one (an invitation, a password reset...) and why. Each one
+is also in the installation audit log as `email_delivery.failed`, with its kind and reason, and in
+the `oaf_email_sent_total` metric ([dashboards](dashboards/README.md)). Neither names the address.
 
 After an outage, send again what was lost: revoke and re-send an invitation, or ask the person to
 use **Forgot your password?** again.
@@ -140,5 +140,5 @@ host and point the install at the host's own address:
 docker run -d --name mailpit -p 192.0.2.10:1025:1025 -p 192.0.2.10:8025:8025 axllent/mailpit
 ```
 
-Settings: `host` `192.0.2.10` (the host's private address), `port` `1025`, `tls` `none`, and any
-`credential`. The messages are at `http://192.0.2.10:8025`.
+Settings: **Server** `192.0.2.10` (the host's private address), **Security** **None**, **Port**
+`1025`, and any username and password. The messages are at `http://192.0.2.10:8025`.
