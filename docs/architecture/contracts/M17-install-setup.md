@@ -363,7 +363,8 @@ Records what oaf-api built and merged; the body text above is fixed in place to 
 ## Amendments (2026-12-09, OpenAgenticFramework#33)
 
 1. **A check that starts a box resolves it as a run.** Any step of `oaf-admin upgrade` or of setup that
-   starts a box to prove the install works, such as a self-check after an upgrade, is a run and gets
-   its image and its `oaf` package from the current release generation, like any other run (M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point 3). It never takes the engine
+   starts a box to prove the install works, such as a self-check after an upgrade, is a new run, first
+   claimed after the release steps, so it gets its image and its `oaf` package from the current release
+   generation, like any other run (M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point 3). It never takes the engine
    from the orchestrator's loaded descriptor file, from `release.yaml` or from the compose file. No such
    check is added here; how one is admitted is designed with it. Nothing else in this contract changes on this date.

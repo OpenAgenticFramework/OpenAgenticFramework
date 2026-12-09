@@ -1948,8 +1948,9 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    run at the start of the first claim, before it asks for the definition (M09, same date, point 2),
    so `get_run_pins` already answers it. Because the generation fixes the version, the answer is the
    same at every later claim, which is what "answered unchanged for that run" in section 2 now rests
-   on. A run first claimed before this amendment gets a generation at its next claim (M09, same date,
-   point 2), and its pins are answered from it from then on. The current generation names the copy the release installed, which is the newest stored
+   on. One exception to that sentence: a run first claimed before this amendment gets a generation at
+   its next claim (M09, same date, point 2), and its pins are answered from it from then on, so they
+   can change once, at the upgrade into this release. The current generation names the copy the release installed, which is the newest stored
    one unless an operator installed a newer version by hand; then the run gets the release's copy,
    which pairs with the release's image. When a queued run's pins are fixed is
    OpenAgenticFramework#34's to state.

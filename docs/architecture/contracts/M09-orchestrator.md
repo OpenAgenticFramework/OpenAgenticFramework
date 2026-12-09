@@ -3081,10 +3081,9 @@ and **U6-10**.
    and M07's descriptor fields are unchanged (M07, same date, point 5). So a rule that has to know
    whether the engine build that wrote a ledger entry reads `ToolResult.outcome_unknown` (the stored
    `failed` rows written before *Amendments (2026-11-28, OpenAgenticFramework#629)*) cannot read it
-   from the release. It is answered by what the build itself reports when it completes the entry,
-   stored on the `operation_ledger` row, with an absent value meaning a build from before the field.
-   That rule and its field are not defined here, and designing it will need a box change, which this
-   amendment does not make. This point only rules out the release as the source.
+   from the release. That rule is not designed here. Whoever designs it defines where the answer comes
+   from, and it cannot be the release; a value the build itself reports when it completes the entry is
+   the likely source, which would need a box change this amendment does not make.
 6. **Section 7 gains five names**, the last two negative controls:
    - `test_a_run_records_the_current_generation_at_its_first_claim_and_reads_both_halves_from_it`;
    - `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`: the
@@ -3094,7 +3093,8 @@ and **U6-10**.
    - `test_a_claim_of_a_run_on_an_older_generation_is_not_refused_platform_internal`, the control that
      stops the guard above being widened over every run claimed before an upgrade. It asserts only that
      the claim is not refused for being older; whether the runner still admits the image is M10's;
-   - `test_a_frozen_pin_of_an_oaf_version_the_generation_does_not_list_still_starts_on_its_digest`, the
+   - `test_a_frozen_pin_of_an_oaf_version_the_generation_does_not_list_still_starts_on_its_digest`, on a
+     generation whose image the runner admits; the
      control that stops this amendment from changing a published agent before #34 does.
 7. **What must be added.** `oaf-kernel`: the type on `RunPins.image_versions` and
    `RunPins.release_generation` (M10 imports the shared pins and does not redefine them).
