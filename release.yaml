@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.3+c6796fb
-    commit: c6796fb256fa8e976397c6f6e31a9dc199e8efd7
-    image: ghcr.io/openagenticframework/oaf-api@sha256:ccf70072b9ff7524a186fc0fce10f63f3225303c174dc0aa67637aaf60b7c980
+    version: 0.8.5+3045f5b
+    commit: 3045f5b2909a9e13e0d3892d9727b70947f09ac5
+    image: ghcr.io/openagenticframework/oaf-api@sha256:887a383023cc6fa462810573089fb04536461542a114e1e943f69ad8ade9497c
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -591,9 +591,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.14+e5ac40a
-    commit: e5ac40a3b351e29ba4993f086f445a1d4389f510
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:b920a7be0d661a42ad2df6526b1bd28d3c9ad20eb80be67a24ee9791ddc5a465
+    version: 0.2.14+9cc5b00
+    commit: 9cc5b00152d222d1562a23f2e4cfcd3bc586ecc4
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:524d55fce088fea9e6e2b5ceeefe16411c549ddc36387e77e8d8b6d0ec0dc9e7
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
