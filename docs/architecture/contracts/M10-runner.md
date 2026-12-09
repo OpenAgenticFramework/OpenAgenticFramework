@@ -2199,3 +2199,12 @@ here so the kernel can copy the type verbatim.
 5. **Section 6's `FakeBroker.add_mail_route` and stub** are not built with #668: no consumer
    needs them, and the runner's broker suite runs against a real IMAP and SMTP server over TLS in
    its own tests instead. They stay specified and are a named follow-up.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+1. **Images kept for older generations are keyed by generation and digest.** When
+   OpenAgenticFramework#34 has the runner admit the images of generations other than the current one,
+   its store keys each row on `(generation, image digest)`: one image digest can belong to several
+   generations, and a row keyed by the digest alone can record only one of them (M05 *Amendments
+   (2026-12-09, OpenAgenticFramework#33)* point 4). Until then the admitted set is unchanged:
+   `OAF_ALLOWED_BOX_IMAGES` from the release. Nothing else in this contract changes on this date.

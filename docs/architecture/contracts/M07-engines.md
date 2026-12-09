@@ -765,3 +765,57 @@ in M09 section 4 does not change: `file_ids[]` was always there, and M09's own w
    `run.event_too_large` tool error the model reads. Nothing reaches M09 and no card is shown.
 6. **Repositories** (to the coordinator): `oaf-engines` only (oaf-engines#151). No kernel, M09, M18,
    API or UI change.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+**Who is affected, and why now.** Every install that is upgraded. Section 1 makes the descriptor file
+the release's `engines.json`, read from `OAF_ENGINES_DESCRIPTOR`, and `get_engine` a pure function over
+it. That file is part of one process image and holds one release's descriptors. A run's platform
+package digests are database state. So a run could pair an image from one release with a package from
+another, and after an upgrade no running process can say which image an older release gave an engine
+version at all. M05 *Amendments (2026-12-09, OpenAgenticFramework#33)* stores both halves in one
+release generation; this amendment makes the descriptors readable from it. Ruling **U6-8**.
+
+1. **Each release's descriptors are stored, not only shipped.** `oaf-release-record` writes the whole
+   `engines.json` into the release's `installation_release_generations` row (M05, same date, point 2).
+   The file in the image is the input to that write. `OAF_ENGINES_DESCRIPTOR` keeps two jobs: it is
+   what the release step reads, and what `publishAgent` uses to check a **draft** against the current
+   release. It no longer decides anything for a run.
+2. **The descriptor functions take the set they read** (section 2). Same answers and the same
+   `engine.not_found` as the file-reading forms:
+
+   ```python
+   DescriptorSet = Sequence[EngineDescriptor]   # one generation's descriptors, in the order stored
+
+   def list_engines_in(descriptors: DescriptorSet) -> list[EngineDescriptor]:
+       """Every engine and version of that generation."""
+
+   def get_engine_in(descriptors: DescriptorSet, engine_id: str, version: str) -> EngineDescriptor:
+       """One descriptor from that generation; raises engine.not_found."""
+   ```
+
+   They stay pure functions over a descriptor set (section 6). The file-reading forms stay for the
+   release step and for checking a draft. Anything resolved for a **run** uses the `_in` form with the
+   run's generation (M09, same date). The caller passes the descriptors, not a generation id, because
+   M07 reads no database and owns no table.
+3. **A stored generation's descriptors never change**, so an engine version's image cannot change under
+   a run that recorded that generation.
+4. **Do not simplify the stored copy away.** A later reader will see the descriptors in two places,
+   the file and the generation row, and the row will look like a cache of the file. It is not. The file
+   holds one release's descriptors and the row holds each release's, and the question a later run asks
+   is about a release whose file this process never had. Re-reading or reloading the file answers none
+   of it. Without the stored copy, keeping a published agent on the engine it was published with
+   (OpenAgenticFramework#34) cannot be built at all.
+5. **What this does not change.** The descriptor's fields and schema, `can_resume`,
+   `validate_settings`, the conformance suite, the engine interface and everything inside a box. No
+   release metadata is added beside the descriptors: a generation is the descriptors and the platform
+   package digests, nothing else. A rule that needs to know what an engine build can do is answered by
+   the build, not by the release (M09, same date, point 5).
+6. **Section 7 gains two names**:
+   - `test_get_engine_in_answers_from_the_set_it_is_given_not_from_the_environment`;
+   - `test_two_generations_give_one_engine_version_two_image_digests`, which the file-reading form
+     cannot express. These test the functions only; that a run starts its own generation's image is
+     M09's `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`.
+7. **What must be added.** `oaf-kernel`: the two `_in` forms and `DescriptorSet` (additive; the
+   existing forms keep their signatures). `oaf-api`: the write of the descriptors (M05's half).
+   `oaf-orchestrator`: every run-resolving call on the `_in` form. `oaf-engines`: nothing.

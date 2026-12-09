@@ -1872,3 +1872,97 @@ suite say one thing.
    release; a restore into any other release must make the check. The upgrade page carries the
    procedure, and the release gate's upgrade line names which of the two releases the pair it ran
    crosses, read from both databases.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+**Who is affected, and why now.** Every install that is upgraded. A run's box image comes from the
+engine descriptor file in the orchestrator's image (M07 section 1, S0-7) and its `oaf` package digests
+come from this module's store. Those are two sources moved by two different steps, so a run can record
+an image and a digest that do not belong together, and the box refuses that pair (`CodeMismatch`) for
+the life of the run. A process also holds only its own release's descriptors, so after an upgrade
+nothing on the install can say which image an older release gave an engine. This amendment adds one
+record that names both halves together. It is the mechanism only: no published agent is frozen on it
+yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenticFramework#35). Rulings
+**U6-7** to **U6-9**.
+
+1. **`installation_release_generations`** (installation scope, section 1). One row per release
+   generation: `generation` (the key), `engine_descriptors` (the release's whole `engines.json`
+   content), `platform_packages` (each `oaf` package the release ships as `(publisher, name, version,
+   identity_digest)`), `recorded_at`, and `is_current`, true on exactly one row once any row exists.
+   - **The key is a content digest**: `sha256:<64 lower-case hex>` over the RFC 8785 canonical JSON of
+     `{"engines": <the engines.json content>, "platform_packages": [<{"publisher", "name", "version",
+     "identity_digest"} per package, sorted by publisher, then name, then version>]}`. Two releases that ship the same engines and the
+     same platform packages are the same generation, so a release that changes neither writes no new
+     row. A release that changes only a platform package writes a new one, even when the gate's line
+     says `covers: nothing` (U6-6), which watches images only.
+   - **A row is immutable.** It is inserted once and never updated, except that `is_current` moves.
+     A release with different descriptors or packages is a different generation by construction.
+2. **The release writes it, not `oaf-platform-install`.** `migrate-api` runs, in this order: the schema
+   migrations; `oaf-platform-install` (unchanged, *Amendments (2026-11-20, oaf-orchestrator#6)* point 2);
+   then **`oaf-release-record`**, a step of its own. It reads the release's `engines.json` from
+   `OAF_ENGINES_DESCRIPTOR` and the platform package list the release names (the same names, versions
+   and identity digests `oaf-platform-install` installs and refuses others against), checks that every digest
+   on that list is stored, inserts the row when it is absent and makes it the current one, all in one
+   transaction. It prints one line, `release generation: <generation> (<outcome>)`, the outcome
+   `recorded` or `already recorded`. A digest that is not stored, or a descriptor file that does not
+   parse, exits non-zero, so `migrate-api` fails and no service starts. On an install whose release
+   names no platform root the release stores no platform package (*Amendments (2026-11-20,
+   oaf-orchestrator#6)* point 4), so its list is empty, the step records a generation of engines only, and an assistant claim is
+   `platform.unavailable` as today. On an install upgraded into
+   this release the first run of the step writes the install's first row.
+3. **No schema migration reads or needs a generation row.** The table is created empty by a migration,
+   and is filled only by point 2's step, which runs after every migration. A value that has to name a
+   generation, such as the generation of an object frozen before this amendment
+   (OpenAgenticFramework#34), is written by a step that runs after `oaf-release-record` in the same
+   `migrate-api`, never inside a migration. This is the order the parked design got wrong: it had a
+   migration record the install's generation, which on an existing install does not exist until after
+   the migrations have run.
+4. **An image belongs to every generation whose descriptors name it.** One image digest can be named
+   by several generations (a release that changed only a platform package, or another engine), and a
+   generation names several images. The link is read from the descriptors and is never stored on the
+   image. Anything that keeps images per generation, such as a runner's list of admitted images, keys
+   on `(generation, image digest)`; a table keyed by the image digest alone cannot hold a second
+   generation and must not carry one.
+5. **Read operations** (section 2, `ToolsInternal`):
+
+   ```python
+   async def get_release_generation(self, ctx: TenantContext, generation: str) -> ReleaseGeneration:
+       """One stored generation; raises platform.internal when it is not stored."""
+
+   async def current_release_generation(self, ctx: TenantContext) -> ReleaseGeneration:
+       """The current generation; raises platform.unavailable when none is recorded."""
+   ```
+
+   `pin_tools` gains an optional argument, additive, used only by M15's call:
+
+   ```python
+   async def pin_tools(self, ctx: TenantContext, refs: list[ToolRef], package_version: str | None = None) -> list[PinnedTool]:
+       """With package_version, pins to that stored version of oaf/assistant; without it, as today."""
+   ```
+
+   `ReleaseGeneration(generation: str, engine_descriptors: list[EngineDescriptor], platform_packages:
+   list[PlatformPackage], recorded_at: datetime)` and `PlatformPackage(publisher: str, name: str,
+   version: str, identity_digest: str)` live in the kernel beside the shared pins. A run's
+   `PackagePin` for one of them is `package = "<publisher>/<name>"`, the version and the digest. Callers:
+   `oaf-orchestrator` (M9, at a run's claims) and `oaf-api` (M15, for the assistant's
+   definition), kinds `run` (own run), `session` and `api_key` for the operator's screens, none of them
+   tenant data. A stored generation the caller names and that is not there is a bug, not a state, so it
+   is `platform.internal`.
+6. **What this does not change.** Platform package installation and its refusals,
+   `package.version_conflict`, `pin_tools` for every caller but M15, `package_mounts` and retention are
+   untouched. No digest is
+   moved and nothing is deleted; when an old generation's packages and images may go is
+   OpenAgenticFramework#35.
+7. **Section 7 gains four names**, the last a negative control:
+   - `test_release_record_writes_the_generation_after_platform_install`;
+   - `test_a_release_with_the_same_engines_and_packages_writes_no_new_generation`;
+   - `test_release_record_fails_when_a_named_package_is_not_stored`, and no service starts;
+   - `test_no_migration_reads_release_generations`: no migration reads the table's rows (a select,
+     join or subquery on it); creating it and adding an index or constraint are allowed. A planted
+     migration that selects from it is the positive control. It guards the order, and passes with
+     nothing built; the first name in this list is the one that fails when the step is missing.
+8. **What must be added.** `oaf-api`: the table, `oaf-release-record` in `migrate-api` after
+   `oaf-platform-install`, the two read operations, `pin_tools`'s `package_version`, and the section 7 names with 0 skipped.
+   `oaf-kernel`: `ReleaseGeneration`. Glue: the compose generator runs the new step at the end of `migrate-api` and gives that service
+   `OAF_ENGINES_DESCRIPTOR`, as it already does the orchestrator. No change in
+   `oaf-box`, `oaf-engines` or the broker.

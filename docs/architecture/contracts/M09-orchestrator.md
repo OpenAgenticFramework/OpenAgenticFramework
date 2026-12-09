@@ -277,7 +277,8 @@ class Runs(Protocol):
         # Kinds: none (installation scope). Callers: oaf-api (M13).
     async def get_run_pins(self, ctx: TenantContext, run_id: str) -> RunPins:
         """The versions a run is pinned to; used by M10 (box start) and M18 (installation objects)."""
-        # Kinds: run (own run), session, api_key. Callers: oaf-runner, oaf-api (M18).
+        # Kinds: run (own run), session, api_key. Callers: oaf-runner, oaf-api (M18; M15 for its own run's
+        # release_generation, amended 2026-12-09, OpenAgenticFramework#33).
 ```
 
 ### Events
@@ -1351,6 +1352,7 @@ omitted and errors carry no data (6.10).
 | `run.run.queued` | `run_id`, `definition`, `trigger`, `parent_run_id`, `test` |
 | `run.run.starting` | `run_id`, `attempt`, `fencing` |
 | `run.run.started` | `run_id`, `box_id` |
+| `run.run.generation_assigned` (amended 2026-12-09, OpenAgenticFramework#33) | `run_id`, `release_generation`, `reason` (`first_claim` or `upgrade`) |
 | `run.run.waiting` | `run_id`, `wait_kind`, `pending_action_id?`, `wake_at?` |
 | `run.run.resumed` | `run_id`, `wait_kind`, `box_id` |
 | `run.run.paused` | `run_id`, `snapshot_file_id` (long-lived run, box destroyed, 6.6) |
@@ -3008,3 +3010,102 @@ The assistant starts or stops a published workflow's triggers through `workflows
    release manifest names that box release or newer as the workflow image. `StepAssignment` refuses an unknown key, so
    **`routes` is left off the wire when it is empty**: an older box then still runs every step it can
    run today, and only a step that names a connection, which fails today as well, is one it cannot read.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+**Who is affected, and why now.** Every install that is upgraded. A run's box image is resolved from
+the descriptor file this process loaded (section 2 *Engine descriptors*, S0-7) and its `oaf` package
+digests from M05's store. Those are two sources moved by two steps, and no transaction makes process
+state atomic with database state, so a run can record a pair the box refuses with `CodeMismatch`.
+M05 and M07 *Amendments (2026-12-09, OpenAgenticFramework#33)* store one release generation naming both
+halves. This amendment makes a run read both halves from it and from nothing else. Rulings **U6-7**
+and **U6-10**.
+
+1. **`RunPins.image_versions` gets a type** (section 2, `RunPins`). It was declared with none, and M10
+   already reads it through `get_run_pins`. It becomes `image_versions: dict[str, str]`: each key is
+   the box the run starts (`<engine_id>@<engine version>` for an engine box, the piece name for the
+   workflow and diagnostic images), each value that image's digest as `sha256:<64 lower-case hex>`.
+   Empty for a run that starts no box. Section 2's `runs` row has **no** `engine_image` column, and
+   none is added: `image_versions` is the field that says which image is a run's.
+2. **A run records its release generation, and its engine image and the assistant's package come from
+   that one read.** `RunPins` gains `release_generation: str | None` (`sha256:<64 lower-case hex>`,
+   `None` only until the run's first claim has written it). At the
+   start of the run's **first claim**, before it asks M15 for an assistant's definition and before it
+   records the run's pins ahead of `M10.start_box` (*Amendments (2026-11-20, oaf-orchestrator#6)* point
+   2), M9 reads `M05.current_release_generation` once and writes it on the run. From then on:
+   - the run's **engine image** comes from that generation's descriptors through `M07.get_engine_in`;
+     no descriptor file is read for a run;
+   - an **`oaf` pin with no recorded digest** (the assistant's `tool_pins`, M15 of the same date) gets
+     the digest that generation lists for that package and version;
+   - an **`oaf` pin a frozen object recorded with its digest**, and every pin of another publisher,
+     keeps that digest, as today. A frozen version naming an `oaf` version the generation does not list
+     still starts on its recorded digest; freezing it on its own generation is
+     OpenAgenticFramework#34.
+
+   The window between the image and the assistant's package closes because there is one read, not
+   because a read is wrapped tighter.
+   - **Why the first claim and not run creation.** A run queued before an upgrade and first claimed
+     after it then takes the new generation, whose image the new release's runner admits. Recording at
+     creation would give it the old image, which the runner refuses (`box.image_not_allowed`) until
+     M10 admits older generations' images. Moving the read to creation is OpenAgenticFramework#34,
+     together with that M10 change.
+   - **A first claim that ends early** (its claimant lost after the generation is written and before
+     the pins are) is finished by the next claim from the recorded generation, never from a newer
+     current one. Between the two writes `get_run_pins` answers the generation with `packages` and
+     `image_versions` empty.
+   - **A run with no recorded generation is treated as not yet first claimed**, whatever an
+     orchestrator from before this amendment did with it. Its next claim writes the current generation
+     and resolves its image and its assistant pins from it, replacing pins recorded before this
+     amendment. This happens only at the start of a claim, before any step of that claim runs, never
+     inside a step. For a run parked across the upgrade into this release that is the one time its pins can
+     change, and they change to a matching pair; today that run would start the new image with its old
+     package and fail with `CodeMismatch`. New services start only after `migrate-api` has finished, so
+     every claim by a new orchestrator finds the current generation recorded.
+   - **A run already claimed on a generation** keeps it across an upgrade, a first claim that ended
+     early included. If the new release no longer
+     admits that generation's image, its next box start fails with `box.image_not_allowed` until #34.
+     Today the same run starts the new image with its old package and fails with `CodeMismatch`; the
+     difference is that the refusal now names the cause.
+3. **Nothing that starts an engine box resolves from the file.** This covers every run that starts an
+   engine box, the assistant's included, and any check that starts one to test the install, such as an
+   upgrade self-check (M17 *Amendments (2026-12-09, OpenAgenticFramework#33)*). Such a check is a
+   run and is resolved like any run, so it tests the image and the package a
+   real run would get from the current generation, never a file-derived image beside a
+   generation-derived package. The workflow and diagnostic images are not engines and are not in the
+   descriptors; they keep today's source, the release's box-image pieces, and are recorded in
+   `image_versions` from it. Adding them to the generation is not part of this amendment.
+   - **Every assignment is recorded.** When a claim writes a run's generation, M9 emits
+     `run.run.generation_assigned` (section 4) with `run_id`, `release_generation` and `reason`
+     (`first_claim`, or `upgrade` for a run that had none from before this amendment), in the claim's
+     transaction. An operator can list which runs crossed the upgrade and which generation each got.
+4. **A claim after the pins are recorded re-resolves nothing.** It reads the recorded generation with `M05.get_release_generation`
+   and the recorded pins. `platform.internal` is the answer only when the recorded generation is not
+   stored. A newer current generation is **not** a reason to fail a claim: the run keeps its own. A
+   generation that names no `oaf/assistant`, or a copy that lacks a tool, is M15's
+   `platform.unavailable`, unchanged.
+5. **No release metadata answers what a build can do.** A generation is descriptors and digests only,
+   and M07's descriptor fields are unchanged (M07, same date, point 5). So a rule that has to know
+   whether the engine build that wrote a ledger entry reads `ToolResult.outcome_unknown` (the stored
+   `failed` rows written before *Amendments (2026-11-28, OpenAgenticFramework#629)*) cannot read it
+   from the release. That rule is not designed here. Whoever designs it defines where the answer comes
+   from, and it cannot be the release; a value the build itself reports when it completes the entry is
+   the likely source, which would need a box change this amendment does not make.
+6. **Section 4 gains** `run.run.generation_assigned`, with `run_id`, `release_generation` and `reason`.
+   **Section 7 gains six names**, the last two negative controls:
+   - `test_a_run_records_the_current_generation_at_its_first_claim_and_reads_both_halves_from_it`;
+   - `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`: the
+     process's loaded descriptors give the engine version a different image than the current
+     generation does, and the run starts the generation's;
+   - `test_a_claim_whose_recorded_generation_is_not_stored_fails_platform_internal`;
+   - `test_a_claim_of_a_run_on_an_older_generation_is_not_refused_platform_internal`, the control that
+     stops the guard above being widened over every run claimed before an upgrade. It asserts only that
+     the claim is not refused for being older; whether the runner still admits the image is M10's;
+   - `test_a_run_without_a_generation_gets_one_at_the_next_claim_boundary_and_the_event_names_it`;
+   - `test_a_frozen_pin_of_an_oaf_version_the_generation_does_not_list_still_starts_on_its_digest`, on a
+     generation whose image the runner admits; the
+     control that stops this amendment from changing a published agent before #34 does.
+7. **What must be added.** `oaf-kernel`: the type on `RunPins.image_versions` and
+   `RunPins.release_generation` (M10 imports the shared pins and does not redefine them).
+   `oaf-orchestrator`: the generation at the first claim, both halves read from it through
+   `M07.get_engine_in`, the claim's check, and the section 7 names with 0 skipped. No change in
+   `oaf-box`, `oaf-engines`, `oaf-ui` or the broker.

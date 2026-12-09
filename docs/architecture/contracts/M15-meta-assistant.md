@@ -1923,3 +1923,52 @@ audit log are enough notice.
 2. **Its secondary read**: the row `listRecipes`, `workflow.read`, bound to `catalogue`, as `listNodeKinds`.
 3. **The prompt.** The moved paragraphs leave both prompts. A run whose `tool_pins` carry `recipes.find` is served one line through the per-tool lines (*Amendments (2026-11-28, OpenAgenticFramework#653)* section 2): before it builds, changes, tests or repairs a workflow or agent, it calls `recipes.find` with what the person asked for and follows the recipe's steps and limits. The trigger is unconditional, on purpose: a condition such as "a node kind or tool new to this conversation" leaves gaps a model reasons its way through. **A run whose pins do not carry it** (started on a copy before 0.6.0, or an install whose box is not re-pinned yet) is served every recipe as text instead (`render_recipes`), so it keeps today's guidance, from the same source.
 4. **A copy without it** (`OPTIONAL_PACKAGE_TOOLS = {recipes.find}`). M15's `pin_package_tools` refuses an `oaf/assistant` copy whose manifest lacks a package tool (`platform.unavailable`), except a tool in this set. A run whose newest stored copy lacks `recipes.find` is pinned without it, its `platform_tools` lack it, and it is served the recipes as text (item 3). So an `oaf-api` that knows `recipes.find` still starts conversations on an install whose box carries an earlier copy. Every other package tool a copy lacks is still `platform.unavailable`.
+
+## Amendments (2026-12-09, OpenAgenticFramework#33)
+
+**Why this ships with the M05, M07 and M09 amendments of the same date.** Without it the contracts
+contradict each other. Section 2's `tool_pins` row has M15 answer the `oaf/assistant` identity digest
+from the installation's stored copy, while M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point
+2 has the run's release generation supply every `oaf` digest. Both cannot be true, and the contract
+checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
+
+1. **`tool_pins` carry no identity digest** (section 2, the `tool_pins` row; section 3 *The
+   `oaf/assistant` package*, rows *Pin* and *Freeze into the run*). M15 answers one `ToolPin` per
+   section 3 tool of `platform_tools`, naming package `oaf/assistant`, its version, the tool id and the
+   tool's schema version, and leaves `identity_digest` unset. M9 fills it from the run's
+   `release_generation`. `ToolPin.identity_digest` is already `str | None` (M09 section 2 *Shared
+   pins*), so the shape does not change; only who answers it does.
+2. **The version comes from the run's generation, not from the newest stored copy.** M15 reads the
+   run's `release_generation` with `M09.get_run_pins` (an internal call to `oaf-orchestrator`, as its
+   other M9 calls are, under the assistant run's own credential that `get_assistant_definition` is
+   called with) and the `oaf/assistant` version that
+   generation lists with `M05.get_release_generation`, and pins that version with
+   `M05.pin_tools(..., package_version=...)` (M05 *Amendments (2026-12-09, OpenAgenticFramework#33)*
+   point 5) instead of the newest stored copy (section 3, row *Pin*). M9 writes the generation on the
+   run at the start of the first claim, before it asks for the definition (M09, same date, point 2),
+   so `get_run_pins` already answers it. M15 still pins once, at the run's first definition, which is
+   the only time it calls `pin_tools`, and answers those pins unchanged at every later claim, as
+   section 2 says. One exception: a run first claimed before this amendment gets a generation at its
+   next claim (M09, same date, point 2), and that claim is treated as its first definition, so its pins
+   can change once, at the upgrade into this release. The current generation names the copy the release installed, which is the newest stored
+   one unless an operator installed a newer version by hand; then the run gets the release's copy,
+   which pairs with the release's image. When a queued run's pins are fixed is
+   OpenAgenticFramework#34's to state.
+3. **`platform.unavailable` keeps its meaning** (section 3 *Pin*): the run's generation names no
+   `oaf/assistant`, or that copy's manifest lacks a tool of `platform_tools`. A tool section 3 already
+   lets a copy lack (`recipes.find`, served as text) is still not a cause. It is never answered by
+   substituting another copy.
+4. **The fake** (section 6): `install_assistant_package(version, identity_digest)` gains a `generation`
+   argument naming the generation that lists that copy, and `script_run_generation(run_id,
+   generation)` records a scripted run's generation. A definition answers the version that run's
+   generation lists, and answers pins without a digest, so a test that expects M15 to supply one
+   fails.
+5. **Section 7.** `test_assistant_definition_pins_the_stored_assistant_package` keeps its name, drops
+   the digest from what it asserts, and now installs a newer `oaf/assistant` by hand first: the pins
+   name the version the run's generation lists, not the newer copy. New: `test_the_assistant_definition_answers_no_identity_digest`.
+   M15's answer leaves `identity_digest` unset on every pin, and the digest M9 fills is the one the
+   run's generation names. It is the negative control for the contradiction above: it fails if anyone
+   puts the digest back here.
+6. **What must be added.** `oaf-api`: `get_assistant_definition` answering pins without a digest and
+   taking the version from the run's generation, the section 7 names with 0 skipped, and the fake's
+   `generation` argument. `oaf-orchestrator`: fills the digest (M09's half). `oaf-kernel`: nothing.
