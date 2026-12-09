@@ -1352,7 +1352,7 @@ omitted and errors carry no data (6.10).
 | `run.run.queued` | `run_id`, `definition`, `trigger`, `parent_run_id`, `test` |
 | `run.run.starting` | `run_id`, `attempt`, `fencing` |
 | `run.run.started` | `run_id`, `box_id` |
-| `run.run.generation_assigned` (amended 2026-12-09, OpenAgenticFramework#33) | `run_id`, `release_generation`, `reason` (`first_claim` or `upgrade`) |
+| `run.run.generation_assigned` (amended 2026-12-09, OpenAgenticFramework#33 and #34) | `run_id`, `release_generation`, `reason` (`created`, or `first_claim` / `upgrade` for a run from before #34), `source` (`frozen` or `current`) |
 | `run.run.waiting` | `run_id`, `wait_kind`, `pending_action_id?`, `wake_at?` |
 | `run.run.resumed` | `run_id`, `wait_kind`, `box_id` |
 | `run.run.paused` | `run_id`, `snapshot_file_id` (long-lived run, box destroyed, 6.6) |
@@ -3109,3 +3109,71 @@ and **U6-10**.
    `oaf-orchestrator`: the generation at the first claim, both halves read from it through
    `M07.get_engine_in`, the claim's check, and the section 7 names with 0 skipped. No change in
    `oaf-box`, `oaf-engines`, `oaf-ui` or the broker.
+
+## Amendments (2026-12-09, OpenAgenticFramework#34)
+
+**Who is affected, and why now.** Every customer who upgrades an install with published agents or
+queued runs. *Amendments (2026-12-09, OpenAgenticFramework#33)* point 2 records a run's generation at
+its first claim, so a run queued before an upgrade and claimed after it takes the new release, and a
+run of a published version takes whatever release is current. M06 and M08 now freeze a version on its
+generation (their *Amendments (2026-12-09, OpenAgenticFramework#34)*), and M10 of the same date admits
+the images of stored older generations, so the read can move to where the run is made. Ruling
+**U6-11**.
+
+1. **A run's generation is fixed when the run is created** (section 2 *Runs*, `start_run`). In
+   `start_run`'s transaction, M9 writes `RunPins.release_generation`:
+   - for a run of a **frozen version or test snapshot** (agent or workflow), the object's own
+     `release_generation`, read with `M06.get_frozen` / `get_test_snapshot` or M08's. That is a read
+     `start_run` adds; the object is immutable, so reading it before the transaction is as good as
+     inside it, and the claim still reads the whole object as before;
+   - for a **quick agent's** child run, the parent workflow version's;
+   - for every **other** run (the assistant, a system task, a diagnostic run), one read of
+     `M05.current_release_generation`.
+
+   The idempotency key returns the run with the generation it was created with. From then on every
+   claim reads that generation and nothing else, so a run queued before an upgrade and claimed after it
+   resolves to the release it was created on. This supersedes the first-claim write of
+   *Amendments (2026-12-09, OpenAgenticFramework#33)* point 2 for every run created from this
+   amendment on. The rest of that point stands: the engine image from the generation through
+   `M07.get_engine_in`, an `oaf` pin with no digest filled from it, the pins recorded at the first claim
+   before `M10.start_box`.
+2. **The first claim derives the same pins whenever it happens.** Pins are still written at the first
+   claim, but every input is fixed: the generation, the frozen object's pins and engine version, and
+   M15's assistant pins, which name the version the run's generation lists (M15 *Amendments
+   (2026-12-09, OpenAgenticFramework#34)*). Only the workflow and diagnostic images still come from the
+   claiming release (*Amendments (2026-12-09, OpenAgenticFramework#33)* point 3; M08 of this date
+   point 3).
+3. **A frozen `oaf` pin now agrees with its generation.** A version published from this amendment on
+   pins its `oaf` tools from the generation it records, so both name the same digest. A backfilled
+   version (M06 point 2) may have pinned a digest its generation does not list; it keeps its recorded
+   digest, as *Amendments (2026-12-09, OpenAgenticFramework#33)* point 2 already says.
+4. **Runs from before this amendment.** A run created without a generation (by an orchestrator from
+   before this amendment) gets one at its next claim boundary, exactly as *Amendments (2026-12-09,
+   OpenAgenticFramework#33)* points 2 and 3 say, except that a run of a frozen object takes the
+   object's generation rather than the current one. A run that already has a generation keeps it.
+5. **Every assignment is recorded.** `run.run.generation_assigned` (section 4) gains the reason
+   `created`, emitted in `start_run`'s transaction; `first_claim` and `upgrade` remain only for point 4.
+   It gains `source`: `frozen` when the generation came from a frozen object, `current` when it came
+   from `current_release_generation`. With the event's time, the run history says which generation a
+   run resolved, from what and when.
+6. **A stored generation named by a run is never not found.** `start_run` answers `platform.internal`
+   when the frozen object's generation is not stored (M05 *Amendments (2026-12-09,
+   OpenAgenticFramework#33)* point 5), and `platform.unavailable` when no generation is current. A
+   frozen object whose engine version its own generation does not hold is `engine.not_found` at the
+   first claim, as for any engine resolution.
+7. **Section 7 gains four names**, the last a negative control:
+   - `test_a_run_of_a_published_version_records_the_versions_generation_not_the_current_one`;
+   - `test_a_quick_agents_child_run_records_the_parent_versions_generation`;
+   - `test_an_assistant_run_records_the_current_generation_at_creation`;
+   - `test_a_run_queued_before_an_upgrade_and_claimed_after_resolves_its_original_generation`: create a
+     run of a version and an assistant run on one generation, record a second as current, then claim
+     both. Each starts the first generation's image, and the assistant's pins name the first
+     generation's `oaf/assistant` version. It fails if the generation is read at claim time.
+
+   `test_a_run_records_the_current_generation_at_its_first_claim_and_reads_both_halves_from_it` (of
+   *Amendments (2026-12-09, OpenAgenticFramework#33)*) is renamed
+   `test_a_run_records_its_generation_at_creation_and_reads_both_halves_from_it`, and asserts the
+   generation is on the run before any claim.
+8. **What must be added.** `oaf-orchestrator`: the write in `start_run`, the event's new reason and
+   field, and the section 7 names with 0 skipped. `oaf-kernel`: nothing beyond M06 and M08's fields.
+   No change in `oaf-box`, `oaf-engines`, `oaf-ui` or the broker.
