@@ -88,15 +88,6 @@ docker compose logs api | grep 'email delivery'
 `GET $API/v1/operator/email-delivery` shows the settings and `last_test_ok`, the result of the last
 test.
 
-## Known problems in v2026.12.5
-
-- **The invitation email's link has no address**, only `/auth/invitation#token=...`. Put the UI's
-  address in front of it (`http://192.0.2.10:8080/auth/invitation#token=...`) to open it.
-- **The confirmation and reset links open the sign-in page.** Remove `/auth` from the link
-  (`.../verify-email#token=...`, `.../reset-password#token=...`) and it works.
-
-A later release fixes both.
-
 ## What sends email
 
 Once delivery is on:
