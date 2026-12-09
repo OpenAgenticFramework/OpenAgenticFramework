@@ -1430,3 +1430,31 @@ Section 7 gains, in `M08WorkflowsSuite`: `test_list_recipes_answers_the_kernel_s
 3. **An answer about the caller is not the node's.** M4 answering `platform.unavailable` or any `auth.*` code is raised as it came, never as `workflow.quick_agent_invalid`.
 
 Section 7: `test_publish_reuses_the_tested_quick_agent_engine` asserts the whole refusal on the newer pin.
+
+## Amendments (2026-12-09, OpenAgenticFramework#34)
+
+The owner's ruling on OpenAgenticFramework#34, the old keeps running, applies to a published workflow
+as to a published agent. This is the workflow half of M06 *Amendments (2026-12-09,
+OpenAgenticFramework#34)*. Ruling **U6-11**.
+
+1. **`FrozenWorkflow.release_generation: str | None`** (section 2; section 1 `workflow_versions` and
+   `workflow_test_snapshots`), set by `publishWorkflow` and `freeze_draft_for_test` from one read of
+   `M05.current_release_generation`, the same read whose descriptors check the draft's quick agents
+   (`quick_agent_engines`, P4S-39, through `M07.get_engine_in`). Backfilled by M06's
+   `oaf-frozen-generation-backfill`. `None` is never served: `get_frozen` answers `platform.internal` for
+   a row that still has none, and so does `get_test_snapshot`, as M06 point 1 does.
+2. **A run of a frozen graph or snapshot uses that generation** (M09 *Amendments (2026-12-09,
+   OpenAgenticFramework#34)*). A quick agent has no version of its own, so its child run takes the
+   generation of the workflow version or test snapshot it came from. A pinned agent version takes its own, as M06 records it, which may
+   differ from the workflow's.
+3. **The workflow box image is not covered, and this is a known gap.** `workflow_image_version` is frozen (section 2), but the
+   workflow image is not in a generation (M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point
+   3), so a workflow box still starts the running release's workflow image. Putting it in the
+   generation is a separate change and is not designed here. Until then an upgrade can change the
+   workflow executor under a published workflow, though never its graph, its pins or its agents' engines.
+4. **Section 7 gains two names**:
+   - `test_publish_records_the_current_generation_on_the_workflow_version`;
+   - `test_a_quick_agents_child_run_takes_the_workflow_versions_generation`.
+5. **What must be added.** `oaf-kernel`: the field (a minor). `oaf-api`: the column on both tables, the
+   two writes and the section 7 names with 0 skipped. No change in `oaf-box`, `oaf-engines` or the
+   broker.

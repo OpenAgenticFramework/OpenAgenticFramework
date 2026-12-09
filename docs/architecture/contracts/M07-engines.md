@@ -819,3 +819,13 @@ release generation; this amendment makes the descriptors readable from it. Rulin
 7. **What must be added.** `oaf-kernel`: the two `_in` forms and `DescriptorSet` (additive; the
    existing forms keep their signatures). `oaf-api`: the write of the descriptors (M05's half).
    `oaf-orchestrator`: every run-resolving call on the `_in` form. `oaf-engines`: nothing.
+
+## Amendments (2026-12-09, OpenAgenticFramework#34)
+
+1. **A draft is checked against the current generation, not the file** (*Amendments (2026-12-09,
+   OpenAgenticFramework#33)* point 1). `publishAgent`, `publishWorkflow` and their test snapshots check
+   a draft with `get_engine_in`, and pick a quick agent's newest minimal engine with `list_engines_in`,
+   over the descriptors of the generation they record (M06 and M08 *Amendments (2026-12-09,
+   OpenAgenticFramework#34)*), so the check and the frozen object name one release. No publish or test
+   snapshot reads the file. Ruling **U6-11**. Nothing
+   else in this contract changes on this date.

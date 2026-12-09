@@ -1972,3 +1972,23 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
 6. **What must be added.** `oaf-api`: `get_assistant_definition` answering pins without a digest and
    taking the version from the run's generation, the section 7 names with 0 skipped, and the fake's
    `generation` argument. `oaf-orchestrator`: fills the digest (M09's half). `oaf-kernel`: nothing.
+
+## Amendments (2026-12-09, OpenAgenticFramework#34)
+
+**The `tool_pins` promise is now true for a queued run** (section 2, the `tool_pins` row). That row
+says a long-lived run keeps the package it started with across an upgrade, but the pins are made at the
+first `get_assistant_definition`, which is the first claim, and a queued run has had no claim. M09
+*Amendments (2026-12-09, OpenAgenticFramework#34)* point 1 fixes the run's generation at creation, and
+*Amendments (2026-12-09, OpenAgenticFramework#33)* point 2 already takes the `oaf/assistant` version
+from the run's generation. So a run created before an upgrade and first claimed after it pins the
+version of the generation it was created on, the same version it would have pinned before the upgrade.
+This closes the question point 2 of that amendment left to OpenAgenticFramework#34. Ruling **U6-11**.
+
+1. **Nothing in M15's answer changes.** It still pins once, at the first definition, still answers no
+   digest, and still reads the version through `M09.get_run_pins` and `M05.get_release_generation`.
+2. **Section 7 gains** `test_a_queued_assistant_run_claimed_after_an_upgrade_pins_its_creation_generations_version`:
+   script a run's generation, install a newer `oaf/assistant` under a newer generation, then ask for
+   the definition. The pins name the first generation's version. It tests M15's lookup only; that the
+   generation is fixed at creation is M09's
+   `test_a_run_queued_before_an_upgrade_and_claimed_after_resolves_its_original_generation`.
+3. **What must be added.** `oaf-api`: the section 7 name with 0 skipped. Nothing else.

@@ -1227,3 +1227,64 @@ empty Run click, a schedule or a webhook, it has to use `SemClone` without anyon
    it to a step that runs after `oaf-release-record` in `migrate-api` (M05 *Amendments (2026-12-09,
    OpenAgenticFramework#33)* points 2 and 3), because on an existing install no generation row exists
    until the migrations have run. Nothing else in this contract changes on this date.
+
+## Amendments (2026-12-09, OpenAgenticFramework#34)
+
+**Who is affected, and why now.** Every customer who upgrades an install with published agents. A
+frozen version pins its tools (section 2, `FrozenAgent`) and names an engine id and version, but records
+no image: the image came from whatever release was running. So an upgrade changed what a published agent
+ran, and a version's pinned package could meet an image built for another box (`CodeMismatch`). The owner
+ruled on OpenAgenticFramework#34: the old keeps running. Moving a version forward is
+OpenAgenticFramework#35 and is not designed here. Ruling **U6-11**.
+
+1. **`FrozenAgent` records the release generation it was frozen against** (section 2; section 1
+   `agent_versions` and `agent_test_snapshots`). `FrozenAgent.release_generation: str | None`
+   (`sha256:<64 lower-case hex>`), immutable with the rest of the object. One identifier names that
+   release's engine descriptors and its `oaf` package digests together (M05 *Amendments (2026-12-09,
+   OpenAgenticFramework#33)* point 1), so the object needs no image digest of its own.
+   - **Set from one read.** `publishAgent` and `freeze_draft_for_test` read
+     `M05.current_release_generation` once, check the draft's engine and settings against that
+     generation's descriptors with `M07.get_engine_in` and `M07.validate_settings`, and record the same
+     generation. The check and the record cannot name two releases. This replaces M07 *Amendments
+     (2026-12-09, OpenAgenticFramework#33)* point 1's use of the descriptor file for checking a draft.
+   - **`None` is never served.** It exists only between the migration that adds the column and the
+     backfill below, while no service runs. `get_frozen` and `get_test_snapshot` answer
+     `platform.internal` for a row that still has none, so a missed backfill fails loudly instead of
+     falling back to the current release.
+2. **The backfill** (M05 *Amendments (2026-12-09, OpenAgenticFramework#33)* point 3; this module's
+   *Amendments (2026-12-09, OpenAgenticFramework#33)*). `oaf-frozen-generation-backfill` runs in
+   `migrate-api` after `oaf-release-record`. In one transaction it writes the current generation on every
+   `agent_versions`, `agent_test_snapshots`, `workflow_versions` and `workflow_test_snapshots` row whose
+   `release_generation` is null, and prints `frozen generation backfill: <n> rows -> <generation>`. A
+   second run finds nothing and prints `0 rows`. It exits non-zero when no generation is current, so no
+   service starts.
+   - **What the backfill value means.** Those versions were published before any generation was stored,
+     and every run of them has used the image of whichever release was running. Nothing records which
+     image an older release gave them, so the best value that exists is the release they are upgraded
+     into: the image their runs would get today anyway. From then on they stay on it.
+   - **The limit, stated plainly.** Such a version may have pinned an `oaf` package digest its backfilled
+     generation does not list. It keeps that digest (M09, same date, point 3), so if that package was
+     built for an older box it fails as it would without this amendment. Re-pinning it would change a
+     published version, which only OpenAgenticFramework#35's migration may do. Versions published from
+     this amendment on do not have this gap.
+3. **A run of a frozen version or snapshot uses that generation**, the old image and the old digests,
+   for as long as the version can start (M09 *Amendments (2026-12-09, OpenAgenticFramework#34)*). A newer
+   current generation changes nothing for it. This holds for runs started by a trigger, a schedule, a
+   webhook, a published workflow that pins the version and a parked conversation. One exception: a run
+   that already had a generation before this amendment keeps that one (M09, same date, point 4),
+   because its pins were resolved against it.
+4. **What this does not change.** No operation moves a version to another generation; that is #35.
+   Nothing is deleted: a generation that a version names stays stored (M05 *Amendments (2026-12-09,
+   OpenAgenticFramework#33)* point 6). Drafts are not frozen and keep checking against the current
+   generation.
+5. **Section 7 gains four names**, the last two negative controls:
+   - `test_publish_records_the_current_generation_and_checks_the_draft_against_it`;
+   - `test_a_test_snapshot_records_the_current_generation`;
+   - `test_a_version_published_before_an_upgrade_keeps_its_generation_after_it`: publish on one
+     generation, record a second as current, and `get_frozen` still answers the first;
+   - `test_a_frozen_row_without_a_generation_is_platform_internal_not_the_current_one`.
+6. **What must be added.** `oaf-kernel`: `FrozenAgent.release_generation` (a minor). `oaf-api`: the
+   column on both tables, `publishAgent` and `freeze_draft_for_test` recording it, the backfill step
+   (which also covers M08's two tables), and the section 7 names with 0 skipped. Glue: the compose
+   generator runs the backfill at the end of `migrate-api`, after `oaf-release-record`. No change in
+   `oaf-box`, `oaf-engines` or the broker.

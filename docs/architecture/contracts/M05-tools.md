@@ -1966,3 +1966,11 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    `oaf-kernel`: `ReleaseGeneration`. Glue: the compose generator runs the new step at the end of `migrate-api` and gives that service
    `OAF_ENGINES_DESCRIPTOR`, as it already does the orchestrator. No change in
    `oaf-box`, `oaf-engines` or the broker.
+
+## Amendments (2026-12-09, OpenAgenticFramework#34)
+
+1. **Two more callers of the generation reads** (*Amendments (2026-12-09, OpenAgenticFramework#33)*
+   point 5). `current_release_generation`: M06 and M08 in `oaf-api` (in-process), at publish and at a
+   test snapshot, and M09 at `start_run`. `get_release_generation`: `oaf-runner` (M10, internal
+   `ToolsInternalV1`, kind `run`), at `start_box` for the run's own generation. The answers and the
+   codes are unchanged. Ruling **U6-11**. Nothing else in this contract changes on this date.
