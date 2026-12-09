@@ -1270,7 +1270,9 @@ OpenAgenticFramework#35 and is not designed here. Ruling **U6-11**.
 3. **A run of a frozen version or snapshot uses that generation**, the old image and the old digests,
    for as long as the version can start (M09 *Amendments (2026-12-09, OpenAgenticFramework#34)*). A newer
    current generation changes nothing for it. This holds for runs started by a trigger, a schedule, a
-   webhook, a published workflow that pins the version and a parked conversation.
+   webhook, a published workflow that pins the version and a parked conversation. One exception: a run
+   that already had a generation before this amendment keeps that one (M09, same date, point 4),
+   because its pins were resolved against it.
 4. **What this does not change.** No operation moves a version to another generation; that is #35.
    Nothing is deleted: a generation that a version names stays stored (M05 *Amendments (2026-12-09,
    OpenAgenticFramework#33)* point 6). Drafts are not frozen and keep checking against the current

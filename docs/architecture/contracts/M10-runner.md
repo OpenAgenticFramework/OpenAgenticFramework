@@ -2229,8 +2229,8 @@ so after an upgrade a run can ask for an engine image the new release does not l
    - **The run's own, not any stored one.** An engine image another generation or the current release
      list names, and the run's generation does not, is `box.image_not_allowed`. That keeps a run from starting an image its pins were not
      resolved against.
-   - **No store is added.** The check reads the generation each time. A cache, if one is added, keys on
-     `(generation, image digest)` (*Amendments (2026-12-09, OpenAgenticFramework#33)*).
+   - **No store or cache is added.** The check reads the generation each time, so it always applies the
+     engine as well as the digest.
 2. **The image must still be present.** Nothing in an upgrade removes an older image, and nothing in
    this amendment pulls one. An admitted image the host does not hold fails as a missing image does
    today. When an old generation's images may be removed is OpenAgenticFramework#35.

@@ -3143,10 +3143,12 @@ the images of stored older generations, so the read can move to where the run is
    (2026-12-09, OpenAgenticFramework#34)*). Only the workflow and diagnostic images still come from the
    claiming release (*Amendments (2026-12-09, OpenAgenticFramework#33)* point 3; M08 of this date
    point 3).
-3. **A frozen `oaf` pin now agrees with its generation.** A version published from this amendment on
-   pins its `oaf` tools from the generation it records, so both name the same digest. A backfilled
-   version (M06 point 2) may have pinned a digest its generation does not list; it keeps its recorded
-   digest, as *Amendments (2026-12-09, OpenAgenticFramework#33)* point 2 already says.
+3. **A frozen `oaf` pin keeps its recorded digest.** Publish still pins tools as it does today, and
+   `oaf-release-record` makes the current generation list the digests the release installed, so a
+   version published on a release's own packages records pins its generation lists. A pin of a digest
+   its generation does not list (a backfilled version, M06 point 2, or a package an operator installed
+   by hand) keeps its recorded digest, as *Amendments (2026-12-09, OpenAgenticFramework#33)* point 2
+   already says. The generation never overrides a digest a frozen object recorded.
 4. **Runs from before this amendment.** A run created without a generation (by an orchestrator from
    before this amendment) gets one at its next claim boundary, exactly as *Amendments (2026-12-09,
    OpenAgenticFramework#33)* points 2 and 3 say, except that a run of a frozen object takes the
@@ -3155,8 +3157,8 @@ the images of stored older generations, so the read can move to where the run is
    it, so nothing can restore it.
 5. **Every assignment is recorded.** `run.run.generation_assigned` (section 4) gains the reason
    `created`, emitted in `start_run`'s transaction; `first_claim` and `upgrade` remain only for point 4.
-   It gains `source`: `frozen` when the generation came from a frozen object, `current` when it came
-   from `current_release_generation`. With the event's time, the run history says which generation a
+   It gains `source`: `frozen` when the generation came from a frozen object, a quick agent's parent
+   version or snapshot included, `current` when it came from `current_release_generation`. With the event's time, the run history says which generation a
    run resolved, from what and when.
 6. **A stored generation named by a run is never not found.** `start_run` answers `platform.internal`
    when the frozen object's generation is not stored (M05 *Amendments (2026-12-09,
@@ -3164,11 +3166,13 @@ the images of stored older generations, so the read can move to where the run is
    frozen object whose engine version its own generation does not hold is `engine.not_found` at the
    first claim, as for any engine resolution.
 7. **Section 7 gains five names**, the last two negative controls:
-   - `test_a_run_of_a_published_version_records_the_versions_generation_not_the_current_one`;
+   - `test_a_run_of_a_published_version_records_the_versions_generation_not_the_current_one`: publish on
+     one generation, record a second as current, then start and claim a run. It records the first and
+     starts the first generation's image;
    - `test_a_quick_agents_child_run_records_the_parent_versions_generation`;
    - `test_an_assistant_run_records_the_current_generation_at_creation`;
-   - `test_a_run_queued_before_an_upgrade_and_claimed_after_resolves_its_original_generation`: create a
-     run of a version and an assistant run on one generation, record a second as current, then claim
+   - `test_a_run_queued_before_an_upgrade_and_claimed_after_resolves_its_original_generation`: on one
+     generation, publish a version and create a run of it and an assistant run, record a second as current, then claim
      both. Each starts the first generation's image, and the assistant's pins name the first
      generation's `oaf/assistant` version. It fails if the generation is read at claim time;
    - `test_a_replayed_start_after_an_upgrade_returns_the_run_on_its_original_generation`: the same
