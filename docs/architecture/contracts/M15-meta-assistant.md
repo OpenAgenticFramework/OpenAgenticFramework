@@ -1941,11 +1941,13 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
 2. **The version comes from the run's generation, not from the newest stored copy.** M15 reads the
    run's `release_generation` with `M09.get_run_pins` (own run) and the `oaf/assistant` version that
    generation lists with `M05.get_release_generation`, and takes the schema versions from that copy's
-   manifest. A run created while a generation is current gets that generation's copy, which is the
-   newest stored one, so nothing changes for a new run. When a queued run's definition is first read
-   is OpenAgenticFramework#34's to state.
+   manifest. The current generation names the copy the release installed, which is the newest stored
+   one unless an operator installed a newer version by hand; then the run gets the release's copy,
+   which pairs with the release's image. When a queued run's pins are fixed is
+   OpenAgenticFramework#34's to state.
 3. **`platform.unavailable` keeps its meaning** (section 3 *Pin*): the run's generation names no
-   `oaf/assistant`, or that copy's manifest lacks a tool of `platform_tools`. It is never answered by
+   `oaf/assistant`, or that copy's manifest lacks a tool of `platform_tools`. A tool section 3 already
+   lets a copy lack (`recipes.find`, served as text) is still not a cause. It is never answered by
    substituting another copy.
 4. **The fake** (section 6): `install_assistant_package(version, identity_digest)` gains a `generation`
    argument, and a scripted definition answers pins without a digest, so a test that expects M15 to

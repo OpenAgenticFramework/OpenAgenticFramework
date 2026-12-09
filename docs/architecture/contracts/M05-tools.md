@@ -1892,7 +1892,8 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    - **The key is a content digest**: `sha256:<64 lower-case hex>` over the canonical JSON of the
      descriptors and the sorted package list together. Two releases that ship the same engines and the
      same platform packages are the same generation, so a release that changes neither writes no new
-     row. That is the gate's `covers: nothing` case (U6-6), answered by the data.
+     row. A release that changes only a platform package writes a new one, even when the gate's line
+     says `covers: nothing` (U6-6), which watches images only.
    - **A row is immutable.** It is inserted once and never updated, except that `is_current` moves.
      A release with different descriptors or packages is a different generation by construction.
 2. **The release writes it, not `oaf-platform-install`.** `migrate-api` runs, in this order: the schema
@@ -1929,7 +1930,7 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
 
    `ReleaseGeneration(generation: str, engine_descriptors: list[EngineDescriptor], platform_packages:
    list[PackagePin], recorded_at: datetime)` lives in the kernel beside the shared pins. Callers:
-   `oaf-orchestrator` (M9, at run creation and claim) and `oaf-api` (M15, for the assistant's
+   `oaf-orchestrator` (M9, at a run's claims) and `oaf-api` (M15, for the assistant's
    definition), kinds `run` (own run), `session` and `api_key` for the operator's screens, none of them
    tenant data. A stored generation the caller names and that is not there is a bug, not a state, so it
    is `platform.internal`.
@@ -1941,9 +1942,9 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    - `test_release_record_writes_the_generation_after_platform_install`;
    - `test_a_release_with_the_same_engines_and_packages_writes_no_new_generation`;
    - `test_release_record_fails_when_a_named_package_is_not_stored`, and no service starts;
-   - `test_no_migration_reads_release_generations`: every migration file is read and none names the
-     table except the one that creates it, with a planted migration that reads it as the positive
-     control.
+   - `test_no_migration_reads_release_generations`: no migration reads the table's rows (a select,
+     join or subquery on it); creating it and adding an index or constraint are allowed. A planted
+     migration that selects from it is the positive control.
 8. **What must be added.** `oaf-api`: the table, `oaf-release-record` in `migrate-api` after
    `oaf-platform-install`, the two read operations and the section 7 names with 0 skipped.
    `oaf-kernel`: `ReleaseGeneration`. Glue: the compose generator runs the new step at the end of `migrate-api` and gives that service

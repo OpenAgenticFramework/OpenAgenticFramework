@@ -3027,17 +3027,27 @@ and **U6-10**.
    Empty for a run that starts no box. Section 2's `runs` row has **no** `engine_image` column, and
    none is added: `image_versions` is the field that says which image is a run's.
 2. **A run records its release generation, and both halves come from that one read.** `RunPins` gains
-   `release_generation: str` (`sha256:<64 lower-case hex>`). `start_run` reads
-   `M05.current_release_generation` once and writes the result in the transaction that creates the
-   `runs` row. From then on, the run's image comes from that generation's descriptors through
+   `release_generation: str` (`sha256:<64 lower-case hex>`). M9 reads
+   `M05.current_release_generation` once, at the run's **first claim**, where it already records the
+   run's pins before `M10.start_box` (*Amendments (2026-11-20, oaf-orchestrator#6)* point 2), and
+   writes it with them. From then on, the run's image comes from that generation's descriptors through
    `M07.get_engine_in`, and every `oaf` package digest from that generation's package list, filled
    into `RunPins.packages` and the box's `PackagePin` when they are built. No descriptor file is read
    and no "newest stored copy" is looked up for a run. The window closes because there is one read,
    not because a read is wrapped tighter. Package pins of other publishers keep the digest the frozen
    object recorded, as today.
-   - **Until OpenAgenticFramework#34**, every run takes the current generation at creation, a run of
-     a published version included. That is what happens today, minus the race: freezing a version on
-     its own generation is #34.
+   - **Why the first claim and not run creation.** A run queued before an upgrade and first claimed
+     after it then takes the new generation, whose image the new release's runner admits. Recording at
+     creation would give it the old image, which the runner refuses (`box.image_not_allowed`) until
+     M10 admits older generations' images. Moving the read to creation, and freezing a published
+     version on its own generation, is OpenAgenticFramework#34, together with that M10 change.
+   - **No run is created or claimed between the release steps.** Services wait for `migrate-api` to
+     finish, so nothing reads the current generation while `oaf-platform-install` has stored a package
+     that `oaf-release-record` has not yet recorded.
+   - **A run already claimed before an upgrade** keeps its generation. If the new release no longer
+     admits that generation's image, its next box start fails with `box.image_not_allowed` until #34.
+     Today the same run starts the new image with its old package and fails with `CodeMismatch`; the
+     difference is that the refusal now names the cause.
 3. **Nothing that starts a box on the install's behalf resolves from the file.** This covers every
    kind of run, the diagnostic task, and any check that starts a box to test the install, such as an
    upgrade self-check (M17 *Amendments (2026-12-09, OpenAgenticFramework#33)*). Such a check creates
@@ -3046,7 +3056,8 @@ and **U6-10**.
    generation-derived package.
 4. **A claim re-resolves nothing.** It reads the recorded generation with `M05.get_release_generation`
    and the recorded pins. `platform.internal` is the answer when the recorded generation is not stored,
-   or when the definition names a platform package, version or tool that generation does not hold. A
+   or when the definition names an `oaf` package or version that generation does not list. (A tool
+   missing from that copy is M15's `platform.unavailable`, unchanged.) A
    newer current generation is **not** a reason to fail a claim: the run keeps its own.
 5. **No release metadata answers what a build can do.** A generation is descriptors and digests only,
    and M07's descriptor fields are unchanged (M07, same date, point 5). So a rule that has to know
@@ -3054,15 +3065,18 @@ and **U6-10**.
    `failed` rows written before *Amendments (2026-11-28, OpenAgenticFramework#629)*) cannot read it
    from the release. It is answered by what the build itself reports when it completes the entry,
    stored on the `operation_ledger` row, with an absent value meaning a build from before the field.
-   That rule is not built here; this point only fixes where its answer comes from.
+   That rule and its field are not defined here: whoever designs it adds the field to what the box
+   reports on completion. This point only rules out the release as the source.
 6. **Section 7 gains four names**, the last two negative controls:
    - `test_a_run_records_the_current_generation_and_reads_both_halves_from_it`;
-   - `test_a_descriptor_file_replaced_under_a_live_orchestrator_changes_no_runs_pair`;
-   - `test_a_claim_whose_definition_names_a_tool_the_generation_lacks_fails_platform_internal`;
+   - `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`: the
+     process's loaded descriptors give the engine version a different image than the current
+     generation does, and the run starts the generation's;
+   - `test_a_claim_whose_definition_names_a_package_version_the_generation_lacks_fails_platform_internal`;
    - `test_a_claim_of_a_run_on_an_older_generation_does_not_fail`, the control that stops the guard
      above being widened over every run created before an upgrade.
 7. **What must be added.** `oaf-kernel`: the type on `RunPins.image_versions` and
    `RunPins.release_generation` (M10 imports the shared pins and does not redefine them).
-   `oaf-orchestrator`: the generation at `start_run`, both halves read from it through
+   `oaf-orchestrator`: the generation at the first claim, both halves read from it through
    `M07.get_engine_in`, the claim's check, and the section 7 names with 0 skipped. No change in
    `oaf-box`, `oaf-engines`, `oaf-ui` or the broker.
