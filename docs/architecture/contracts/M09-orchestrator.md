@@ -1352,6 +1352,7 @@ omitted and errors carry no data (6.10).
 | `run.run.queued` | `run_id`, `definition`, `trigger`, `parent_run_id`, `test` |
 | `run.run.starting` | `run_id`, `attempt`, `fencing` |
 | `run.run.started` | `run_id`, `box_id` |
+| `run.run.generation_assigned` (amended 2026-12-09, OpenAgenticFramework#33) | `run_id`, `release_generation`, `reason` (`first_claim` or `upgrade`) |
 | `run.run.waiting` | `run_id`, `wait_kind`, `pending_action_id?`, `wake_at?` |
 | `run.run.resumed` | `run_id`, `wait_kind`, `box_id` |
 | `run.run.paused` | `run_id`, `snapshot_file_id` (long-lived run, box destroyed, 6.6) |
@@ -3055,7 +3056,8 @@ and **U6-10**.
    - **A run with no recorded generation is treated as not yet first claimed**, whatever an
      orchestrator from before this amendment did with it. Its next claim writes the current generation
      and resolves its image and its assistant pins from it, replacing pins recorded before this
-     amendment. For a run parked across the upgrade into this release that is the one time its pins can
+     amendment. This happens only at the start of a claim, before any step of that claim runs, never
+     inside a step. For a run parked across the upgrade into this release that is the one time its pins can
      change, and they change to a matching pair; today that run would start the new image with its old
      package and fail with `CodeMismatch`. New services start only after `migrate-api` has finished, so
      every claim by a new orchestrator finds the current generation recorded.
@@ -3072,6 +3074,10 @@ and **U6-10**.
    generation-derived package. The workflow and diagnostic images are not engines and are not in the
    descriptors; they keep today's source, the release's box-image pieces, and are recorded in
    `image_versions` from it. Adding them to the generation is not part of this amendment.
+   - **Every assignment is recorded.** When a claim writes a run's generation, M9 emits
+     `run.run.generation_assigned` (section 4) with `run_id`, `release_generation` and `reason`
+     (`first_claim`, or `upgrade` for a run that had none from before this amendment), in the claim's
+     transaction. An operator can list which runs crossed the upgrade and which generation each got.
 4. **A claim after the pins are recorded re-resolves nothing.** It reads the recorded generation with `M05.get_release_generation`
    and the recorded pins. `platform.internal` is the answer only when the recorded generation is not
    stored. A newer current generation is **not** a reason to fail a claim: the run keeps its own. A
@@ -3084,7 +3090,8 @@ and **U6-10**.
    from the release. That rule is not designed here. Whoever designs it defines where the answer comes
    from, and it cannot be the release; a value the build itself reports when it completes the entry is
    the likely source, which would need a box change this amendment does not make.
-6. **Section 7 gains five names**, the last two negative controls:
+6. **Section 4 gains** `run.run.generation_assigned`, with `run_id`, `release_generation` and `reason`.
+   **Section 7 gains six names**, the last two negative controls:
    - `test_a_run_records_the_current_generation_at_its_first_claim_and_reads_both_halves_from_it`;
    - `test_a_run_starts_the_generations_image_when_the_loaded_descriptors_name_another`: the
      process's loaded descriptors give the engine version a different image than the current
@@ -3093,6 +3100,7 @@ and **U6-10**.
    - `test_a_claim_of_a_run_on_an_older_generation_is_not_refused_platform_internal`, the control that
      stops the guard above being widened over every run claimed before an upgrade. It asserts only that
      the claim is not refused for being older; whether the runner still admits the image is M10's;
+   - `test_a_run_without_a_generation_gets_one_at_the_next_claim_boundary_and_the_event_names_it`;
    - `test_a_frozen_pin_of_an_oaf_version_the_generation_does_not_list_still_starts_on_its_digest`, on a
      generation whose image the runner admits; the
      control that stops this amendment from changing a published agent before #34 does.
