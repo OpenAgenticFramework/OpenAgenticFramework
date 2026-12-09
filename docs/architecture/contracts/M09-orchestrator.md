@@ -3126,7 +3126,7 @@ the images of stored older generations, so the read can move to where the run is
      `release_generation`, read with `M06.get_frozen` / `get_test_snapshot` or M08's. That is a read
      `start_run` adds; the object is immutable, so reading it before the transaction is as good as
      inside it, and the claim still reads the whole object as before;
-   - for a **quick agent's** child run, the parent workflow version's;
+   - for a **quick agent's** child run, that of the workflow version or test snapshot it came from;
    - for every **other** run (the assistant, a system task, a diagnostic run), one read of
      `M05.current_release_generation`.
 
@@ -3151,6 +3151,8 @@ the images of stored older generations, so the read can move to where the run is
    before this amendment) gets one at its next claim boundary, exactly as *Amendments (2026-12-09,
    OpenAgenticFramework#33)* points 2 and 3 say, except that a run of a frozen object takes the
    object's generation rather than the current one. A run that already has a generation keeps it.
+   These runs are the only ones that do not keep the release they were created on: nothing recorded
+   it, so nothing can restore it.
 5. **Every assignment is recorded.** `run.run.generation_assigned` (section 4) gains the reason
    `created`, emitted in `start_run`'s transaction; `first_claim` and `upgrade` remain only for point 4.
    It gains `source`: `frozen` when the generation came from a frozen object, `current` when it came
@@ -3161,14 +3163,17 @@ the images of stored older generations, so the read can move to where the run is
    OpenAgenticFramework#33)* point 5), and `platform.unavailable` when no generation is current. A
    frozen object whose engine version its own generation does not hold is `engine.not_found` at the
    first claim, as for any engine resolution.
-7. **Section 7 gains four names**, the last a negative control:
+7. **Section 7 gains five names**, the last two negative controls:
    - `test_a_run_of_a_published_version_records_the_versions_generation_not_the_current_one`;
    - `test_a_quick_agents_child_run_records_the_parent_versions_generation`;
    - `test_an_assistant_run_records_the_current_generation_at_creation`;
    - `test_a_run_queued_before_an_upgrade_and_claimed_after_resolves_its_original_generation`: create a
      run of a version and an assistant run on one generation, record a second as current, then claim
      both. Each starts the first generation's image, and the assistant's pins name the first
-     generation's `oaf/assistant` version. It fails if the generation is read at claim time.
+     generation's `oaf/assistant` version. It fails if the generation is read at claim time;
+   - `test_a_replayed_start_after_an_upgrade_returns_the_run_on_its_original_generation`: the same
+     idempotency key, sent again after a second generation is current, answers the first run, still on
+     the first generation, and emits no second `run.run.generation_assigned`.
 
    `test_a_run_records_the_current_generation_at_its_first_claim_and_reads_both_halves_from_it` (of
    *Amendments (2026-12-09, OpenAgenticFramework#33)*) is renamed

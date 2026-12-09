@@ -1988,5 +1988,7 @@ This closes the question point 2 of that amendment left to OpenAgenticFramework#
    digest, and still reads the version through `M09.get_run_pins` and `M05.get_release_generation`.
 2. **Section 7 gains** `test_a_queued_assistant_run_claimed_after_an_upgrade_pins_its_creation_generations_version`:
    script a run's generation, install a newer `oaf/assistant` under a newer generation, then ask for
-   the definition. The pins name the first generation's version.
+   the definition. The pins name the first generation's version. It tests M15's lookup only; that the
+   generation is fixed at creation is M09's
+   `test_a_run_queued_before_an_upgrade_and_claimed_after_resolves_its_original_generation`.
 3. **What must be added.** `oaf-api`: the section 7 name with 0 skipped. Nothing else.

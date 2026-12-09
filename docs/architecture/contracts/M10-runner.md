@@ -2216,16 +2216,18 @@ here so the kernel can copy the type verbatim.
 so after an upgrade a run can ask for an engine image the new release does not list in
 `OAF_ALLOWED_BOX_IMAGES`, and `start_box` refuses it with `box.image_not_allowed`. Ruling **U6-11**.
 
-1. **`start_box` admits an image named by the run's own generation** (section 2, the image rule;
-   section 6). An image is admitted when it is in the release's `OAF_ALLOWED_BOX_IMAGES`, as today, or
-   when the run's `release_generation`, read with `M09.get_run_pins`, is stored and its descriptors
-   (`M05.get_release_generation`) name that digest for the box's engine. Nothing else admits an image.
+1. **An engine box is admitted by the run's own generation** (section 2, the image rule; section 6).
+   For an engine box of a run with a `release_generation` (read with `M09.get_run_pins`), the image is
+   admitted exactly when that generation is stored and its descriptors (`M05.get_release_generation`)
+   name that digest for the box's engine. The release's `OAF_ALLOWED_BOX_IMAGES` does not admit it on
+   its own. The release list still decides the workflow and diagnostic images, which are in no
+   generation, and an engine box of a run with no generation yet. Nothing else admits an image.
    - **Why this is safe.** A generation row is written only by the release step and never changed (M05
      *Amendments (2026-12-09, OpenAgenticFramework#33)* point 1), so a digest it names was a platform
      image of some release. The run names the generation, never the image's source, and a tenant can
      bring neither.
-   - **The run's own, not any stored one.** An image another generation names, and the run's does not,
-     is still `box.image_not_allowed`. That keeps a run from starting an image its pins were not
+   - **The run's own, not any stored one.** An engine image another generation or the current release
+     list names, and the run's generation does not, is `box.image_not_allowed`. That keeps a run from starting an image its pins were not
      resolved against.
    - **No store is added.** The check reads the generation each time. A cache, if one is added, keys on
      `(generation, image digest)` (*Amendments (2026-12-09, OpenAgenticFramework#33)*).
@@ -2234,6 +2236,7 @@ so after an upgrade a run can ask for an engine image the new release does not l
    today. When an old generation's images may be removed is OpenAgenticFramework#35.
 3. **Section 7 gains two names**, the second a negative control:
    - `test_start_box_admits_an_image_the_runs_generation_names_when_the_release_list_does_not`;
-   - `test_start_box_refuses_an_image_only_another_generation_names`.
+   - `test_start_box_refuses_an_engine_image_the_runs_generation_does_not_name`, with that image in both
+     another stored generation and the release list.
 4. **What must be added.** `oaf-runner`: the check, the two calls, the fake's rule (section 6) and the
    section 7 names with 0 skipped. No change in `oaf-box`, `oaf-engines` or the broker's routes.

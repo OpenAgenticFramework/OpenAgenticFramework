@@ -1442,15 +1442,16 @@ OpenAgenticFramework#34)*. Ruling **U6-11**.
    `M05.current_release_generation`, the same read whose descriptors check the draft's quick agents
    (`quick_agent_engines`, P4S-39, through `M07.get_engine_in`). Backfilled by M06's
    `oaf-frozen-generation-backfill`. `None` is never served: `get_frozen` answers `platform.internal` for
-   a row that still has none, as M06 point 1 does.
+   a row that still has none, and so does `get_test_snapshot`, as M06 point 1 does.
 2. **A run of a frozen graph or snapshot uses that generation** (M09 *Amendments (2026-12-09,
    OpenAgenticFramework#34)*). A quick agent has no version of its own, so its child run takes the
-   workflow version's generation. A pinned agent version takes its own, as M06 records it, which may
+   generation of the workflow version or test snapshot it came from. A pinned agent version takes its own, as M06 records it, which may
    differ from the workflow's.
-3. **The workflow box image is not covered.** `workflow_image_version` is frozen (section 2), but the
+3. **The workflow box image is not covered, and this is a known gap.** `workflow_image_version` is frozen (section 2), but the
    workflow image is not in a generation (M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point
    3), so a workflow box still starts the running release's workflow image. Putting it in the
-   generation is a separate change and is not designed here.
+   generation is a separate change and is not designed here. Until then an upgrade can change the
+   workflow executor under a published workflow, though never its graph, its pins or its agents' engines.
 4. **Section 7 gains two names**:
    - `test_publish_records_the_current_generation_on_the_workflow_version`;
    - `test_a_quick_agents_child_run_takes_the_workflow_versions_generation`.

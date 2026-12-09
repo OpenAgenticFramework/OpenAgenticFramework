@@ -1259,9 +1259,14 @@ OpenAgenticFramework#35 and is not designed here. Ruling **U6-11**.
    second run finds nothing and prints `0 rows`. It exits non-zero when no generation is current, so no
    service starts.
    - **What the backfill value means.** Those versions were published before any generation was stored,
-     and every run of them since has used the running release's image. The generation of the release they
-     are upgraded into is that image, so it is what they already run, and from now on they stay on it.
-     Nothing records what an older release gave them, so nothing better can be written.
+     and every run of them has used the image of whichever release was running. Nothing records which
+     image an older release gave them, so the best value that exists is the release they are upgraded
+     into: the image their runs would get today anyway. From then on they stay on it.
+   - **The limit, stated plainly.** Such a version may have pinned an `oaf` package digest its backfilled
+     generation does not list. It keeps that digest (M09, same date, point 3), so if that package was
+     built for an older box it fails as it would without this amendment. Re-pinning it would change a
+     published version, which only OpenAgenticFramework#35's migration may do. Versions published from
+     this amendment on do not have this gap.
 3. **A run of a frozen version or snapshot uses that generation**, the old image and the old digests,
    for as long as the version can start (M09 *Amendments (2026-12-09, OpenAgenticFramework#34)*). A newer
    current generation changes nothing for it. This holds for runs started by a trigger, a schedule, a
