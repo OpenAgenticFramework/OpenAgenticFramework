@@ -21,6 +21,29 @@ el trabajo, las claves y los costos de un equipo, y separados de los de los dem�
 - **Eliminar el espacio de trabajo.** Una persona propietaria puede elegir **Eliminar el espacio de
   trabajo** en **Eliminar este espacio de trabajo** y escribir su nombre para confirmar.
 
+## Tu contraseña
+
+- **Cámbiala.** En el menú de cuenta, arriba a la derecha, elige **Tu cuenta** y luego
+  **Cambiar contraseña**.
+  Escribe tu contraseña actual y la nueva dos veces (al menos 12 caracteres). Si usas verificación en
+  dos pasos, agrega el código de tu app. Sigues con la sesión abierta aquí; en los demás dispositivos
+  se cierra.
+- **¿La olvidaste?** Usa **¿Olvidaste tu contraseña?** en la pantalla de inicio de sesión. Si este
+  servidor no puede enviar correos, pide a un administrador de tu espacio de trabajo que la
+  restablezca.
+
+## Restablecer la contraseña de un miembro
+
+Los administradores y propietarios pueden restablecer la contraseña de un miembro con un rol menor:
+**Personas → Miembros → Restablecer contraseña**. Si el servidor envía correos, el miembro recibe un
+enlace. Si no puede, ves el enlace una sola vez: pásaselo tú. Funciona una vez, durante 24 horas, y
+abre una pantalla donde elige una contraseña nueva. Su contraseña anterior sigue funcionando hasta
+entonces.
+
+El restablecimiento se rechaza para un miembro que usa verificación en dos pasos, que también
+pertenece a otro espacio de trabajo o que administra el servidor. Conserva su verificación en dos
+pasos en cualquier caso.
+
 ## Estados que puedes ver
 
 - **(en preparación)** junto al nombre: el espacio de trabajo aún se está preparando. Puedes mirar;

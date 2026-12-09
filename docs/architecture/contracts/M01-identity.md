@@ -946,6 +946,7 @@ request's scheme or `X-Forwarded-Proto`, and `auth_health().plain_http` raises t
 | POST | `/v1/me/two-factor` | `startTwoFactorEnrollment` | — | `{otpauth_uri, enrollment_id}` (shown once) | `auth.two_factor_already_enrolled` | `session` |
 | POST | `/v1/me/two-factor/confirmation` | `confirmTwoFactorEnrollment` | `{enrollment_id, code}` | 204 | `auth.second_factor_invalid` | `session` |
 | DELETE | `/v1/me/two-factor` | `removeTwoFactor` | `{code}` | 204 | `auth.two_factor_required_for_role` (always for the operator and for an owner of a publisher tenant in any state, suspended included, answered by A153; accepted 2026-11-05, oaf-api#228, PR #265), `auth.second_factor_invalid` | `session` |
+| POST | `/v1/me/password` | `changePassword` | `{current_password, new_password, code?}` (`code` required when the user has an enrolled `two_factor` row) | 204; the new password, burning the user's unused `password_reset` and `verify_email` tokens, closing their pending `second_factor_attempts`, revoking every **other** refresh family of the user with its sessions (the caller's family stays) and the audit entry `identity.user.password_changed` (caller's tenant stream, no value) commit together; a failed audit write rolls it back and answers `platform.unavailable` (amended 2026-12-09) | `auth.unauthenticated` (not a live session), `auth.current_password_invalid` (400; also a user with no password; audited as `login_failed` with that reason), `auth.weak_password`, `request.validation` (over 256 code points), `auth.second_factor_invalid` (code missing or wrong; counted as every code check is) | `session` (served by `oaf-auth`, forwarded as `/v1/me/two-factor` is; not †) |
 
 **Members, invitations, teams, sharing** (tenant from the credential)
 
@@ -1028,6 +1029,7 @@ pattern, ruling R10):
 | Code | Status | en | es |
 |---|---|---|---|
 | `auth.invalid_credentials` | 401 | The email or password is wrong. | El correo o la contraseña no son correctos. |
+| `auth.current_password_invalid` | 400 | Your current password is not right. | Tu contraseña actual no es correcta. |
 | `auth.email_not_verified` | 403 | Confirm your email address first. We sent you a link. | Primero confirma tu dirección de correo. Te enviamos un enlace. |
 | `auth.invitation_code_invalid` | 400 | That code did not work. Check the email, password and code, or ask for a new invite. | Ese código no funcionó. Revisa el correo, la contraseña y el código, o pide una nueva invitación. |
 | `auth.signup_closed` | 403 | Sign-up on this server is by invitation only. | En este servidor solo te puedes registrar con una invitación. |
@@ -2011,3 +2013,25 @@ M08 amendments of this date, P4S-40). M1's part:
    does. Section 2 gains `invitations.code_hash`, `invitations.code_guesses` and the definer
    `oaf.take_invitation_code_guess`, executable by oaf-auth only (migration 0049). Tests in
    `tests/m01/test_invitation_code.py`.
+
+## Amendments (2026-12-09, change and reset password)
+
+1. **A signed-in user can change their password** (section 3, *The signed-in user*). Before this, a
+   password changed only through an emailed reset, so an install without email had no way at all.
+   `changePassword` takes the current password, the new one and, for a user with two-factor, a
+   current code, the same check `removeTwoFactor` makes. It is served by `oaf-auth` because
+   `users.password_hash` is `oaf_auth`'s to write; no grant changes. The other sign-ins of the user
+   are signed out and the one making the change stays: it has just proven the password, and signing it
+   out too would only send the person back to the sign-in screen. New reason code
+   `auth.current_password_invalid` (400, not 401: the caller is signed in, and a 401 reads to a client
+   as a dead session). Tests in `tests/m01/test_change_password.py`.
+2. **Admin reset without email is `createPasswordResetLink`, unchanged.** A workspace `admin` or
+   `owner` resets a member ranked strictly below them; the installation operator does not reset other
+   people's passwords (their own recovery is `oaf-admin setup-link`), because the operator is not a
+   workspace role and M01 gives the operator no reach into a workspace's members. With delivery off
+   the admin is handed the one-time link to pass on, as `createInvitation` hands its link; the link is
+   the whole proof (256 bits, 24 hours, single use), so no typed code is added beside it, unlike the
+   invitation, whose code also proves the address. The member opens it and sets a new password with
+   `confirmPasswordReset`; two-factor is kept, and the existing refusals (two-factor enrolled, another
+   workspace, the operator) stand. The UI now routes the `/auth/reset-password` and
+   `/auth/verify-email` paths this contract writes into links.
