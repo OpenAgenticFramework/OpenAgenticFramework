@@ -1017,7 +1017,7 @@ services:
     restart: "no"
 
   ui:
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:60a9bc3ed913ae2ae2e3e60d6a4d86134de600cfa822ad5110ff6c083290c536
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:b920a7be0d661a42ad2df6526b1bd28d3c9ad20eb80be67a24ee9791ddc5a465
     depends_on:
       api:
         condition: service_healthy
