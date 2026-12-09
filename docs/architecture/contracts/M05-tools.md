@@ -1900,7 +1900,8 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
 2. **The release writes it, not `oaf-platform-install`.** `migrate-api` runs, in this order: the schema
    migrations; `oaf-platform-install` (unchanged, *Amendments (2026-11-20, oaf-orchestrator#6)* point 2);
    then **`oaf-release-record`**, a step of its own. It reads the release's `engines.json` from
-   `OAF_ENGINES_DESCRIPTOR` and the platform package list the release names, checks that every digest
+   `OAF_ENGINES_DESCRIPTOR` and the platform package list the release names (the same names, versions
+   and identity digests `oaf-platform-install` installs and refuses others against), checks that every digest
    on that list is stored, inserts the row when it is absent and makes it the current one, all in one
    transaction. It prints one line, `release generation: <generation> (<outcome>)`, the outcome
    `recorded` or `already recorded`. A digest that is not stored, or a descriptor file that does not
@@ -1955,7 +1956,8 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    - `test_release_record_fails_when_a_named_package_is_not_stored`, and no service starts;
    - `test_no_migration_reads_release_generations`: no migration reads the table's rows (a select,
      join or subquery on it); creating it and adding an index or constraint are allowed. A planted
-     migration that selects from it is the positive control.
+     migration that selects from it is the positive control. It guards the order, and passes with
+     nothing built; the first name in this list is the one that fails when the step is missing.
 8. **What must be added.** `oaf-api`: the table, `oaf-release-record` in `migrate-api` after
    `oaf-platform-install`, the two read operations, `pin_tools`'s `package_version`, and the section 7 names with 0 skipped.
    `oaf-kernel`: `ReleaseGeneration`. Glue: the compose generator runs the new step at the end of `migrate-api` and gives that service

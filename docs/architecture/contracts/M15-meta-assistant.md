@@ -1932,8 +1932,9 @@ from the installation's stored copy, while M09 *Amendments (2026-12-09, OpenAgen
 2 has the run's release generation supply every `oaf` digest. Both cannot be true, and the contract
 checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
 
-1. **`tool_pins` carry no identity digest** (section 2, the `tool_pins` row; section 3 *The
-   `oaf/assistant` package*, rows *Pin* and *Freeze into the run*). M15 answers one `ToolPin` per
+1. **`tool_pins` carry no identity digest for a run that has a release generation** (section 2, the
+   `tool_pins` row; section 3 *The `oaf/assistant` package*, rows *Pin* and *Freeze into the run*).
+   M15 answers one `ToolPin` per
    section 3 tool of `platform_tools`, naming package `oaf/assistant`, its version, the tool id and the
    tool's schema version, and leaves `identity_digest` unset. M9 fills it from the run's
    `release_generation`. `ToolPin.identity_digest` is already `str | None` (M09 section 2 *Shared
@@ -1947,7 +1948,8 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    point 5) instead of the newest stored copy (section 3, row *Pin*). M9 writes the generation on the
    run at the start of the first claim, before it asks for the definition (M09, same date, point 2),
    so `get_run_pins` already answers it. A run with no recorded generation (first claimed by an
-   orchestrator from before this amendment) keeps the pins it was answered then, as today. The current generation names the copy the release installed, which is the newest stored
+   orchestrator from before this amendment) keeps the pins it was answered then, digest included, as
+   today. The current generation names the copy the release installed, which is the newest stored
    one unless an operator installed a newer version by hand; then the run gets the release's copy,
    which pairs with the release's image. When a queued run's pins are fixed is
    OpenAgenticFramework#34's to state.

@@ -795,8 +795,9 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    ```
 
    They stay pure functions over a descriptor set (section 6). The file-reading forms stay for the
-   release step and for checking a draft. Anything resolved for a **run** uses the `_in` form with the
-   run's generation (M09, same date). The caller passes the descriptors, not a generation id, because
+   release step and for checking a draft. Anything resolved for a **run that has a generation** uses
+   the `_in` form with it (M09, same date; a run first claimed before that amendment keeps today's
+   rules for its life). The caller passes the descriptors, not a generation id, because
    M07 reads no database and owns no table.
 3. **A stored generation's descriptors never change**, so an engine version's image cannot change under
    a run that recorded that generation.

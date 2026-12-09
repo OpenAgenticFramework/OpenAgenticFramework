@@ -3032,7 +3032,7 @@ and **U6-10**.
    records the run's pins ahead of `M10.start_box` (*Amendments (2026-11-20, oaf-orchestrator#6)* point
    2), M9 reads `M05.current_release_generation` once and writes it on the run. From then on:
    - the run's **engine image** comes from that generation's descriptors through `M07.get_engine_in`;
-     no descriptor file is read for a run;
+     no descriptor file is read for a run that has a generation;
    - an **`oaf` pin with no recorded digest** (the assistant's `tool_pins`, M15 of the same date) gets
      the digest that generation lists for that package and version;
    - an **`oaf` pin a frozen object recorded with its digest**, and every pin of another publisher,
@@ -3057,7 +3057,8 @@ and **U6-10**.
      with a new image, exactly as today, and it ends with those runs. New services start only after
      `migrate-api` has finished, so every run a new orchestrator first claims finds the current
      generation recorded.
-   - **A run already claimed on a generation** keeps it across an upgrade. If the new release no longer
+   - **A run already claimed on a generation** keeps it across an upgrade, a first claim that ended
+     early included. If the new release no longer
      admits that generation's image, its next box start fails with `box.image_not_allowed` until #34.
      Today the same run starts the new image with its old package and fails with `CodeMismatch`; the
      difference is that the refusal now names the cause.
