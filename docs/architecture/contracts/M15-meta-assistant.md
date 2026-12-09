@@ -1946,10 +1946,10 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    `M05.pin_tools(..., package_version=...)` (M05 *Amendments (2026-12-09, OpenAgenticFramework#33)*
    point 5) instead of the newest stored copy (section 3, row *Pin*). M9 writes the generation on the
    run at the start of the first claim, before it asks for the definition (M09, same date, point 2),
-   so `get_run_pins` already answers it. Because the generation fixes the version, the answer is the
-   same at every later claim, which is what "answered unchanged for that run" in section 2 now rests
-   on. One exception to that sentence: a run first claimed before this amendment gets a generation at
-   its next claim (M09, same date, point 2), and its pins are answered from it from then on, so they
+   so `get_run_pins` already answers it. M15 still pins once, at the run's first definition, which is
+   the only time it calls `pin_tools`, and answers those pins unchanged at every later claim, as
+   section 2 says. One exception: a run first claimed before this amendment gets a generation at its
+   next claim (M09, same date, point 2), and that claim is treated as its first definition, so its pins
    can change once, at the upgrade into this release. The current generation names the copy the release installed, which is the newest stored
    one unless an operator installed a newer version by hand; then the run gets the release's copy,
    which pairs with the release's image. When a queued run's pins are fixed is
@@ -1959,8 +1959,10 @@ checker cannot see it: every name in both sentences resolves. Ruling **U6-10**.
    lets a copy lack (`recipes.find`, served as text) is still not a cause. It is never answered by
    substituting another copy.
 4. **The fake** (section 6): `install_assistant_package(version, identity_digest)` gains a `generation`
-   argument, and a scripted definition answers pins without a digest, so a test that expects M15 to
-   supply one fails.
+   argument naming the generation that lists that copy, and `script_run_generation(run_id,
+   generation)` records a scripted run's generation. A definition answers the version that run's
+   generation lists, and answers pins without a digest, so a test that expects M15 to supply one
+   fails.
 5. **Section 7.** `test_assistant_definition_pins_the_stored_assistant_package` keeps its name, drops
    the digest from what it asserts, and now installs a newer `oaf/assistant` by hand first: the pins
    name the version the run's generation lists, not the newer copy. New: `test_the_assistant_definition_answers_no_identity_digest`.

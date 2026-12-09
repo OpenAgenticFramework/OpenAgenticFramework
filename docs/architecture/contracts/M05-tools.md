@@ -1906,8 +1906,8 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    transaction. It prints one line, `release generation: <generation> (<outcome>)`, the outcome
    `recorded` or `already recorded`. A digest that is not stored, or a descriptor file that does not
    parse, exits non-zero, so `migrate-api` fails and no service starts. On an install whose release
-   names no platform root nothing is stored (*Amendments (2026-11-20, oaf-orchestrator#6)* point 4),
-   so the list is empty, the step records a generation of engines only, and an assistant claim is
+   names no platform root the release stores no platform package (*Amendments (2026-11-20,
+   oaf-orchestrator#6)* point 4), so its list is empty, the step records a generation of engines only, and an assistant claim is
    `platform.unavailable` as today. On an install upgraded into
    this release the first run of the step writes the install's first row.
 3. **No schema migration reads or needs a generation row.** The table is created empty by a migration,
