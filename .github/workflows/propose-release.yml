@@ -119,7 +119,7 @@ jobs:
           echo "Nothing to propose: every piece is already at the version asked for."
           exit 0
         fi
-        number="$RELEASE_NUMBER"
+        number="${RELEASE_NUMBER:?release.yaml changed but no release number was set}"
         branch="propose-release/${number}-${GITHUB_RUN_ID}"
         git config user.name "github-actions[bot]"
         git config user.email "41898729+github-actions[bot]@users.noreply.github.com"

@@ -380,18 +380,26 @@ class ReleaseLine(unittest.TestCase):
         self.assertIsNotNone(pr.release_behind("unreleased", "v2026.12.7"))
 
     def test_the_committed_manifest_is_not_behind_its_newest_tag(self):
-        tag = subprocess.run(["git", "describe", "--tags", "--abbrev=0", "--match", "v*"], cwd=ROOT,
-                             capture_output=True, text=True)
-        if tag.returncode != 0:
-            self.fail("no v* tag reachable: fetch the tags (CI checks out with fetch-depth: 0)")
+        tags = subprocess.run(["git", "tag", "--merged", "HEAD", "-l", "v*"], cwd=ROOT,
+                              capture_output=True, text=True, check=True).stdout.split()
+        tag = pr.highest_platform_tag(tags)
+        if tag is None:
+            self.fail("no vYYYY.M.N tag reachable: fetch the tags (CI checks out with fetch-depth: 0)")
         release = pr.parse_manifest((ROOT / "release.yaml").read_text())["release"]
-        self.assertIsNone(pr.release_behind(release, tag.stdout.strip()))
+        self.assertIsNone(pr.release_behind(release, tag))
+
+    def test_the_highest_tag_is_by_number_not_by_text_or_history(self):
+        tags = ["v2026.9.1", "v2026.12.3", "v2026.12.10", "v0.3.0", "v2026.12.9"]
+        self.assertEqual(pr.highest_platform_tag(tags), "v2026.12.10")
+        self.assertIsNone(pr.highest_platform_tag(["v0.3.0", "latest"]))
 
     def test_the_proposal_sets_the_release_only_when_a_piece_moved(self):
         text = (ROOT / ".github/workflows/propose-release.yml").read_text()
         self.assertIn('--set-release "$number" release.yaml', text)
         self.assertIn('cmp -s release.yaml "$RUNNER_TEMP/release.before.yaml"', text)
         self.assertEqual(text.count("--next-release"), 1)
+        # The pull request step stops rather than naming a branch "propose-release/-<run>".
+        self.assertIn('number="${RELEASE_NUMBER:?', text)
 
 
 class Workflow(unittest.TestCase):

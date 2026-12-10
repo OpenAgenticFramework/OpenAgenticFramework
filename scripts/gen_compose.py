@@ -1368,8 +1368,9 @@ def release_pieces(manifest: dict) -> str:
 
 def _release_pieces_env(manifest: dict) -> list[str]:
     # Single-quoted, as OAF_ALLOWED_BOX_IMAGES is: JSON's double quotes then need no backslash,
-    # which this file never emits (the comment strip's bound, test_release_manifest).
-    value = release_pieces(manifest).replace("'", "''")
+    # which this file never emits (the comment strip's bound, test_release_manifest). `$$` because
+    # Compose interpolates `$` inside any value, quoted or not, and reads `$$` as one `$`.
+    value = release_pieces(manifest).replace("'", "''").replace("$", "$$")
     return [f"      OAF_RELEASE_PIECES: '{value}'"]
 
 

@@ -4952,7 +4952,16 @@ class ReleasePieces(unittest.TestCase):
         line = next(x for x in block.split("\n") if x.startswith("      OAF_RELEASE_PIECES: "))
         quoted = line.split(": ", 1)[1]
         self.assertTrue(quoted.startswith("'") and quoted.endswith("'"), quoted[:40])
-        return json.loads(quoted[1:-1].replace("''", "'"))
+        return json.loads(quoted[1:-1].replace("''", "'").replace("$$", "$"))
+
+    def test_a_dollar_or_quote_in_a_value_reaches_the_api_unchanged(self):
+        import copy
+        odd = copy.deepcopy(self.manifest)
+        odd["release"] = "it's $HOME"
+        line = next(x for x in gen.render(odd).split("\n") if x.startswith("      OAF_RELEASE_PIECES: "))
+        self.assertIn("$$HOME", line)
+        self.assertIn("it''s", line)
+        self.assertEqual(self._value(services(gen.render(odd))["api"])["release"], "it's $HOME")
 
     def test_only_the_api_carries_the_release_list(self):
         holders = {n for n, b in self.blocks.items() if "OAF_RELEASE_PIECES:" in b}

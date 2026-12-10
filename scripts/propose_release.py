@@ -8,7 +8,7 @@ ADR 0021 point 4. Usage, from the repository root:
     python3 -I scripts/propose_release.py --check OLD NEW     # only versions and digests changed
     python3 -I scripts/propose_release.py --next-release      # YYYY.M.N from today and `git tag`
     python3 -I scripts/propose_release.py --set-release YYYY.M.N release.yaml  # the release: line
-    python3 -I scripts/propose_release.py --release-not-behind release.yaml    # against `git describe`
+    python3 -I scripts/propose_release.py --release-not-behind release.yaml    # against the tags HEAD contains
 
 WHAT is one of:
 
@@ -75,7 +75,7 @@ reads as the previous release (`git tag -l 'v*'`).
 The manifest's own top-level `release:` names that number. The proposal sets it with
 `--set-release` to the release being proposed, which `--check` allows as the one line outside a
 piece that may change; `--release-not-behind` fails when it names an older release than the highest
-`v*` tag the checkout descends from (it read 2026.12.3 at tag v2026.12.7, so Platform health would
+`vYYYY.M.N` tag HEAD contains (it read 2026.12.3 at tag v2026.12.7, so Platform health would
 have named the wrong release).
 """
 
@@ -226,6 +226,12 @@ def set_release(text: str, number: str) -> str:
     m = _RELEASE_LINE.fullmatch(lines[hits[0]])
     lines[hits[0]] = f"release: {number}{m.group('rest')}"
     return "\n".join(lines)
+
+
+def highest_platform_tag(tags: list[str]) -> str | None:
+    """The numerically highest `vYYYY.M.N` among ``tags``, or None."""
+    keyed = [(tuple(map(int, m.groups())), t) for t in tags if (m := PLATFORM_TAG.fullmatch(t))]
+    return max(keyed)[1] if keyed else None
 
 
 def release_behind(release: str, reachable_tag: str) -> str | None:
@@ -895,8 +901,13 @@ def main(argv: list[str]) -> int:
             print(f"release: {argv[1]}")
             return 0
         if argv[:1] == ["--release-not-behind"] and len(argv) == 2:
-            tag = subprocess.run(["git", "describe", "--tags", "--abbrev=0", "--match", "v*"],
-                                 capture_output=True, text=True, check=True).stdout.strip()
+            # Every platform tag HEAD contains, by number: `git describe` picks the nearest tag by
+            # history, which need not be the highest.
+            merged = subprocess.run(["git", "tag", "--merged", "HEAD", "-l", "v*"],
+                                    capture_output=True, text=True, check=True).stdout.split()
+            tag = highest_platform_tag(merged)
+            if tag is None:
+                raise ProposeError("no vYYYY.M.N tag reachable from HEAD: fetch the tags")
             why = release_behind(parse_manifest(Path(argv[1]).read_text())["release"], tag)
             if why:
                 raise ProposeError(why)
