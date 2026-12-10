@@ -455,6 +455,25 @@ Three limits remain even then:
   throwaway root whose key is gone when the run ends, and the release's own compose file names a
   different root. Install it fresh.
 
+### Engine images of older releases
+
+An agent or workflow published on an older release keeps running on that release's engine image
+until someone moves it to the current one. The new release's compose file pulls only its own
+images, so the older image stays on the host from before. If it is gone (a `docker image prune`,
+or the install restored onto a new host), the runner pulls it by its digest the first time a run
+needs it. If the host cannot reach the registry, that run fails `box.start_failed` with
+`reason: image_unavailable` and names the image.
+
+**A host with no registry access must pre-load those images itself**, for every release it still
+keeps. `oaf-admin collect-generations` (with no `--yes` it only lists) prints each release
+generation the install keeps and why. The images each release names are its `release.yaml`'s,
+listed from a checkout of the platform repository:
+
+```bash
+git show <release tag>:release.yaml > /tmp/release.yaml
+python3 -I scripts/gen_compose.py --images /tmp/release.yaml
+```
+
 ## Disk after several upgrades
 
 Each release that changes an engine image or a platform package records a new release generation,
