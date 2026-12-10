@@ -1306,9 +1306,9 @@ pieces:
     # only). Started per run like the minimal image, with the tenant's own API credential through
     # the broker (ADR 0019 rule 1); compose pulls it and runs its `--self-test`.
   orchestrator:
-    version: 0.0.1+61440c4
-    commit: 61440c42f027dd98ea238cebd893d2396bbba6a2
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:da94f5a703ee0d7f9fd9bb4e04ecded6121fe32aca8306cad759985bdabc0946
+    version: 0.0.1+1ecbe52
+    commit: 1ecbe524864855bd81463164564d3a94d3d5c5f9
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b3e57f000e82bdc68a28db9462c8532943ecf51d6f97eddb3ae9c9b252a4e007
     # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
     # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
     # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
@@ -1329,7 +1329,7 @@ pieces:
     # oaf-orchestrator main at 33d5a31: kernel 734d221, so it accepts the assistant's apis.* tools; with 5d9be2d every assistant run failed engine_spec_invalid on a fresh install (#598). Earlier pin:
     # oaf-orchestrator main at 5d9be2d: #597 change-risk gate (#166), #598 api_catalogue_entry (#167). Kernel d5f375d. Earlier pin:
     # oaf-orchestrator main at a05f4ad: #591 first-build waivers, #593 input check, #601 input defaults (#164), kernel 73a22e0 (#597 fields, read-only). Earlier pin:
-    kernel: 0.8.0+d5ae7535cd2aca3a85b71d1d4375c321a78149df
+    kernel: 0.8.0+9d604bb14f3552e37d48f21aff9d39c2e02af637
     # oaf-orchestrator main at 7ec9e35 (oaf-orchestrator#158, OpenAgenticFramework#572), on top of
     # 9596770 (#160, CI only): **the act-without-asking setting waives an assistant run's cards** --
     # with the definition's setting valid (one strict schema, failing closed), the gate raises no
