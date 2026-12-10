@@ -14,11 +14,12 @@ every non-required heavy job and behind runs of already-merged branches: measure
 glue pull request waited about three hours for its required check, and on 2026-11-24 a Chaos run on
 main held the lane for about 1h35m with two pull requests behind it. So there are now **two** lanes:
 
-* `glue-heavy-long` -- every heavy job: both E2E slices, the first run, both chaos jobs,
-  the release gate, the topology gate and the release proposal. ONE lane, because they share
-  one host. `glue-heavy-smoke` held the required Smoke alone until 2026-11-30, when Smoke
-  moved to a GitHub-hosted runner and stopped sharing anything; see its comment in ci.yml.
-  slices, both chaos jobs, the release gate, the topology gate and the release proposal.
+* `glue-heavy-long` -- both E2E slices, the first run, the release gate, the topology gate, the
+  upgrade check, the assistant bench and the release proposal.
+* `glue-heavy-chaos` -- both chaos jobs, and nothing else (2026-12-10). Until then they shared the
+  long lane, so a release ran its gate and its chaos one after the other while most runners sat
+  idle. `glue-heavy-smoke` held the required Smoke alone until 2026-11-30, when Smoke moved to a
+  GitHub-hosted runner and stopped sharing anything; see its comment in ci.yml.
 
 Two lanes means **at most two compose installs on the heavy host**, where #289 bounded it at one
 *for two of the four workflows* and left the release gate, the topology gate and the release
@@ -62,9 +63,10 @@ What it does NOT cover, stated so it is not over-credited:
 - **Two lanes is a bound on this repository's demand, not a measurement that the host survives two
   installs.** The argument for it is on the pull request: #279's exhaustion needed three, and its
   named cause -- stub bridges with no explicit subnet taking a whole /16 each from Docker's default
-  pool -- was closed afterwards by #421, which pins every stub bridge inside a picked /24. If two
-  turns out to be one too many, the fix is to put `smoke` back in `glue-heavy-long`; this file will
-  then fail and say so, which is the point of naming the lanes here.
+  pool -- was closed afterwards by #421, which pins every stub bridge inside a picked /24. The host
+  ran two lanes from #390 until 2026-11-30. If two turns out to be one too many, the fix is to put
+  the chaos jobs back in `glue-heavy-long`; this file will then fail and say so, which is the point
+  of naming the lanes here.
 """
 
 import re
@@ -78,10 +80,12 @@ CI = WORKFLOWS / "ci.yml"
 WORKFLOW = CI
 
 LONG_LANE = "glue-heavy-long"
-#: One lane, because one host. `glue-heavy-smoke` existed while the required Smoke also ran on
-#: the runner host and had to be kept out from behind the long jobs. Smoke is GitHub-hosted now, so it
-#: shares nothing and holds no group -- see its comment in ci.yml for why a group would now hurt.
-LANES = (LONG_LANE,)
+#: The chaos jobs' own lane, so a release's gate and its chaos run side by side rather than one
+#: after the other. `glue-heavy-smoke` existed while the required Smoke also ran on the runner host;
+#: Smoke is GitHub-hosted now, shares nothing and holds no group -- see its comment in ci.yml.
+CHAOS_LANE = "glue-heavy-chaos"
+CHAOS_JOBS = {"chaos.yml:chaos", "chaos.yml:workflow-chaos"}
+LANES = (LONG_LANE, CHAOS_LANE)
 
 # The job id of the one required heavy check, and the context name branch protection carries. Named
 # because "which lane is the privileged one" is not derivable from the workflow: GitHub does not
@@ -416,11 +420,10 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
     def test_no_heavy_job_is_outside_a_lane(self):
         self.assertEqual(heavy_jobs_outside_a_lane(), [])
 
-    def test_there_is_exactly_one_lane(self):
-        """Not two, and not three. A second lane is a second compose install on the one heavy host,
-        which is the count #279 measured as too many -- so adding one is a decision to take on the
-        ticket, with the host's address pools widened first, and not something a workflow edit does
-        quietly. The old second lane held the required Smoke only, and Smoke no longer runs here."""
+    def test_there_are_exactly_two_lanes(self):
+        """Not three. A third lane is a third compose install on the one heavy host, which is the
+        count #279 measured as too many -- so adding one is a decision to take on a ticket, not
+        something a workflow edit does quietly."""
         self.assertEqual({conc.get("group") for conc in heavy_lanes().values()}, set(LANES))
 
     def test_the_required_check_is_not_heavy_and_holds_no_lane(self):
@@ -435,15 +438,28 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
         self.assertEqual([line for line in block if line.startswith("    concurrency:")], [],
                          "Smoke is hosted: a group can only make it wait for another pull request")
 
-    def test_every_heavy_job_is_in_the_long_lane(self):
-        self.assertEqual(jobs_in_lane(LONG_LANE), set(heavy_lanes()))
+    def test_every_heavy_job_but_chaos_is_in_the_long_lane(self):
+        self.assertEqual(jobs_in_lane(LONG_LANE), set(heavy_lanes()) - CHAOS_JOBS)
 
-    def test_chaos_is_not_in_the_required_checks_lane(self):
-        """2026-11-24: a Chaos run on main held the single lane about 1h35m with #474 and #475
-        behind it. Chaos is nightly, by hand and before a release, runs for up to 5½ hours, and is
-        required by nothing."""
-        for ref in ("chaos.yml:chaos", "chaos.yml:workflow-chaos"):
-            self.assertEqual(heavy_lanes()[ref].get("group"), LONG_LANE)
+    def test_the_chaos_lane_holds_the_chaos_jobs_and_nothing_else(self):
+        """A release waits for its gate and for chaos. In one lane they ran one after the other
+        (about 65 minutes for 2026.12.6, with five of six runners idle); in two they overlap. Any
+        other job joining this lane would make it a second long lane by another name."""
+        self.assertEqual(jobs_in_lane(CHAOS_LANE), CHAOS_JOBS)
+
+    def test_a_release_chaos_run_cancels_the_nightly_first(self):
+        """The nightly holds the chaos lane for about 2.5 hours; on 2026-12-10 a release's chaos
+        run sat behind one until it was cancelled by hand. Every run that is not the nightly cancels
+        it before its own heavy job queues: the chaos job needs that job, the job never runs on a
+        schedule, and it may cancel runs (actions: write)."""
+        blocks = job_blocks((WORKFLOWS / "chaos.yml").read_text(encoding="utf-8"))
+        pre = blocks["preempt-nightly"]
+        self.assertIn("    if: ${{ github.event_name != 'schedule' }}", pre)
+        self.assertIn("      actions: write", pre)
+        self.assertTrue(any("--event schedule" in line for line in pre))
+        self.assertIn("    needs: preempt-nightly", blocks["chaos"])
+        self.assertTrue(any(line.startswith("    if: ${{ !cancelled()") for line in blocks["chaos"]),
+                        "a skipped or failed preempt must not skip the chaos job")
 
     def test_the_release_machinery_is_in_a_lane_too(self):
         """These three were heavy with no shared group at all, so the "one install at a time"

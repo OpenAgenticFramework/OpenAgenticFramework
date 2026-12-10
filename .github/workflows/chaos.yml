@@ -44,30 +44,61 @@ permissions:
   contents: read
 
 jobs:
+  # A release waits for this workflow, and the nightly run on main holds the chaos lane for about
+  # 2.5 hours. On 2026-12-10 a nightly held it while a release's 3-repetition run sat queued behind
+  # it, and it was cancelled by hand. Any run that is not the nightly cancels a nightly that is
+  # queued or running, before its own heavy job joins the lane. The nightly is the same suite on
+  # main and runs again the next night; the release is waiting now. If this job fails, the run
+  # still goes ahead and simply waits its turn, as it did before.
+  preempt-nightly:
+    name: Cancel a nightly chaos run
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+    - name: Cancel queued or running nightly chaos runs
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        SELF: ${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        ids=$(gh run list --workflow chaos.yml --event schedule --limit 20 \
+                --json databaseId,status \
+                --jq ".[] | select(.status != \"completed\" and (.databaseId|tostring) != \"$SELF\") | .databaseId")
+        if [ -z "$ids" ]; then echo "No nightly chaos run to cancel."; exit 0; fi
+        for id in $ids; do
+          echo "Cancelling nightly chaos run $id"
+          gh run cancel "$id"
+        done
+
   chaos:
     name: Chaos (docker compose)
-    if: ${{ inputs.suites != 'workflow' && inputs.suites != 'artifact' }}
+    needs: preempt-nightly
+    if: ${{ !cancelled() && inputs.suites != 'workflow' && inputs.suites != 'artifact' }}
     runs-on: [self-hosted, heavy]
     # The control (about 10 min) and four scenarios of 10 repetitions on their own installs.
     timeout-minutes: 330
     permissions:
       contents: read
       packages: read
-    # The repository's LONG heavy lane (see the `smoke` job in ci.yml): a group name is shared
-    # across this repository's workflows, so this job never runs beside CI's non-required heavy
-    # jobs, nor beside the release gate.
+    # The CHAOS heavy lane: both jobs of this workflow and nothing else. A group name is shared
+    # across this repository's workflows, so two chaos runs never overlap, and the workflow-chaos
+    # job below is kept after this one by its `needs:`.
     #
-    # It is deliberately NOT beside the required Smoke, which is GitHub-hosted and in no group at
-    # all since 2026-11-30. This job runs for up to 5½ hours, is required by
-    # nothing, and runs nightly, by hand and before a release; on 2026-11-24 a run of it on main
-    # held the single pre-#390 lane for about 1h35m with two pull requests waiting on their required
-    # Smoke behind it. The required check now has a lane of its own, so a chaos run delays no
-    # merge -- it delays the other non-required heavy jobs, which is the right thing for it to
-    # delay. A lane of its own instead would put a third compose install on the one heavy host,
-    # which is the count #279 measured as too many; see the `smoke` job for what that would need
-    # first.
+    # It used to sit in `glue-heavy-long` with the release gate, so a release ran gate, chaos,
+    # topology and workflow chaos one after another (about 65 minutes for 2026.12.6) while five of
+    # six runners sat idle. With a lane of its own a release's gate and its chaos run side by side:
+    # two compose installs on the heavy host at most from this repository, the count the host ran
+    # from #390 until 2026-11-30, when the required Smoke still had a lane of its own there. Every
+    # install already picks its own ports, project name and /24s (scripts/lib/subnets.sh, #421),
+    # which is what lets two coexist. #279's failure needed three. If two turns out to be one too
+    # many, put this group back to `glue-heavy-long`; tests/test_heavy_job_serialisation.py names
+    # both lanes and will say so.
     concurrency:
-      group: glue-heavy-long
+      group: glue-heavy-chaos
       queue: max
       cancel-in-progress: false
     env:
@@ -184,9 +215,9 @@ jobs:
     permissions:
       contents: read
       packages: read
-    # The long heavy lane; see the `chaos` job above and the `smoke` job in ci.yml.
+    # The chaos lane; see the `chaos` job above.
     concurrency:
-      group: glue-heavy-long
+      group: glue-heavy-chaos
       queue: max
       cancel-in-progress: false
     env:

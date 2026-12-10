@@ -350,15 +350,25 @@ The heavy jobs (the `test` and `image` jobs and the smoke job) run on a self-hos
 which is a shared machine. The required checks in this repository are **Validate Repository Files**
 and **Smoke (docker compose)**.
 
-In this repository every heavy job waits in one of two serialising lanes, so at most two compose
-installs run on that machine at a time: `glue-heavy-smoke` holds
-the required **Smoke (docker compose)** and nothing else, and `glue-heavy-long` holds the first run,
-both E2E slices, both chaos jobs, the release gate, the topology gate and the release proposal. The
-required check therefore waits for another Smoke and for nothing else; a chaos run or a release gate
-delays the other non-required heavy jobs and no merge. When a pull request closes, `Reap closed pull
-requests` cancels its unfinished runs so a merged branch stops holding a place in either lane. The
-shape is asserted in `tests/test_heavy_job_serialisation.py`, over every workflow file, so a new
-heavy job added without a lane fails the unit suite. `oaf-kernel` requires **Validate Repository Files** and **test**;
+The required **Smoke (docker compose)** runs on a GitHub-hosted runner and holds no lane. Every
+heavy job waits in one of two serialising lanes, so at most two compose installs from this
+repository run on the runner host at a time: `glue-heavy-chaos` holds the two chaos jobs and nothing
+else, and `glue-heavy-long` holds the first run, both E2E slices, the release gate, the topology
+gate, the upgrade check, the assistant bench and the release proposal. A release's gate and its
+chaos run therefore run side by side. A chaos run started any way but the schedule first cancels a
+queued or running nightly chaos run, so a release never waits behind it. When a pull request
+closes, `Reap closed pull requests` cancels its unfinished runs so a merged branch stops holding a
+place in either lane. The shape is asserted in `tests/test_heavy_job_serialisation.py`, over every
+workflow file, so a new heavy job added without a lane fails the unit suite.
+
+The runners are six instances on one host (`alkaturbo-oaf` to `alkaturbo-oaf-6`, labels
+`self-hosted, heavy, oaf, docker`), each in its own `~/actions-runner-oaf*` directory. Six is more
+than the two lanes need; the spare ones take the jobs of other runs while two lanes are busy. A
+runner on a second machine would need what this one has: Linux on x86-64 (the only platform the
+jobs have run on; the topology gate uses WireGuard), Docker with buildx and Compose (2.40.3 here),
+Python 3 and an SSH key that reads oaf-box and oaf-kernel. The browser suites run Playwright in a
+container. Register it with a label of its own first and move one lane to it on purpose: a second
+machine answering `heavy` takes jobs from both lanes. `oaf-kernel` requires **Validate Repository Files** and **test**;
 `oaf-api` and `oaf-ui` also require **image**. First-time contributors sign the Contributor License Agreement
 (see `CONTRIBUTING.md`).
 
