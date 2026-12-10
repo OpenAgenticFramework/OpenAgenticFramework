@@ -374,6 +374,7 @@ role set, with its per-table grants in M01 section 1). Each one, **inside the fu
 | `set_workspace_suspended_as_operator(uuid, boolean, text)`, `set_workspace_publisher_status(uuid, boolean)`, `list_workspaces_for_operator(text, int, text)` | `oaf_app` | `session` | `oaf.current_credential_is_operator()` (which does not check a recent second factor: `M01.require_operator` does that first, minor m11) | lifecycle fields only (`id`, `name`, `kind`, `state`, `created_at`); operator suspension sets `suspended_by = 'operator'` |
 | `request_support_grant(uuid, text[], interval, text)`, `list_requested_support_grants(int, text)` | `oaf_app` | `session`, `api_key` | parent link / `publisher_tenant_id` = caller's derived tenant | writes the grant row in the **buyer's** tenant and its `oaf.support_grant_links` row |
 | `my_workspaces(uuid, int)` (A141; parameters `p_after uuid`, `p_limit integer`; `RETURNS TABLE(membership_id uuid, workspace_name text, role text, state text)`) | `oaf_app` (owner `oaf_tenancy`) | `session` only (any other credential: `auth.credential_kind_not_accepted`) | the caller's own memberships (user from `oaf.current_subject()`) | backs `listMyMemberships`. `state` is `setting_up` when the tenant is `active` and its `signup` `create` lifecycle row has `key_state = 'pending_key'`, else `active`, `suspended` or `deleted`; deleted rows only while `purge_after > now()`. Ordered by membership id; the cursor is the last membership id; a NULL `p_after` starts from the beginning; `p_limit` 1..100, NULL means 50, out of range is `request.validation` (ruled 2026-11-03 (run-ahead), review round 1); the tenant id is never returned (ruled 2026-11-03 (run-ahead), OpenAgenticFramework/oaf-api#131) |
+| `operator_workspace_directory(uuid, int, text, uuid[])` (parameters `p_after`, `p_limit` 1–201, `p_search`, `p_ids`; `RETURNS TABLE(id uuid, name text, kind text, state text, created_at timestamptz, member_count integer, owner_ids uuid[])`) | `oaf_app` (owner `oaf_tenancy`) | `session` | `oaf.current_credential_kind() = 'session'` and `oaf.current_credential_is_operator()`, else 42501 | reads `tenants` and `oaf.memberships` (`user_id`, `tenant_id`, `role`); no workspace data; writes nothing |
 | `set_support_grant_state(uuid, text)` | `oaf_app` | approve, reject: `session` only; revoke: `session`, `api_key` | caller is the grant's buyer (approve, reject, revoke) or its publisher (revoke only) | state change on the grant and its link row |
 | `record_delegation(uuid, uuid, uuid, text[], text)` (A70; parameters `p_delegation uuid, p_installation uuid, p_grant uuid, p_actions text[], p_credential text`; `RETURNS timestamptz`; **replaces** `record_delegation(uuid, uuid, uuid, text[], timestamptz)`, which is dropped; ruled 2026-11-04, oaf-api#138 S1, S3) | `oaf_app` | `session`, `api_key` | the installation's or grant's publisher = caller's derived tenant; a grant that is unknown, not the caller's, or whose buyer is the caller answers `tenant.no_access`, and `tenant.grant_not_active` only for the caller's own grant that is not approved or has expired | the metadata row in the buyer's `delegations`, tied to its credential: `p_credential` is the sha256 of the value the caller has just minted, and the definer asks `oaf.minted_delegation(text, uuid, uuid)` (A149) for the one live delegation this transaction minted from the caller's own credential for exactly that installation or grant; it records that credential's `credential_id`, and the row's expiry is the credential's own, never a value the caller states. Returns that expiry |
 | `delegation_buyer(uuid, uuid)` (A147; parameters `p_installation uuid, p_grant uuid`, exactly one non-NULL; `RETURNS TABLE (buyer_id uuid, active boolean)`; `STABLE`; owner `oaf_tenancy`; worker ruling on oaf-api#138, accepted by the coordinator) | `oaf_app` | `session`, `api_key` | the installation's `publisher_tenant_id`, or the grant's `publisher_id`, is the caller's derived tenant and the buyer is not the caller | the buyer of the caller's own installation or support grant, and whether that grant is live (`approved` and unexpired; always true for an installation); **no row** for anything else, so the publisher learns nothing about a row that is not its own. The publisher needs the buyer before it mints, because a delegation value carries its buyer's id (README C73) |
@@ -516,6 +517,7 @@ The screen word is **workspace** (design 5); paths use `tenant` only where no te
 | POST | `/v1/support-grants/{grant_id}/revocation` | `revokeSupportGrant` | — | `SupportGrant` | same | `session`, `api_key` (admin+, buyer or requesting publisher) |
 | POST | `/v1/delegation-tokens` | `createDelegationToken` | `{installation_id? , support_grant_id?, actions[]}` (exactly one of the two) | `{token, delegation_id, buyer_id, actions, expires_at}` — token shown once | `tenant.no_access`, `tenant.action_not_allowed`, `tenant.grant_not_active`, `tenant.suspended` | `session`, `api_key` (publisher) |
 | GET | `/v1/operator/workspaces` | `listWorkspacesForOperator` | `limit`, `cursor`, `state?` | `Page[{id, name, kind, state, created_at}]` — **no tenant data** | — | `session` (operator, second factor; no tenant scope) |
+| GET | `/v1/operator/directory/workspaces` | `listWorkspaceDirectory` | `limit`, `cursor`, `search?` (part of the name) | `Page[{id, name, kind, state, created_at, member_count, owners: [{id, name, email}]}]` — no workspace data | `request.bad_cursor` | `session` (operator, second factor; no tenant scope; read only; see *Amendments (2026-12-09, operator directory)*) |
 | POST | `/v1/operator/workspaces/{workspace_id}/suspension` | `suspendWorkspaceAsOperator` | `{reason?}` | same row | `tenant.not_found`, `tenant.invalid_state` | `session` (operator) |
 | POST | `/v1/operator/workspaces/{workspace_id}/reactivation` | `reactivateWorkspaceAsOperator` | — | same row | same | `session` (operator) |
 | PUT | `/v1/operator/workspaces/{workspace_id}/publisher-status` | `setWorkspacePublisherStatus` | `{is_publisher}` | same row | `tenant.not_found`, `tenant.invalid_state` | `session` (operator) |
@@ -875,6 +877,7 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
 - **A:** 2026-11-05: A63 (`m02_tenancy.restore_current_tenant()`) refuses a buyer whose publisher is deleted; A154 (`oaf.count_purges_held_by_buyers()`, owner `oaf_purge`, executable by `oaf_maint`). oaf-api#219, built in oaf-api PR #274; *Amendments (2026-11-05)*.
 - **A:** 2026-11-14: A161 (`m02_tenancy.restored_buyer(uuid)`, owner `oaf_tenancy`, executable by `oaf_worker` only, out of the API's reach), worker ruling on oaf-api#363, built in oaf-api PR #363.
 - **A:** 2026-12-09: A178 (`m02_tenancy.create_my_workspace(text, text)`, owner `oaf_tenancy`, executable by `oaf_app` only), backing `createMyWorkspace` (create and join workspaces).
+- **A:** 2026-12-09: A180 (`m02_tenancy.operator_workspace_directory(uuid, int, text, uuid[])`, owner `oaf_tenancy`), the operator's workspace directory; *Amendments (2026-12-09, operator directory)*.
 - **C:** C19 (publisher status, buyer key, undo, purge); fix round 1: C27 and C28 (`oaf_tenancy`,
   `oaf.tenant_links`, `oaf.support_grant_links`, `oaf.lifecycle_ops`), C35 (buyer key rotation,
   operator suspension, restore, first install); after fix round 1: C9 (non-run events through each module's
@@ -925,3 +928,22 @@ to match the merged code.
    `auth.operator_required` (403, M01 section 5), whose message already says only the operator can
    do this.
 
+## Amendments (2026-12-09, operator directory)
+
+1. **`listWorkspaceDirectory`** (section 3) and its definer `m02_tenancy.operator_workspace_directory`
+   (section 2, cross-tenant definers table). The installation's owner asked for a view of every
+   workspace with who is in it, which `listWorkspacesForOperator` deliberately does not answer
+   (lifecycle only, ruled 2026-10-31). That operation is unchanged; this is a second, read-only one
+   beside it that adds a member count and the owners' names and emails.
+2. **Why it may cross the wall.** `tenants` carries FORCE row-level security, so a list of every
+   workspace is a cross-tenant read and needs a `BYPASSRLS` owner. It uses `oaf_tenancy`, which
+   already owns A66 and A141 and already holds `SELECT` on `tenants` and on `oaf.memberships`
+   (`id`, `user_id`, `tenant_id`, `role`), so no grant is added. The body refuses anything but the
+   operator's own session (42501) before it reads a row, and the route asks
+   `M01.require_operator(recent_second_factor=True)` first. It reads no workspace data (no agent,
+   run, connection, secret, file or audit row) and no tenant id leaves to anyone but the operator,
+   who already sees every id through A66. It is named in the isolation suite's list of reachable
+   crossings (`tests/isolation/test_negative_controls.py`) and pinned in the guard manifest.
+3. **The owners' names come from M1.** This module does not read M1's tables; the route, outside
+   both module packages, asks M01's `oaf.operator_user_directory` for the owners by id (M01
+   *Amendments (2026-12-09, operator directory)*). README definer list A180.
