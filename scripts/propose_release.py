@@ -7,6 +7,8 @@ ADR 0021 point 4. Usage, from the repository root:
     python3 -I scripts/propose_release.py [--allow-downgrade] release.yaml [piece=WHAT ...]
     python3 -I scripts/propose_release.py --check OLD NEW     # only versions and digests changed
     python3 -I scripts/propose_release.py --next-release      # YYYY.M.N from today and `git tag`
+    python3 -I scripts/propose_release.py --set-release YYYY.M.N release.yaml  # the release: line
+    python3 -I scripts/propose_release.py --release-not-behind release.yaml    # against the tags HEAD contains
 
 WHAT is one of:
 
@@ -69,6 +71,12 @@ they are sent only to ghcr.io and never printed.
 Platform release numbers are `YYYY.M.N`: the calendar year and month (no leading zero), then a
 counter from 1 within that month. The tag is `v` plus the number, which is what the release gate
 reads as the previous release (`git tag -l 'v*'`).
+
+The manifest's own top-level `release:` names that number. The proposal sets it with
+`--set-release` to the release being proposed, which `--check` allows as the one line outside a
+piece that may change; `--release-not-behind` fails when it names an older release than the highest
+`vYYYY.M.N` tag HEAD contains (it read 2026.12.3 at tag v2026.12.7, so Platform health would
+have named the wrong release).
 """
 
 import base64
@@ -202,6 +210,42 @@ def next_release(today: datetime.date, tags: list[str]) -> str:
         and (int(m.group(1)), int(m.group(2))) == (today.year, today.month)
     ]
     return f"{today.year}.{today.month}.{max(used, default=0) + 1}"
+
+
+_RELEASE_LINE = re.compile(r"release: (?P<value>\S+)(?P<rest>(\s+#.*)?)")
+
+
+def set_release(text: str, number: str) -> str:
+    """``text`` with its top-level ``release:`` value replaced by ``number``, and nothing else."""
+    if not PLATFORM_TAG.fullmatch(f"v{number}"):
+        raise ProposeError(f"release {number!r} is not YYYY.M.N")
+    lines = text.split("\n")
+    hits = [i for i, line in enumerate(lines) if _RELEASE_LINE.fullmatch(line)]
+    if len(hits) != 1:
+        raise ProposeError(f"expected one top-level release: line, found {len(hits)}")
+    m = _RELEASE_LINE.fullmatch(lines[hits[0]])
+    lines[hits[0]] = f"release: {number}{m.group('rest')}"
+    return "\n".join(lines)
+
+
+def highest_platform_tag(tags: list[str]) -> str | None:
+    """The numerically highest `vYYYY.M.N` among ``tags``, or None."""
+    keyed = [(tuple(map(int, m.groups())), t) for t in tags if (m := PLATFORM_TAG.fullmatch(t))]
+    return max(keyed)[1] if keyed else None
+
+
+def release_behind(release: str, reachable_tag: str) -> str | None:
+    """Why ``release`` is behind ``reachable_tag`` (the highest `v*` tag the checkout descends
+    from), or None when it is that release or a later one."""
+    have, tag = PLATFORM_TAG.fullmatch(f"v{release}"), PLATFORM_TAG.fullmatch(reachable_tag)
+    if not have:
+        return f"release.yaml's release: {release!r} is not YYYY.M.N"
+    if not tag:
+        return f"{reachable_tag!r} is not a platform tag vYYYY.M.N"
+    if tuple(map(int, have.groups())) < tuple(map(int, tag.groups())):
+        return (f"release.yaml's release: is {release}, behind {reachable_tag}, which this checkout "
+                f"descends from; set it to the release being cut (propose_release.py --set-release)")
+    return None
 
 
 # `piece=<commit>` and `piece=X.Y.Z+<commit>`: 7 to 40 lowercase hex. A short commit is resolved
@@ -572,6 +616,11 @@ def check_only_pins_changed(old: str, new: str) -> None:
     for i, (a, b) in enumerate(zip(old_lines, new_lines), 1):
         if a == b:
             continue
+        ra, rb = _RELEASE_LINE.fullmatch(a), _RELEASE_LINE.fullmatch(b)
+        if ra and rb and ra.group("rest") == rb.group("rest"):
+            if not PLATFORM_TAG.fullmatch(f"v{rb.group('value')}"):
+                raise ProposeError(f"line {i}: release {rb.group('value')!r} is not YYYY.M.N")
+            continue
         ma, mb = _LINE.fullmatch(a), _LINE.fullmatch(b)
         name = owner.get(i - 1)
         if not (ma and mb and name in before["pieces"]) or ma.group("lead") != mb.group("lead") or ma.group("rest") != mb.group("rest"):
@@ -845,6 +894,24 @@ def main(argv: list[str]) -> int:
         if argv[:1] == ["--next-release"] and len(argv) == 1:
             tags = subprocess.run(["git", "tag", "-l", "v*"], capture_output=True, text=True, check=True)
             print(next_release(datetime.date.today(), tags.stdout.split()))
+            return 0
+        if argv[:1] == ["--set-release"] and len(argv) == 3:
+            path = Path(argv[2])
+            path.write_text(set_release(path.read_text(), argv[1]))
+            print(f"release: {argv[1]}")
+            return 0
+        if argv[:1] == ["--release-not-behind"] and len(argv) == 2:
+            # Every platform tag HEAD contains, by number: `git describe` picks the nearest tag by
+            # history, which need not be the highest.
+            merged = subprocess.run(["git", "tag", "--merged", "HEAD", "-l", "v*"],
+                                    capture_output=True, text=True, check=True).stdout.split()
+            tag = highest_platform_tag(merged)
+            if tag is None:
+                raise ProposeError("no vYYYY.M.N tag reachable from HEAD: fetch the tags")
+            why = release_behind(parse_manifest(Path(argv[1]).read_text())["release"], tag)
+            if why:
+                raise ProposeError(why)
+            print(f"PASS release.yaml's release: is not behind {tag}")
             return 0
         if argv[:1] == ["--check"] and len(argv) == 3:
             check_only_pins_changed(Path(argv[1]).read_text(), Path(argv[2]).read_text())

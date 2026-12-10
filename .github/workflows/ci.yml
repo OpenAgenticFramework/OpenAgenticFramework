@@ -152,10 +152,15 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      with:
+        fetch-depth: 0   # the release tags: release.yaml's release: may not be behind them
 
     # Unit tests of the generator and the checks, with their negative controls.
     - name: Release manifest tests
       run: python3 -I -m unittest discover -s tests -v
+
+    - name: release.yaml's release is not behind the newest release tag
+      run: python3 -I scripts/propose_release.py --release-not-behind release.yaml
 
     - name: compose.yaml matches release.yaml
       run: scripts/check_compose_drift.sh

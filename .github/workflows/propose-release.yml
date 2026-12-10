@@ -91,6 +91,13 @@ jobs:
         # shellcheck disable=SC2086
         python3 -I scripts/propose_release.py "${flags[@]}" release.yaml $VERSIONS \
           | tee "$RUNNER_TEMP/pins.txt"
+        # The manifest names the release it is: the one this proposal becomes once its merge is
+        # tagged. Only when a piece moved, so "nothing to propose" below still sees no change.
+        if ! cmp -s release.yaml "$RUNNER_TEMP/release.before.yaml"; then
+          number=$(python3 -I scripts/propose_release.py --next-release)
+          python3 -I scripts/propose_release.py --set-release "$number" release.yaml
+          echo "RELEASE_NUMBER=$number" >> "$GITHUB_ENV"
+        fi
 
     - name: Regenerate compose.yaml
       run: |
@@ -112,7 +119,7 @@ jobs:
           echo "Nothing to propose: every piece is already at the version asked for."
           exit 0
         fi
-        number=$(python3 -I scripts/propose_release.py --next-release)
+        number="${RELEASE_NUMBER:?release.yaml changed but no release number was set}"
         branch="propose-release/${number}-${GITHUB_RUN_ID}"
         git config user.name "github-actions[bot]"
         git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
