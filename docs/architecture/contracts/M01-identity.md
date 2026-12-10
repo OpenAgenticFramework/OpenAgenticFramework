@@ -40,6 +40,8 @@
 - `M13.send_email` — invitations, and the admin-triggered reset link (`createPasswordResetLink`),
   which carries a `session` inside a tenant.
 - `M13.email_delivery_configured` — whether to return a copyable link instead (6.1, Review Focus 4).
+- `M13.undelivered_emails` — which invitations' mail failed for good, for `listInvitations`
+  (amended 2026-12-09).
 - `M17.get_public_origins` — the recorded UI origins and API public origin: the redirect after a
   provider callback, the refresh cookie's `SameSite` and `Secure` (ADR 0009 points 3, 5, 11). M17 owns
   them (resolved in the cross-check; was OQ 6).
@@ -168,7 +170,7 @@ job from another tenant's event and learn whether an event id exists.
 | `two_factor` | `user_id` | `oaf_auth` only | TOTP seed, **sealed under the installation key** through `M03.seal_installation_value` (purpose `totp_seed`, context the user id, so a seed moved to another user's row does not open; 6.1 table), `installation_key_version`, `enrolled_at`, `last_used_step` (replay guard: a code for a step at or before it is refused); **`failed_codes integer NOT NULL DEFAULT 0`, `failures_since timestamptz`, `codes_refused_until timestamptz`** (accepted 2026-11-05, oaf-api#228, PR #265): the per-user count of wrong codes across `completeSecondFactor`, `stepUp`, `removeTwoFactor` and `confirmTwoFactorEnrollment`, kept on this row because every code check already locks it, so replicas are serialised by that lock; **five wrong codes inside 15 minutes refuse every code of that user for the next 15 minutes**, compared in SQL on the database clock; a good code clears a partial count; a refused user's code is still opened and checked and answers `auth.second_factor_invalid` exactly as a wrong one |
 | `second_factor_attempts` | `id` | `oaf_auth` only (`SELECT`, `INSERT`, `DELETE` and `UPDATE (consumed_at, failed_codes)`; pinned) | **ruled 2026-11-05, oaf-api#228; built in oaf-api PR #265:** a password or redirect login waiting for its second factor (`completeSecondFactor`): `id`, `user_id`, `attempt_hash` (the hash only, unique), **`auth_method`** (`password`, `google`, `microsoft` or `oidc`: the first step's method, so the session `completeSecondFactor` mints and its `login` audit record how the user really signed in; accepted 2026-11-05, not in the ruling), `created_at`, `expires_at` (= `now() + interval '5 minutes'` on the database clock), `consumed_at`, **`failed_codes`** (wrong codes against this attempt; the fifth burns it by setting `consumed_at`; accepted 2026-11-05, security review on PR #265). Single use: a consumed, expired or unknown attempt answers `auth.token_expired`. Minting an attempt first deletes that user's consumed and expired attempts, which is the one statement the `DELETE` grant serves; `confirmPasswordReset` consumes every pending attempt of the user, so a second step started with the old password cannot finish. `login_attempts` is left untouched |
 | `operators` | `user_id` | `oaf_auth` read; written by setup and recovery only | the installation operator (6.1); not a tenant role. Setup and recovery write it, and `users`, `login_methods`, `login_attempts` and `two_factor`, only through `oaf.create_first_admin_rows` and `oaf.reset_operator_rows` (A131, A132), owned by `oaf_setup_writer` (ruled 2026-11-03 (run-ahead), oaf-api#16) |
-| `invitations` | `(tenant_id, id)` | yes | `email`, `role`, `team_ids`, `token_hash`, `invited_by`, `created_at`, `expires_at` (= created + 7 days), `accepted_at`, `revoked_at` (`created_at` named here as oaf-api's `0001_identity` creates it; ruled 2026-11-03 (security check), review round 1) |
+| `invitations` | `(tenant_id, id)` | yes | `email`, `role`, `team_ids`, `token_hash`, `invited_by`, `created_at`, `expires_at` (= created + 7 days), `accepted_at`, `revoked_at` (`created_at` named here as oaf-api's `0001_identity` creates it; ruled 2026-11-03 (security check), review round 1); `email_id` (the `SendResult.email_id` of its invitation mail, NULL when none was queued; amended 2026-12-09) |
 | `teams` | `(tenant_id, id)` | yes | `name` |
 | `team_members` | `(tenant_id, team_id, membership_id)` | yes | **`FOREIGN KEY (tenant_id, team_id) REFERENCES m01_identity.teams (tenant_id, id) ON DELETE CASCADE`**, as oaf-api's `0001_identity` creates it: a team membership can only name a team of its own tenant (ruled 2026-11-03 (security check), review round 1) |
 | `resources` | `(tenant_id, kind, id)` | yes | registry of shareable things (agents, workflows, connections): `created_by` |
@@ -961,7 +963,7 @@ request's scheme or `X-Forwarded-Proto`, and `auth_health().plain_http` raises t
 | DELETE | `/v1/members/{membership_id}` | `removeMember` | — | 204 | `auth.membership_not_found`, `auth.last_owner` | `session`, `api_key` (admin+) |
 | POST | `/v1/members/{membership_id}/password-reset-link` | `createPasswordResetLink` | — | `{link \| null, sent: bool}` — a copyable link only when email delivery is not configured (6.1) | `auth.membership_not_found`, `auth.role_too_high` (unless the target's role is strictly lower than the caller's), `auth.reset_link_not_allowed` (the target is a member of any other tenant, is the installation operator, or has enrolled two-factor) (ruled 2026-11-03 (run-ahead), review round 1), `platform.unavailable` (503: the audit entry could not be written; nothing was issued; oaf-api#268, PR #269) | `session` (admin+) |
 | POST | `/v1/invitations` | `createInvitation` | `{email, role, team_ids?}` | `Invitation` (`inv_…`) with `link` and a one-time `code` (8 characters, Crockford base32, shown `XXXX-XXXX`) only when email delivery is not configured; only the code's argon2id hash is stored, and `listInvitations` never carries it | `auth.role_too_high`, `auth.already_member` | `session`, `api_key` (admin+) |
-| GET | `/v1/invitations` | `listInvitations` | `limit`, `cursor`, `state?` | `Page[Invitation]` (no link) | — | `session`, `api_key` (admin+) |
+| GET | `/v1/invitations` | `listInvitations` | `limit`, `cursor`, `state?` | `Page[Invitation]` (no link); a pending invitation whose mail failed for good carries `delivery_error`, the reason word from `M13.undelivered_emails` (amended 2026-12-09) | — | `session`, `api_key` (admin+) |
 | DELETE | `/v1/invitations/{invitation_id}` | `revokeInvitation` | — | 204 | `auth.invitation_invalid` | `session`, `api_key` (admin+) |
 | POST | `/v1/invitations/acceptance` | `acceptInvitation` | `{token}` | `{membership_id}` | `auth.invitation_invalid`, `auth.invitation_expired`, `auth.invitation_email_mismatch` | `session` |
 | GET | `/v1/roles` | `listRoles` | — | the five roles and, per role, the actions it allows | — | `session`, `api_key` |
@@ -2086,3 +2088,12 @@ M08 amendments of this date, P4S-40). M1's part:
    asks M02's `operator_workspace_directory` by id (M02 *Amendments (2026-12-09, operator
    directory)*), and a membership whose workspace is no longer listed answers `workspace_name: null`.
    README definer list A179. No write action (disable, remove, reset) is part of this change.
+
+## Amendments (2026-12-09, invitation delivery)
+
+1. **`invitations.email_id`** (section 1): the `M13.SendResult.email_id` of the invitation's mail,
+   written after the send returns, NULL when nothing was queued (email delivery off). Nullable, and
+   no other column changes.
+2. **`listInvitations` says when the mail never left** (section 3): a pending invitation whose mail
+   failed for good carries `delivery_error`, the reason word `M13.undelivered_emails` answers. The
+   admin can then revoke it and invite again, or turn email off and share the link and code.
