@@ -465,14 +465,10 @@ needs it. If the host cannot reach the registry, that run fails `box.start_faile
 `reason: image_unavailable` and names the image.
 
 **A host with no registry access must pre-load those images itself**, for every release it still
-keeps. `oaf-admin collect-generations` (with no `--yes` it only lists) prints each release
-generation the install keeps and why. The images each release names are its `release.yaml`'s,
-listed from a checkout of the platform repository:
-
-```bash
-git show <release tag>:release.yaml > /tmp/release.yaml
-python3 -I scripts/gen_compose.py --images /tmp/release.yaml
-```
+keeps. As the operator, in a maintenance session, `oaf-admin collect-generations` (with no `--yes`
+it only lists) starts by printing each stored release generation and the engine images it names,
+as `repository@sha256:<digest>`. Load each of those onto the host before you need it. The list is
+printed even when the command cannot go on to collect anything.
 
 ## Disk after several upgrades
 
