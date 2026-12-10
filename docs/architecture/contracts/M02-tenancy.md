@@ -365,6 +365,7 @@ role set, with its per-table grants in M01 section 1). Each one, **inside the fu
 | Definer (`m02_tenancy.`) | Executable by | Admits kinds (step 0) | Verifies | Does |
 |---|---|---|---|---|
 | `create_personal_tenant(text, text, uuid, text)` | `oaf_auth` (sign-up), `oaf_app` (first admin: refused unless the last argument passes `oaf.check_setup_token`) | none (no credential exists yet; any presented credential is refused) | the role / the setup token | generates the tenant id inside (never from input), refuses a tombstoned id (`oaf.tenant_id_tombstoned`), inserts `tenants`, `tenant_links` and a `create` lifecycle row with `by` = `signup` or `setup` and `owner_user_id` = the user, calls `oaf.create_owner_membership(lifecycle_id)` (ruling R36: tenant and user from that row); returns `(tenant_id, lifecycle_id)`. The caller then stores the tenant key: in `oaf-api` in the same transaction through `M03.create_tenant_key_for`; in `oaf-auth` after this transaction commits, through the internal call `M03.create_tenant_key_for_signup(lifecycle_id)`, since `oaf_auth` holds no grant on any M3 function (rulings R23, T11) |
+| `create_my_workspace(text, text)` (A178, amended 2026-12-09; `RETURNS TABLE(tenant_id uuid, lifecycle_id uuid, membership_id uuid)`) | `oaf_app` | `session` only (any other kind, or no subject: 42501) | `oaf.current_subject()`; the installation setting through M1's `oaf.may_create_workspace()`, asked inside the body (`auth.operator_required` when no) | backs `createMyWorkspace` (M01 section 3). Validates the name (trimmed non-empty, at most 200) and language (`en` / `es`) with 22023; then writes exactly what A56 writes for a sign-up: the tenant, its `tenant_links` row, a `create` lifecycle row **by `signup`** with the subject as `owner_user_id` and key state `pending_key`, the owner membership through `oaf.create_owner_membership` and the durable key job through `oaf.enqueue_signup_key_job`; the `tenancy.tenant.created` event carries `actor_kind = 'session'`. `by = 'signup'` here means *a person's own workspace*, made at sign-up or later by that person; the event's actor tells the two apart. Reusing it keeps the key worker, A141's `setting_up`, A63's restore and `login_memberships` unchanged. Owner `oaf_tenancy`. Returns no tenant id to the caller (ruling R9) |
 | `create_buyer_tenant(text, text)` | `oaf_app` | `session`, `api_key` | caller's derived tenant is a publisher and not a buyer | inserts the child with `parent_id` = the caller's derived tenant, `tenant_links`, a `create` lifecycle row (`by = 'publisher'`); returns `(tenant_id, lifecycle_id)`; the caller then mints the buyer's one key with `M01.mint_buyer_api_key(lifecycle_id)` in this transaction (R34) |
 | `list_buyer_tenants(text, int, text)`, `get_buyer_tenant(uuid)` | `oaf_app` | `session`, `api_key` | `parent_id` = caller's derived tenant | lifecycle fields of the caller's children only |
 | `set_buyer_suspended(uuid, boolean, text)` | `oaf_app` | `session`, `api_key` | parent link | suspend: `state`, `suspended_by = 'publisher'`; reactivate: refused with `tenant.suspended_by_operator` unless `suspended_by = 'publisher'` |
@@ -873,6 +874,7 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
 - **A:** 2026-11-05: A146 (`oaf.current_delegation_actions()`, owner `oaf_tenancy`), A147 (`m02_tenancy.delegation_buyer(uuid, uuid)`), A148 (`m02_tenancy.parent_workspace_name()`) and A149 (`oaf.minted_delegation(text, uuid, uuid)`, owner `oaf_minting`); A70 now `m02_tenancy.record_delegation(uuid, uuid, uuid, text[], text)`, recording the credential on the new `delegations.credential_id`; `oaf.mint_delegation` mints 15 minutes. Coordinator rulings 2026-11-04 on OpenAgenticFramework/oaf-api#138 (S1, S3, S4), built in oaf-api PR #254.
 - **A:** 2026-11-05: A63 (`m02_tenancy.restore_current_tenant()`) refuses a buyer whose publisher is deleted; A154 (`oaf.count_purges_held_by_buyers()`, owner `oaf_purge`, executable by `oaf_maint`). oaf-api#219, built in oaf-api PR #274; *Amendments (2026-11-05)*.
 - **A:** 2026-11-14: A161 (`m02_tenancy.restored_buyer(uuid)`, owner `oaf_tenancy`, executable by `oaf_worker` only, out of the API's reach), worker ruling on oaf-api#363, built in oaf-api PR #363.
+- **A:** 2026-12-09: A178 (`m02_tenancy.create_my_workspace(text, text)`, owner `oaf_tenancy`, executable by `oaf_app` only), backing `createMyWorkspace` (create and join workspaces).
 - **C:** C19 (publisher status, buyer key, undo, purge); fix round 1: C27 and C28 (`oaf_tenancy`,
   `oaf.tenant_links`, `oaf.support_grant_links`, `oaf.lifecycle_ops`), C35 (buyer key rotation,
   operator suspension, restore, first install); after fix round 1: C9 (non-run events through each module's
@@ -911,3 +913,15 @@ to match the merged code.
    `oaf-files-maintenance` process runs it with M18's step under its own login, which holds `EXECUTE` on
    the claim, the completion and the held-by-buyers count (M01 section 1 *Maintenance logins*).
    Coordinator ruling on OpenAgenticFramework#71.
+
+## Amendments (2026-12-09, create and join workspaces)
+
+1. **`m02_tenancy.create_my_workspace(text, text)`** (section 2 *Cross-tenant definers*): a signed-in
+   person creates a workspace of their own, which they own; it backs M01's `createMyWorkspace`. The
+   installation's `workspace_creation` setting (M01 section 1) is asked inside the body through
+   `oaf.may_create_workspace()`. The rows are a sign-up's, `by = 'signup'` included, so no other
+   definer changes. Migration `m02_tenancy/0032_create_my_workspace`.
+2. **No new error code.** When the operator keeps workspace creation to themselves the answer is
+   `auth.operator_required` (403, M01 section 5), whose message already says only the operator can
+   do this.
+

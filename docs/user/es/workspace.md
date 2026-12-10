@@ -21,6 +21,30 @@ el trabajo, las claves y los costos de un equipo, y separados de los de los dem�
 - **Eliminar el espacio de trabajo.** Una persona propietaria puede elegir **Eliminar el espacio de
   trabajo** en **Eliminar este espacio de trabajo** y escribir su nombre para confirmar.
 
+## Crear un espacio de trabajo
+
+Abre **Espacio de trabajo** en la barra superior y elige **Crear espacio de trabajo…**. Ponle un
+nombre. Quedas como propietario y pasas a él. Tus otros espacios de trabajo no cambian. Un espacio
+nuevo puede mostrar **(en preparación)** por un momento.
+
+Si no ves **Crear espacio de trabajo…**, quien administra el servidor se reservó esa opción
+(**Servidor → Registro → Quién puede crear espacios de trabajo**: **Cualquier persona con sesión
+iniciada** o **Solo el operador del servidor**).
+
+## Invitar personas
+
+Los administradores y propietarios comparten un espacio de trabajo invitando personas:
+**Administración → Invitar personas**, o **Invitar personas** en **Configuración del espacio de
+trabajo**. Escribe su correo y elige un rol. Si el servidor envía correo, reciben un enlace. Si no,
+ves el enlace y un código de un solo uso: pásaselos tú.
+
+## Unirte a un espacio de trabajo al que te invitaron
+
+- **Eres nuevo.** Abre el enlace de la invitación y crea tu cuenta ahí. Te unes al espacio de
+  trabajo que te invitó. No se crea otro espacio vacío para ti.
+- **Ya tienes cuenta.** Inicia sesión, abre el enlace de la invitación y elige **Unirme al espacio
+  de trabajo**. Se agrega a **Espacio de trabajo** en la barra superior, junto a los que ya tienes.
+
 ## Tu contraseña
 
 - **Cámbiala.** En el menú de cuenta, arriba a la derecha, elige **Tu cuenta** y luego
@@ -56,6 +80,7 @@ pasos en cualquier caso.
 ## Límites
 
 - Todavía no puedes cambiar el nombre de un espacio de trabajo desde la pantalla.
+- Una invitación sirve una vez, para el correo al que se envió. Pide otra si venció.
 - Las ejecuciones terminadas se guardan de **1 a 365 días** (30 por defecto). Después, se eliminan la
   ejecución y sus archivos, salvo los archivos fijados. Si acortas el plazo, se eliminan las
   ejecuciones más antiguas y no se pueden recuperar.

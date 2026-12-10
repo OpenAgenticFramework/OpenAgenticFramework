@@ -19,6 +19,29 @@ together and apart from everyone else's.
 - **Delete the workspace.** An owner can choose **Delete workspace** under **Delete this
   workspace**, and type the workspace name to confirm.
 
+## Create a workspace
+
+Open **Workspace** in the top bar and choose **Create workspace…**. Give it a name. You become its
+owner and you are switched to it. Your other workspaces stay as they are. A new workspace may show
+**(setting up)** for a moment.
+
+If you do not see **Create workspace…**, the person who runs the server has kept it to themselves
+(**Server → Sign-up → Who can create workspaces**: **Anyone signed in** or **Only the server
+operator**).
+
+## Invite people
+
+Admins and owners share a workspace by inviting people: **Admin → Invite people**, or **Invite
+people** on **Workspace settings**. Type their email and pick a role. If the server sends email, they
+get a link. If it cannot, you see the link and a one-time code: pass both on yourself.
+
+## Join a workspace you were invited to
+
+- **You are new here.** Open the invite link and create your account there. You join the workspace
+  that invited you. No extra empty workspace is made for you.
+- **You already have an account.** Sign in, open the invite link and choose **Join workspace**. It
+  is added to **Workspace** in the top bar, next to the ones you already have.
+
 ## Your password
 
 - **Change it.** In the account menu at the top right, choose **Your account**, then
@@ -49,6 +72,7 @@ runs the server. They keep their two-factor either way.
 ## Limits
 
 - A workspace name cannot be changed from the screen yet.
+- An invite works once, for the email it was sent to. Ask for a new one if it has expired.
 - Ended runs are kept for **1 to 365 days** (30 by default). After that, a run and its files are
   deleted, unless a file is pinned. Shortening the time deletes older runs, and they cannot be
   brought back.
