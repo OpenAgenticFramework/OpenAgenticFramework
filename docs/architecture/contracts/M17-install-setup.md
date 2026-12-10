@@ -368,3 +368,45 @@ Records what oaf-api built and merged; the body text above is fixed in place to 
    generation, like any other run (M09 *Amendments (2026-12-09, OpenAgenticFramework#33)* point 3). It never takes the engine
    from the orchestrator's loaded descriptor file, from `release.yaml` or from the compose file. No such
    check is added here; how one is admitted is designed with it. Nothing else in this contract changes on this date.
+
+## Amendments (2026-12-10, image versions on Platform health)
+
+**Who is affected, and why now.** Every operator, and the beta tester first: after an upgrade or an
+image swap there is no screen that says which version of each piece is running, so "is the fix on
+the install" is answered by shell access or not at all.
+
+1. **`getInstallationVersion` says what the release pins and what is running** (section 3, the
+   `GET /v1/operator/version` row). The response gains two fields, both additive:
+   - `release: str | None`, the release number of the manifest the install was generated from;
+   - `pieces: list[VersionPiece]`, one per piece of that manifest, in its order.
+
+   `VersionPiece(name, pinned_version, pinned_image, reported_version, reported_commit, status)`:
+   `pinned_version` and `pinned_image` (`<image>@sha256:<64 hex>`) are what the release names;
+   `reported_version` and `reported_commit` are what the running piece says about itself, or `None`
+   when it cannot say; `status` is `matches`, `differs` or `not_reported`.
+2. **The pins come from the release, never from the running images.** The compose generator gives the
+   `api` service `OAF_RELEASE_PIECES`, a JSON object `{"release": ..., "pieces": [{"name",
+   "version", "image"}]}` written from `release.yaml`. Absent or unreadable, `release` is `None` and
+   `pieces` is empty, and the operation still answers: a missing list is never an error and never a
+   guess.
+3. **Only a piece that reports itself has a running version.** In this amendment that is the `api`
+   piece: its own package version and the commit baked into its image (`OAF_BUILD_COMMIT`). Every
+   other piece answers `not_reported`; its pin is never shown as if it were running. A piece gains a
+   report when it already exposes one to `oaf-api`; adding such an endpoint is a change to that
+   piece's contract, not to this one. The UI adds its own row for the `ui` piece, from the commit
+   baked into its bundle, compared the same way on the client.
+4. **When a report differs.** `matches` when the pin's commit (the part after `+` in
+   `X.Y.Z+<commit>`) is a prefix of the reported commit, or, for a pin with no commit, when the
+   reported version equals the pinned version; otherwise `differs`. A screen shows `differs` as a
+   visible mark ("differs from the release"), because that is the case an image swapped by hand
+   creates and the one the operator needs to see.
+5. **Who may read it is unchanged:** an operator with a recent second factor, as today.
+6. **Section 7 gains three names**, the last a negative control:
+   - `test_version_lists_the_release_pins_and_the_apis_own_report`;
+   - `test_version_marks_the_api_as_differing_when_its_commit_is_not_the_pinned_one`;
+   - `test_version_without_the_release_list_answers_no_pieces_not_an_error`.
+7. **What must be added.** `oaf-api`: the two fields, reading the env and its own commit, and the
+   section 7 names with 0 skipped. Glue: the compose generator writes `OAF_RELEASE_PIECES` on `api`.
+   `oaf-ui`: the commit baked into the bundle at build time, and a *Versions* section on Platform
+   health with the pins under the heading *Release pins*, the running report beside each, and the
+   mark. No change in `oaf-box`, `oaf-engines`, the runner or the orchestrator.
