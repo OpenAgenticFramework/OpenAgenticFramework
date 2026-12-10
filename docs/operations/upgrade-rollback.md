@@ -58,6 +58,40 @@ oaf-api, that is one of these:
   [`rollback`](#roll-back); a bare `docker compose up -d` leaves you without that backup.
   `upgrade-check` does not find this first: it runs the migrations, not the package step.
 
+### The release generation, after the packages
+
+From the release that pins an api with `oaf-release-record`, `migrate-api` does two more things after
+the platform packages, in this order, and stops at the first that fails:
+
+1. **`oaf-release-record`** records this release's generation: its engine list (`engines.json`) and
+   the digests of the platform packages just installed, under one id, and makes it the current one.
+   Its log line is `release generation: sha256:… (recorded)`, or `(already recorded)` when a
+   release with the same engines and packages ran before.
+2. **`oaf-frozen-generation-backfill`** stamps that generation on every published agent and workflow
+   version, and every test snapshot, that has none yet. It logs
+   `frozen generation backfill: <n> rows -> sha256:…`; on every later start it logs `0 rows`.
+
+Read them with:
+
+```bash
+docker compose logs --no-log-prefix migrate-api | grep -E '^migrate-api:|release generation|frozen generation|refused'
+```
+
+Every service waits on `migrate-api` finishing successfully, so a failure in either step leaves the
+install with no service started. `upgrade` then fails with the pre-upgrade backup recorded for
+[`rollback`](#roll-back).
+
+| What failed | What it means | What to do |
+|---|---|---|
+| `oaf-platform-install` | A package was refused (see above). Neither later step ran. | As above. |
+| `oaf-release-record: refused: … not stored` | A platform package the image carries is not stored with that digest, so the packages step did not finish what it should have. | Read the `platform install:` lines above it. Fix that first; then `docker compose up -d` runs all three again. |
+| `oaf-release-record: refused: … descriptor …` | `engines.json` was missing or did not parse in `migrate-api`. The compose file was edited by hand or does not match the release. | Use the release's own `compose.yaml` unchanged and start again. |
+| `oaf-frozen-generation-backfill` exits non-zero | No generation is current, which should not happen after step 1 succeeded, or the database refused the write. | Read its message. A second start is safe: both steps are idempotent. If it keeps failing, [roll back](#roll-back) and report it. |
+
+Both steps are safe to run again: recording a generation that exists only makes it current, and the
+backfill touches only rows that have none. A [rollback](#roll-back) restores the database from before
+the upgrade, so the generation the failed upgrade may have recorded is gone with it.
+
 ### Where the commands run
 
 All three commands run **on the host, as the operator**, never inside a container, in a
