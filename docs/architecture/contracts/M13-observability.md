@@ -122,6 +122,8 @@ EmailTemplate = UntenantedEmailTemplate | TenantedEmailTemplate
 
 class SendResult(BaseModel):
     status: Literal["queued", "not_configured"]   # not_configured: the caller shows a copyable link
+    email_id: str | None = None                   # eml_…, set only when queued, so the caller can ask
+                                                  # undelivered_emails later; added 2026-12-09
 
 AlertCondition = Literal["workflow_failed", "watcher_stopped",
                          "connection_needs_attention", "soft_spend_limit_passed"]
@@ -188,6 +190,16 @@ class Email(Protocol):
         point 4 forwards the credential hash and the tenant as one pair, so no credential means no
         tenant reaches the callee. Admin-triggered reset mail (`createPasswordResetLink`, M01) carries
         a `session` and uses `send_email`. Added 2026-11-02."""
+
+class EmailOutcomes(Protocol):
+    """What became of mail already queued. Its own protocol, so a sender that only sends (`oaf-auth`)
+    does not have to answer it. Added 2026-12-09."""
+
+    async def undelivered_emails(self, ctx: TenantContext, email_ids: list[str]) -> dict[str, str]:
+        """Which of `email_ids` (from `SendResult.email_id`) failed for good, each with its reason word
+        (`smtp_connect_failed`, `smtp_auth_refused`, ...). A message still queued or sent is not in the
+        answer, and neither is an unknown id. Never the address or the body. In process only: M1 reads
+        it to show an invitation whose mail never left. Added 2026-12-09."""
 
 class Alerts(Protocol):
     async def raise_alert(self, ctx: TenantContext, condition: AlertCondition,
@@ -257,6 +269,7 @@ refusal of the call: nothing is sent to anyone.
 | `query_audit` | `oaf-api` (in-process: the audit screen; M15's `recordAssistantChange`) | `session`, `api_key` (admin+); `run` (own run's entries, by `request_id`; M15) | no | `audit.bad_range`, `audit.request_id_required` |
 | `email_delivery_configured` | `oaf-api` (M1, M2), `oaf-auth`, `oaf-orchestrator` | none — reads the `email_settings` singleton (installation, no tenant role privilege) and takes no `ctx`, so there is nothing to pair with a credential hash; amended 2026-11-02 | no | — |
 | `send_email` | `oaf-api` (M1, M2), `oaf-orchestrator`, `oaf-worker` | any | yes | `notify.unknown_template` |
+| `undelivered_emails` | `oaf-api` (in-process: M1's `listInvitations`) | `session`, `api_key` (admin+, as `listInvitations`); added 2026-12-09 | no | — |
 | `send_untenanted_email` | `oaf-auth` | none — the path forwards **no credential** (not "no tenant": an invited sign-up and every reset have one); added 2026-11-02 | yes | `notify.unknown_template` |
 | `raise_alert` | `oaf-api`, `oaf-orchestrator`, `oaf-triggers` | `session`, `api_key`, `run`, `job` (background work is a job, ruling R6) | yes | — |
 | `notify_pending_action` | `oaf-orchestrator` | `run` only: the run that owns the pending action (amended 2026-11-19, oaf-kernel#231; `session` and `api_key` removed) | yes | `auth.forbidden` (a run that does not own the action, a run of another tenant, or no such action) |
@@ -507,6 +520,9 @@ phase that delivers it (section 8); until then the protocol is a type only (rule
 - **Health:** `fake.set_health(**parts)`.
 - **Told to raise:** `fake.fail_next(operation, code)` for any code in section 5;
   `fake.fail_email_delivery()` makes the test send raise `notify.email_delivery_failed`.
+  Each queued message carries the `email_id` its send returned (`fake.outbox[i].id`);
+  `fake.give_up_on(email_id, reason)` marks it failed for good, which `undelivered_emails` then
+  reports (added 2026-12-09).
 
 ## 7. Contract tests
 
@@ -764,3 +780,18 @@ oaf-kernel#231 (the Phase 4 exit check "approved from a chat message") stopped o
    that rule (section 1 *Depends on*; M09 and M08 amendments of this date, P4S-40). `raise_alert` keeps its
    kinds; the delivery's own credential is the bound one, so the event job's plain `job` starts nothing.
    Section 7 gains `test_alert_delivered_on_workflow_channel`.
+
+## Amendments (2026-12-09, invitation delivery)
+
+An invitation whose mail ran out of retries showed as pending, and the admin had no way to know the
+person never got it: `send_email` answered only a status, and the queue keeps nothing that names who
+asked for a message.
+
+1. **`SendResult.email_id`** (section 2): the queued message's id, `eml_` plus the `outgoing_email`
+   row id, set only when `status` is `queued`. A default of null, so a result built without it still
+   validates and no caller breaks.
+2. **`EmailOutcomes.undelivered_emails(ctx, email_ids)`** (section 2): the ids among those given that failed for
+   good, each with the same reason word `getEmailDelivery.last_failure.reason` uses. In process only;
+   its one caller is M1, which stores the id on the invitation (M01 amendment of this date). Nothing
+   about the queue changes: the row was already kept with its state and last error.
+3. Section 6: the fake's `outbox[i].id` and `give_up_on`.
