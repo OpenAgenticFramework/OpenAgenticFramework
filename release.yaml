@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.7+1da1f52
-    commit: 1da1f5213e237102f2e1a89ed7f2f6d8fc597646
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2b1521e36ec2466217ffe1407f63ad40a7893ed548b5f9c99915f417104fb397
+    version: 0.8.7+ef65cfb
+    commit: ef65cfb7ffd27e1352fbe6b89c23d807e574115c
+    image: ghcr.io/openagenticframework/oaf-api@sha256:dd4df811f0e0d98c73f2caa38851cf1a57f38494ec5d5aa4dd69b4a25d1576d5
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -295,7 +295,7 @@ pieces:
     #
     # Image run 45407917510, `headSha` confirmed as 99561aa, digest from the `image` job's own log
     # and asserted distinct from the ui's below.
-    kernel: 0.8.0+04e91bb4ef143de263acde7b82bb2e0dc57781c2
+    kernel: 0.8.0+8f3d2019508f9ea6e52b4ee897a6e5ae817d8732
     # oaf-api main at 7217f60 (oaf-api#579). **A run may add a tool and may never grant an
     # unattended one.** oaf-api#488 refused every `tools` write from a run credential, which
     # blocked `agents.add_tool` outright -- and the assistant's job is building an agent, so an
@@ -789,9 +789,9 @@ pieces:
     # oaf-ui#64) brought slices 3-4's S37: the agents list, the agent page with a chat that
     # remembers, the runs list; Try an agent moved to /agents/new.
   runner:
-    version: 0.0.1+2599981
-    commit: 2599981a717083fd4bd349c7172f665b9894b9ca
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:87114289efa91679b69fb88af073b3151430f3c641cac92ee6dee8d3ba28d4b3
+    version: 0.0.1+b7741b0
+    commit: b7741b0c6c5b40bc06ce141fcb45fe41e9919d76
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:eb557bb188c82e51332ef582378d47f639e20f85c66a5772f9b98cf28f4cfbdb
     # oaf-runner main at 2d39cc9, kernel 9e46488 (the post-rewrite c9a5643); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47638888155. Earlier pin:
     # oaf-runner main at 51a2f95: the broker's mail routes, IMAP and SMTP upstream behind four HTTP requests (#668, oaf-runner#119), kernel c9a5643. Image run 46989121047. Earlier pin:
     # oaf-runner main at f435fe3: a failed replacement start changes nothing the live box uses (oaf-runner#115, #118), github.com's host keys pinned (#117), CLA auto-sign (#116). Kernel bfadc21 unchanged. Image run 46967805510. Earlier pin:
@@ -800,7 +800,7 @@ pieces:
     # oaf-runner main at 31dfcb1. Image run 46533683505. Earlier pin:
     # oaf-runner main at c7def8b: the relay admits a box's PUT/GET to its own signed file link (#100, #651). Kernel 6f9bb67. Earlier pin:
     # oaf-runner main at 816fe9b: proxy_fetch admits M11's sample fetch on the watcher route (#612). Kernel 6f9bb67. Earlier pin:
-    kernel: 0.8.0+9d604bb14f3552e37d48f21aff9d39c2e02af637
+    kernel: 0.8.0+0addd3f59f4fdf2e2b3489ccc9fc7cb1ceaa7260
     # oaf-runner main at 6be4e9e (oaf-runner#95, closing oaf-runner#94): kernel bc8b8d7 -> 44295a7
     # (oaf-kernel#278). **The broker counts a long-lived run's steps per input**, moved only by
     # M9 (`BoxSpec.input_seq` at an open, `begin_input` over the control channel); nothing a box
@@ -1306,9 +1306,9 @@ pieces:
     # only). Started per run like the minimal image, with the tenant's own API credential through
     # the broker (ADR 0019 rule 1); compose pulls it and runs its `--self-test`.
   orchestrator:
-    version: 0.0.1+1ecbe52
-    commit: 1ecbe524864855bd81463164564d3a94d3d5c5f9
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b3e57f000e82bdc68a28db9462c8532943ecf51d6f97eddb3ae9c9b252a4e007
+    version: 0.0.1+49fa85e
+    commit: 49fa85eac939aef76e070a0276d0bc3f783f919f
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b2b756d1e09feac41270cbae36f3bb204e077ae2369fb35a590699876d732272
     # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
     # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
     # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
@@ -1329,7 +1329,7 @@ pieces:
     # oaf-orchestrator main at 33d5a31: kernel 734d221, so it accepts the assistant's apis.* tools; with 5d9be2d every assistant run failed engine_spec_invalid on a fresh install (#598). Earlier pin:
     # oaf-orchestrator main at 5d9be2d: #597 change-risk gate (#166), #598 api_catalogue_entry (#167). Kernel d5f375d. Earlier pin:
     # oaf-orchestrator main at a05f4ad: #591 first-build waivers, #593 input check, #601 input defaults (#164), kernel 73a22e0 (#597 fields, read-only). Earlier pin:
-    kernel: 0.8.0+9d604bb14f3552e37d48f21aff9d39c2e02af637
+    kernel: 0.8.0+8f3d2019508f9ea6e52b4ee897a6e5ae817d8732
     # oaf-orchestrator main at 7ec9e35 (oaf-orchestrator#158, OpenAgenticFramework#572), on top of
     # 9596770 (#160, CI only): **the act-without-asking setting waives an assistant run's cards** --
     # with the definition's setting valid (one strict schema, failing closed), the gate raises no
