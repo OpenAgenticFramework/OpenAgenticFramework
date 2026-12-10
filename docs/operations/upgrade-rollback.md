@@ -465,8 +465,7 @@ needs it. If the host cannot reach the registry, that run fails `box.start_faile
 `reason: image_unavailable` and names the image.
 
 **A host with no registry access must pre-load those images itself**, for every release it still
-keeps. As the operator, in a maintenance session, `oaf-admin collect-generations` (with no `--yes`
-it only lists) starts by printing each stored release generation and the engine images it names,
+keeps. `oaf-admin collect-generations` (below; with no `--yes` it only lists) starts by printing each stored release generation and the engine images it names,
 as `repository@sha256:<digest>`. Load each of those onto the host before you need it. The list is
 printed even when the command cannot go on to collect anything.
 
@@ -478,11 +477,16 @@ agent or workflow keeps running on the generation it was published on until some
 newer one (the version's **Move to the current release** action, which makes a new version), so
 nothing is removed on its own.
 
-To free that disk, as the operator, in a maintenance session:
+To free that disk, as the operator, from the folder that holds `compose.yaml`. The command runs in
+the `first-boot` container, which can reach the orchestrator to ask which releases its unfinished
+runs still use. It takes the `oaf_maint` password the same way `oaf-admin setup-link` does (see
+[First run](first-run.md)), with the host `postgres`:
 
 ```bash
-oaf-admin collect-generations          # lists what it would collect, and why it keeps the rest
-oaf-admin collect-generations --yes    # collects them
+# lists what it would collect, and why it keeps the rest
+docker compose run --rm --no-deps -e OAF_MAINT_URL first-boot oaf-admin collect-generations --no-prompt
+# collects them
+docker compose run --rm --no-deps -e OAF_MAINT_URL first-boot oaf-admin collect-generations --yes --no-prompt
 ```
 
 A generation is collected only when it is not the current one and no published version, test
