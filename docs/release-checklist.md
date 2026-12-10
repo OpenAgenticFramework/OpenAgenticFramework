@@ -50,15 +50,16 @@ must print `PASS`; `NOT RUN` fails the gate like `FAIL`.
       anything but `covers: nothing`, run the hand check in
       [Upgrade and rollback](operations/upgrade-rollback.md#when-the-new-release-changes-the-agent-box-or-an-engine-image)
       on a kept install before the tag: send the assistant one message and see it reply.
-- [ ] The chaos suite (`.github/workflows/chaos.yml`, tests/chaos/; exit check E5), started on the
-      same branch with **3 repetitions**:
+- [ ] **The chaos suite, when the release touches what it exercises.** If any of the orchestrator,
+      runner, box, box images or engines pins moved since the previous release (or their migrations
+      changed), run it on the release branch with 3 repetitions:
       `gh workflow run chaos.yml --ref <branch> -f repeat=3 -f workflow_repeat=3`. The negative
-      control (a ledger-skipping orchestrator) is caught, and every scenario and workflow case passes
-      every repetition -- a defined end, no effect made twice, no orphan box.
-- [ ] **The latest nightly chaos run on `main` is green.** The nightly run (schedule in
-      `chaos.yml`) keeps the full count, 10 repetitions per scenario and 20 per workflow case. A
-      failing nightly blocks the tag until it is understood and fixed, or a rerun passes. The short
-      run above keeps a release to about an hour and a half; the nightly run keeps the depth.
+      control is caught, and every scenario and workflow case passes every repetition -- a defined
+      end, no effect made twice, no orphan box. A release that moves only the api or the ui for
+      other modules (accounts, workspaces, email, screens) skips this step and says so in its notes.
+- [ ] **The latest full chaos run on `main` is green.** The nightly run (schedule in `chaos.yml`)
+      keeps the full count, 10 repetitions per scenario and 20 per workflow case. A failing run
+      blocks the tag until it is understood and fixed, or a rerun passes.
 
 ## On a copy of the AInvirion install
 
