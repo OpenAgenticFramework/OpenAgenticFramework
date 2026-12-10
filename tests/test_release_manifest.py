@@ -1790,8 +1790,13 @@ class RenderMigrateRunner(unittest.TestCase):
                 self.assertEqual(before[name], after[name])
         self.assertIn("OAF_RUNNER_URL", after["api"])
         self.assertNotIn("OAF_RUNNER_URL", before["api"])
-        self.assertEqual(before["api"],
-                         after["api"]
+        # The release list names every piece, so it gains the runner: compared apart from the rest.
+        def pieces_line(block: str) -> str:
+            return next(x for x in block.split("\n") if x.startswith("      OAF_RELEASE_PIECES: ")) + "\n"
+        self.assertIn('"name":"runner"', pieces_line(after["api"]))
+        self.assertNotIn('"name":"runner"', pieces_line(before["api"]))
+        self.assertEqual(before["api"].replace(pieces_line(before["api"]), "", 1),
+                         after["api"].replace(pieces_line(after["api"]), "", 1)
                          .replace("      OAF_RUNNER_URL: http://${OAF_RUNNER_ADDRESS:-172.28.0.10}:8002\n", "", 1)
                          .replace("      OAF_RUNNER_INTERNAL_URL: http://${OAF_RUNNER_ADDRESS:-172.28.0.10}:9000\n", "", 1))
         runner_dir = "      - oaf-token-runner:/run/oaf/tokens/runner\n"
@@ -4930,6 +4935,41 @@ class TriggersPiece(unittest.TestCase):
         committed = services((ROOT / "compose.yaml").read_text())
         self.assertIn("triggers", committed)
         self.assertIn("migrate-triggers", committed)
+
+
+
+class ReleasePieces(unittest.TestCase):
+    """``OAF_RELEASE_PIECES`` on ``api`` (contract M17, amended 2026-12-10): Platform health's
+    release pins, rendered from the committed manifest."""
+
+    def setUp(self):
+        self.manifest = gen.load(str(ROOT / "release.yaml"))
+        # Rendered here, not read from compose.yaml, so the generator itself is what is tested;
+        # the drift check proves the committed file is this rendering.
+        self.blocks = services(gen.render(self.manifest))
+
+    def _value(self, block: str) -> dict:
+        line = next(x for x in block.split("\n") if x.startswith("      OAF_RELEASE_PIECES: "))
+        quoted = line.split(": ", 1)[1]
+        self.assertTrue(quoted.startswith("'") and quoted.endswith("'"), quoted[:40])
+        return json.loads(quoted[1:-1].replace("''", "'"))
+
+    def test_only_the_api_carries_the_release_list(self):
+        holders = {n for n, b in self.blocks.items() if "OAF_RELEASE_PIECES:" in b}
+        self.assertEqual(holders, {"api"})
+
+    def test_the_list_is_the_release_and_every_piece_with_an_image(self):
+        value = self._value(self.blocks["api"])
+        self.assertEqual(value["release"], self.manifest["release"])
+        expected = [{"name": n, "version": f["version"], "image": f["image"]}
+                    for n, f in self.manifest["pieces"].items() if f.get("image")]
+        self.assertEqual(value["pieces"], expected)
+        names = [p["name"] for p in value["pieces"]]
+        self.assertIn("api", names)
+        self.assertIn("ui", names)
+        # box has no image of its own, so it is not a running piece.
+        self.assertIn("box", self.manifest["pieces"])
+        self.assertNotIn("box", names)
 
 
 if __name__ == "__main__":

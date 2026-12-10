@@ -1353,6 +1353,26 @@ DESCRIPTOR_CONFIG = "engines-descriptor"
 DESCRIPTOR_PATH = "/run/oaf/engines.json"
 
 
+def release_pieces(manifest: dict) -> str:
+    """The release's own list, as ``OAF_RELEASE_PIECES`` carries it to the api (contract M17,
+    *Amendments (2026-12-10, image versions on Platform health)*): the release name and each piece
+    with an image, by name, version and image, in manifest order. A piece with no image of its own
+    (``box``, whose images are pulled by the runner) is not a running piece and is left out."""
+    pieces = [
+        {"name": name, "version": fields["version"], "image": fields["image"]}
+        for name, fields in manifest["pieces"].items()
+        if fields.get("image")
+    ]
+    return json.dumps({"release": manifest["release"], "pieces": pieces}, separators=(",", ":"))
+
+
+def _release_pieces_env(manifest: dict) -> list[str]:
+    # Single-quoted, as OAF_ALLOWED_BOX_IMAGES is: JSON's double quotes then need no backslash,
+    # which this file never emits (the comment strip's bound, test_release_manifest).
+    value = release_pieces(manifest).replace("'", "''")
+    return [f"      OAF_RELEASE_PIECES: '{value}'"]
+
+
 def _descriptor_env() -> list[str]:
     return [f"      OAF_ENGINES_DESCRIPTOR: {DESCRIPTOR_PATH}"]
 
@@ -2295,6 +2315,9 @@ def render(manifest: dict) -> str:
         # M6 checks an agent's engine and settings at publish against the descriptor (S0-7);
         # without it publishing answers `engine.not_found`.
         *(_descriptor_env() if descriptor else []),
+        # Platform health's Versions: the pins the api lists beside its own report (M17, amended
+        # 2026-12-10). Without it the screen says the server was not told its release.
+        *_release_pieces_env(manifest),
         # M18's local-disk object store (ADR 0006 rule 11): the `oaf-files` volume, see FILES_DIR.
         f"      OAF_FILES_DIR: {FILES_DIR}",
         "    volumes:",
