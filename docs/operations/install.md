@@ -186,6 +186,11 @@ platform install: oaf/builtin 0.1.3 sha256:… (stored)
 
 The versions are the ones the release pins; on later starts the lines say `(already stored)`.
 
+Right after the packages, `migrate-api` records the release generation and stamps it on any version
+published before it (`release generation: sha256:… (recorded)` and
+`frozen generation backfill: 0 rows -> sha256:…` on a fresh install). If either fails, no service
+starts; see [Upgrade and rollback, The release generation](upgrade-rollback.md#the-release-generation-after-the-packages).
+
 There is nothing to set on your side. Do not replace the fingerprint with one of your own: the
 packages are signed by the maintainers' key, so no other root verifies them.
 

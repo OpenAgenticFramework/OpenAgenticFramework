@@ -1570,8 +1570,9 @@ class RunMigrateApi(unittest.TestCase):
 
     CHAINS = ("oaf", "m01_identity", "m13_audit")
 
-    def run_entrypoint(self, shipped=CHAINS, findings=(), migrate_fails=False):
-        text = gen.render(manifest())
+    def run_entrypoint(self, shipped=CHAINS, findings=(), migrate_fails=False, release=None,
+                       fails=None):
+        text = gen.render(release if release is not None else manifest())
         block = text.split("\n  migrate-api:\n")[1].split("\n\n")[0]
         line = next(x for x in block.splitlines() if x.startswith("    entrypoint: "))
         argv = json.loads(line.split("entrypoint: ", 1)[1])  # _q's escapes are JSON's
@@ -1605,7 +1606,16 @@ class RunMigrateApi(unittest.TestCase):
             '#!/bin/sh\n'
             f'echo "platform-install [$*] url=${{OAF_DATABASE_URL:+set}} '
             '$OAF_DATABASE_HOST:$OAF_DATABASE_PORT/$OAF_DATABASE_NAME '
-            f'$OAF_DATABASE_USER $OAF_DATABASE_PASSWORD_FILE pw=${{pw:-}}" >> "{log}"\n')
+            f'$OAF_DATABASE_USER $OAF_DATABASE_PASSWORD_FILE pw=${{pw:-}}" >> "{log}"\n'
+            f'{fails == "oaf-platform-install" and "exit 3" or ""}\n')
+        # The release generation's two steps (#34) record their name and the login they were
+        # given, and fail when asked to.
+        for step in gen.GENERATION_STEPS[1:]:
+            (bin_ / step).write_text(
+                '#!/bin/sh\n'
+                f'echo "{step} [$*] url=${{OAF_DATABASE_URL:+set}} $OAF_DATABASE_USER '
+                f'$OAF_DATABASE_PASSWORD_FILE" >> "{log}"\n'
+                f'{fails == step and "exit 5" or ""}\n')
         for f in bin_.iterdir():
             f.chmod(0o755)
         env = {"PATH": f"{bin_}:/usr/bin:/bin", "PYTHONPATH": str(tmp / "lib")}
@@ -1613,8 +1623,66 @@ class RunMigrateApi(unittest.TestCase):
         lines = log.read_text().splitlines() if log.exists() else []
         self.lines = lines
         self.secrets = f"{tmp}/secrets/"
-        calls = [x for x in lines if not x.startswith("platform-install ")]
+        calls = [x for x in lines if not x.startswith("platform-install ")
+                 and not x.startswith(gen.GENERATION_STEPS[1:])]
         return done, calls
+
+    def steps(self):
+        """The steps after the chains that ran, by name, in order."""
+        names = {"platform-install": "oaf-platform-install"}
+        return [names.get(x.split()[0], x.split()[0]) for x in self.lines
+                if not x.startswith("upgrade ")]
+
+    # The release generation (OpenAgenticFramework#34; M17, rulings U6-12): with an engine
+    # descriptor the platform install is followed by `oaf-release-record` and then
+    # `oaf-frozen-generation-backfill`, each of which must succeed before the next, and the last
+    # before migrate-api completes (which every service waits on).
+
+    def test_with_a_descriptor_the_three_steps_run_in_order_after_the_chains(self):
+        done, calls = self.run_entrypoint(release=manifest(EVERYTHING))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(calls), len(self.CHAINS))
+        self.assertEqual(self.lines[:len(self.CHAINS)], calls)
+        self.assertEqual(self.steps(), list(gen.GENERATION_STEPS))
+        self.assertEqual(gen.GENERATION_STEPS, ("oaf-platform-install", "oaf-release-record",
+                                                "oaf-frozen-generation-backfill"))
+        for want in ("installing the platform packages", "recording the release generation",
+                     "backfilling the frozen versions"):
+            self.assertIn(f"migrate-api: {want}", done.stdout)
+
+    def test_the_generation_steps_log_in_as_the_owner_from_its_password_file(self):
+        done, _ = self.run_entrypoint(release=manifest(EVERYTHING))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for line in self.lines[-2:]:
+            self.assertTrue(line.endswith(
+                f"[] url= oaf_owner {self.secrets}oaf_owner.password"), line)
+        self.assertNotIn("s3cret", "\n".join(self.lines))
+
+    def test_a_failed_step_stops_migrate_api_before_the_next(self):
+        for i, step in enumerate(gen.GENERATION_STEPS):
+            with self.subTest(fails=step):
+                done, _ = self.run_entrypoint(release=manifest(EVERYTHING), fails=step)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(self.steps(), list(gen.GENERATION_STEPS[:i + 1]))
+
+    def test_a_failed_migration_never_reaches_the_generation_steps(self):
+        done, _ = self.run_entrypoint(release=manifest(EVERYTHING), migrate_fails=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.lines, [])
+
+    def test_without_a_descriptor_the_platform_install_stays_last(self):
+        # The record refuses to run without the descriptor file, so a release with no engine pin
+        # gets neither generation step rather than a migrate-api that always fails.
+        done, _ = self.run_entrypoint()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.steps(), ["oaf-platform-install"])
+
+    def test_the_shipped_release_runs_every_step(self):
+        # The release this repository ships pins engines, so a dropped step shows here too.
+        shipped = gen.load(str(ROOT / "release.yaml"))
+        done, _ = self.run_entrypoint(release=shipped)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.steps(), list(gen.GENERATION_STEPS))
 
     def test_migrates_every_shipped_chain_in_image_order(self):
         done, calls = self.run_entrypoint()
@@ -1668,6 +1736,44 @@ class RunMigrateApi(unittest.TestCase):
                 done, _ = self.run_entrypoint(**kwargs)
                 self.assertNotEqual(done.returncode, 0)
                 self.assertEqual(self.lines, [])
+
+
+class RenderMigrateApiGeneration(unittest.TestCase):
+    """What `oaf-release-record` needs in `migrate-api` (OpenAgenticFramework#34): the descriptor
+    path in its environment and the descriptor file at that path, the same way the orchestrator has
+    them, and the services still waiting on migrate-api completing successfully."""
+
+    def setUp(self):
+        self.all = gen.render(manifest(EVERYTHING))
+        self.s = services(self.all)
+        self.block = self.s["migrate-api"]
+
+    def test_the_descriptor_env_and_file_are_the_orchestrators(self):
+        env = f"      OAF_ENGINES_DESCRIPTOR: {gen.DESCRIPTOR_PATH}\n"
+        mount = (f"      - source: {gen.DESCRIPTOR_CONFIG}\n"
+                 f"        target: {gen.DESCRIPTOR_PATH}\n")
+        for name in ("migrate-api", "orchestrator"):
+            with self.subTest(service=name):
+                self.assertIn(env, self.s[name])
+                self.assertIn(mount, self.s[name])
+
+    def test_the_entrypoint_names_each_step_once_in_order(self):
+        at = [self.block.index(step + ";") if step != gen.GENERATION_STEPS[-1]
+              else self.block.index("exec " + step) for step in gen.GENERATION_STEPS]
+        self.assertEqual(at, sorted(at))
+        for step in gen.GENERATION_STEPS:
+            self.assertEqual(self.block.count(step), 1, step)
+
+    def test_no_descriptor_no_generation_steps_and_no_descriptor_mount(self):
+        bare = services(gen.render(manifest()))["migrate-api"]
+        self.assertIn("exec oaf-platform-install", bare)
+        for absent in gen.GENERATION_STEPS[1:] + ("OAF_ENGINES_DESCRIPTOR", "engines-descriptor"):
+            self.assertNotIn(absent, bare)
+
+    def test_every_service_still_waits_on_migrate_api_completing(self):
+        waits = {n for n, b in self.s.items()
+                 if "      migrate-api:\n        condition: service_completed_successfully" in b}
+        self.assertTrue({"api", "orchestrator", "orchestrator-worker", "runner"} <= waits, waits)
 
 
 class RenderMigrateRunner(unittest.TestCase):
@@ -2537,7 +2643,8 @@ class RenderThinSlice(unittest.TestCase):
                    if f"      OAF_ENGINES_DESCRIPTOR: {gen.DESCRIPTOR_PATH}\n" in b}
         holders = {n for n, b in services(self.all).items()
                    if "      - source: engines-descriptor\n" in b}
-        self.assertEqual(readers, {"api", "orchestrator", "orchestrator-worker"})
+        # migrate-api: `oaf-release-record` reads it to record the release generation (#34).
+        self.assertEqual(readers, {"api", "migrate-api", "orchestrator", "orchestrator-worker"})
         self.assertEqual(holders, readers)
         self.assertEqual(gen.DESCRIPTOR_PATH, "/run/oaf/engines.json")
 
@@ -2551,7 +2658,7 @@ class RenderThinSlice(unittest.TestCase):
         want = hashlib.sha256(content.encode("ascii")).hexdigest()
         holders = {n: b for n, b in services(self.all).items()
                    if "      - source: engines-descriptor\n" in b}
-        self.assertEqual(set(holders), {"api", "orchestrator", "orchestrator-worker"})
+        self.assertEqual(set(holders), {"api", "migrate-api", "orchestrator", "orchestrator-worker"})
         for name, block in holders.items():
             with self.subTest(service=name):
                 self.assertIn(f'    labels:\n      {gen.DESCRIPTOR_LABEL}: "{want}"\n', block)

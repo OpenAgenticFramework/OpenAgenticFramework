@@ -81,15 +81,18 @@ services:
   # holds its password file), then `oaf-platform-install`: the signed platform packages
   # the image carries, verified against the release's platform root and stored as M18
   # installation objects on the files volume. With the all-zeros root it installs nothing.
+  # With an engine descriptor, then `oaf-release-record` (this release's generation) and
+  # `oaf-frozen-generation-backfill` (that generation on versions published before it).
   migrate-api:
     image: ghcr.io/openagenticframework/oaf-api@sha256:f4791f81e41a526b1e983c0d7c2d778d97c852e3182ed11971b1393ea6825944
     depends_on:
       bootstrap:
         condition: service_completed_successfully
-    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/secrets/oaf_owner.password); export OAF_DATABASE_URL=postgresql://oaf_owner:$$pw@postgres:5432/oaf; chains=$$(python -c 'import sys; from oaf_api.db.guard.coverage import shipped_modules, static_findings; from oaf_api.db.migrations import MIGRATION_PACKAGES as P; f = static_findings(); f and sys.exit(f); m = shipped_modules(); m or sys.exit(1); print(*[w for k in m for w in (k, P[k])])'); set -- $$chains; [ x$${1:-} != x ] || exit 1; while [ x$${1:-} != x ]; do echo migrate-api: upgrading $$1; oaf-migrate upgrade --module $$1 --migrations $$2; shift 2; done; unset OAF_DATABASE_URL pw; echo migrate-api: installing the platform packages; OAF_DATABASE_HOST=postgres OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf OAF_DATABASE_USER=oaf_owner OAF_DATABASE_PASSWORD_FILE=/run/oaf/secrets/oaf_owner.password exec oaf-platform-install"]
+    entrypoint: ["sh", "-c", "set -eu; pw=$$(cat /run/oaf/secrets/oaf_owner.password); export OAF_DATABASE_URL=postgresql://oaf_owner:$$pw@postgres:5432/oaf; chains=$$(python -c 'import sys; from oaf_api.db.guard.coverage import shipped_modules, static_findings; from oaf_api.db.migrations import MIGRATION_PACKAGES as P; f = static_findings(); f and sys.exit(f); m = shipped_modules(); m or sys.exit(1); print(*[w for k in m for w in (k, P[k])])'); set -- $$chains; [ x$${1:-} != x ] || exit 1; while [ x$${1:-} != x ]; do echo migrate-api: upgrading $$1; oaf-migrate upgrade --module $$1 --migrations $$2; shift 2; done; unset OAF_DATABASE_URL pw; export OAF_DATABASE_HOST=postgres OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf OAF_DATABASE_USER=oaf_owner OAF_DATABASE_PASSWORD_FILE=/run/oaf/secrets/oaf_owner.password; echo migrate-api: installing the platform packages; oaf-platform-install; echo migrate-api: recording the release generation; oaf-release-record; echo migrate-api: backfilling the frozen versions; exec oaf-frozen-generation-backfill"]
     environment:
       OAF_PLATFORM_ROOT_FINGERPRINT: sha256:f702dbc33c5d2e5408c38c45cb1377e0884ff7a08ac839f5e214a714b9321fbd
       OAF_FILES_DIR: /var/lib/oaf/files
+      OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
     volumes:
       - type: volume
         source: oaf-secrets
@@ -98,6 +101,11 @@ services:
         volume:
           subpath: oaf_owner.password
       - oaf-files:/var/lib/oaf/files
+    configs:
+      - source: engines-descriptor
+        target: /run/oaf/engines.json
+    labels:
+      org.openagenticframework.engines-descriptor-sha256: "b8de06b8454d3be063c14feff4c5e50a92b8577bc99fdd743d139605f41d6f42"
     networks: [internal]
     restart: "no"
 
