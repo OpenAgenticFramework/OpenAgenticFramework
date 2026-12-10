@@ -1363,7 +1363,12 @@ def release_pieces(manifest: dict) -> str:
         for name, fields in manifest["pieces"].items()
         if fields.get("image")
     ]
-    return json.dumps({"release": manifest["release"], "pieces": pieces}, separators=(",", ":"))
+    value = json.dumps({"release": manifest["release"], "pieces": pieces}, separators=(",", ":"))
+    if "\\" in value:
+        # JSON escaped a quote, backslash or control character, and compose.yaml carries no
+        # backslash (the comment strip's bound). No release name, version or image has one.
+        raise ManifestError("a release, piece name, version or image holds a character JSON escapes")
+    return value
 
 
 def _release_pieces_env(manifest: dict) -> list[str]:

@@ -4963,6 +4963,13 @@ class ReleasePieces(unittest.TestCase):
         self.assertIn("it''s", line)
         self.assertEqual(self._value(services(gen.render(odd))["api"])["release"], "it's $HOME")
 
+    def test_a_value_json_would_escape_is_refused_not_written(self):
+        import copy
+        odd = copy.deepcopy(self.manifest)
+        odd["release"] = 'say "hi"'
+        with self.assertRaises(gen.ManifestError):
+            gen.render(odd)
+
     def test_only_the_api_carries_the_release_list(self):
         holders = {n for n, b in self.blocks.items() if "OAF_RELEASE_PIECES:" in b}
         self.assertEqual(holders, {"api"})
