@@ -876,11 +876,36 @@ _MIGRATE_API = (
     # `Settings` accepts only with OAF_ENV=dev, so the URL is dropped first and the login is
     # given the way every long-running service gets its own: host, port, name, user and the
     # password FILE. `oaf-platform-install` refuses any login but `oaf_owner`.
-    "unset OAF_DATABASE_URL pw; echo migrate-api: installing the platform packages; "
-    "OAF_DATABASE_HOST=postgres OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf "
-    "OAF_DATABASE_USER=oaf_owner OAF_DATABASE_PASSWORD_FILE=" + SECRETS + "/oaf_owner.password "
-    "exec oaf-platform-install"
+    "unset OAF_DATABASE_URL pw; "
+    "export OAF_DATABASE_HOST=postgres OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf "
+    "OAF_DATABASE_USER=oaf_owner OAF_DATABASE_PASSWORD_FILE=" + SECRETS + "/oaf_owner.password; "
+    "echo migrate-api: installing the platform packages; "
 )
+
+# The release generation (contract M17, rulings U6-12; OpenAgenticFramework#33, #34): after the
+# platform install and as the same login, `oaf-release-record` records the generation this release
+# is (its engine descriptor and the platform package digests just installed) and makes it current,
+# then `oaf-frozen-generation-backfill` stamps that generation on every published version and test
+# snapshot that has none. In that order, because the backfill refuses when no generation is current,
+# and the record refuses a package the install did not store. `set -e` makes each one's failure the
+# step's, so no service starts on a half-recorded release: every service waits on this one-shot
+# completing successfully.
+#
+# Emitted only with the engine descriptor, the same gate as the api's OAF_ENGINES_DESCRIPTOR: the
+# record refuses to run without the file, so a release that pins no engine (a hand-written one; the
+# shipped release always pins them) keeps the platform install as its last step.
+GENERATION_STEPS = ("oaf-platform-install", "oaf-release-record", "oaf-frozen-generation-backfill")
+_GENERATION_TAIL = (
+    "oaf-platform-install; "
+    "echo migrate-api: recording the release generation; oaf-release-record; "
+    "echo migrate-api: backfilling the frozen versions; exec oaf-frozen-generation-backfill"
+)
+
+
+def migrate_api_script(generation: bool) -> str:
+    """`migrate-api`'s shell: the chains, the platform install and, with a descriptor, the
+    release generation's two steps after it."""
+    return _MIGRATE_API + (_GENERATION_TAIL if generation else "exec oaf-platform-install")
 
 
 # `m10_runner` is migrated by oaf-runner, not by this chain: ADR 0010, and oaf-api's guard
@@ -965,17 +990,19 @@ def _platform_root_env(fingerprint: str | None) -> list[str]:
     return [] if fingerprint is None else [f"      OAF_PLATFORM_ROOT_FINGERPRINT: {fingerprint}"]
 
 
-def _migrate_api_env(fingerprint: str | None) -> list[str]:
+def _migrate_api_env(fingerprint: str | None, descriptor: bool) -> list[str]:
     """What `oaf-platform-install` reads in `migrate-api` besides its login (oaf-api#556).
 
     The platform root it verifies the image's packages against -- the release's, the same value
     both api processes pin -- and M18's object store, where it stores what it installs. A
-    release that names no root emits none, and the step then installs nothing.
+    release that names no root emits none, and the step then installs nothing. With a
+    descriptor, also the descriptor path `oaf-release-record` reads (see GENERATION_STEPS).
     """
     return [
         "    environment:",
         *_platform_root_env(fingerprint),
         f"      OAF_FILES_DIR: {FILES_DIR}",
+        *(_descriptor_env() if descriptor else []),
     ]
 
 
@@ -2266,16 +2293,19 @@ def render(manifest: dict) -> str:
         "  # holds its password file), then `oaf-platform-install`: the signed platform packages",
         "  # the image carries, verified against the release's platform root and stored as M18",
         "  # installation objects on the files volume. With the all-zeros root it installs nothing.",
+        "  # With an engine descriptor, then `oaf-release-record` (this release's generation) and",
+        "  # `oaf-frozen-generation-backfill` (that generation on versions published before it).",
         "  migrate-api:",
         f"    image: {img['api']}",
         "    depends_on:",
         "      bootstrap:",
         "        condition: service_completed_successfully",
-        f'    entrypoint: ["sh", "-c", {_q(_MIGRATE_API)}]',
-        *_migrate_api_env(manifest.get("platform_root_fingerprint")),
+        f'    entrypoint: ["sh", "-c", {_q(migrate_api_script(bool(descriptor)))}]',
+        *_migrate_api_env(manifest.get("platform_root_fingerprint"), bool(descriptor)),
         "    volumes:",
         *_secret_file("oaf_owner.password"),
         f"      - {FILES_VOLUME}:{FILES_DIR}",
+        *(_descriptor_config(descriptor) if descriptor else []),
         "    networks: [internal]",
         '    restart: "no"',
     ])
