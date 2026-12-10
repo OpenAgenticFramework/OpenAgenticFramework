@@ -2848,6 +2848,73 @@ class KernelValuesAgainstHistory(unittest.TestCase):
         self.assertIn("cannot verify the kernel values", r.stdout)
 
 
+class SharedContractTexts(unittest.TestCase):
+    """check_kernel_major.py with a checkout: pieces that exchange a kernel file (SHARED_CONTRACTS)
+    must be built against the same text of it. v2026.12.7 had the api and runner on a kernel with
+    the keyless provider route and the orchestrator on one without.
+
+    The history: c1 (v0.1.0) adds the contract, c2 changes an unrelated file, c3 changes the
+    contract."""
+
+    PATH = "src/oaf_kernel/contracts/m04_providers.py"
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.repo = Path(cls._tmp.name) / "kernel"
+        (cls.repo / "src/oaf_kernel/contracts").mkdir(parents=True)
+        _git(cls.repo, "init", "-q", "-b", "main")
+        cls.c = {}
+        for i, (name, text) in enumerate(
+            [(cls.PATH, "v1"), ("README", "other"), (cls.PATH, "v2")], start=1
+        ):
+            (cls.repo / name).write_text(text)
+            _git(cls.repo, "add", name)
+            _git(cls.repo, "commit", "-q", "-m", f"c{i}")
+            cls.c[i] = _git(cls.repo, "rev-parse", "HEAD")
+            if i == 1:
+                _git(cls.repo, "tag", "v0.1.0")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def _m(self, **kernels: str) -> dict:
+        m = manifest()
+        for name, value in kernels.items():
+            piece = m["pieces"].setdefault(name, dict(m["pieces"]["api"]))
+            piece["kernel"] = value
+        return m
+
+    def test_one_text_passes_even_across_different_commits(self):
+        m = self._m(api=f"0.1.0+{self.c[2]}", runner=f"0.1.0+{self.c[1]}", orchestrator="0.1.0")
+        self.assertEqual(kmaj.verify(m, self.repo), [])
+
+    def test_a_consumer_on_an_older_text_fails_and_is_named(self):
+        m = self._m(api=f"0.1.0+{self.c[3]}", runner=f"0.1.0+{self.c[3]}",
+                    orchestrator=f"0.1.0+{self.c[2]}")
+        failures = kmaj.verify(m, self.repo)
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn(f"different texts of it: api=0.1.0+{self.c[3]}, runner=0.1.0+{self.c[3]}; "
+                      f"orchestrator=0.1.0+{self.c[2]}", failures[0])
+
+    def test_pieces_outside_the_exchange_are_not_compared(self):
+        m = self._m(api=f"0.1.0+{self.c[3]}", runner=f"0.1.0+{self.c[3]}", ui=f"0.1.0+{self.c[1]}")
+        self.assertEqual(kmaj.verify(m, self.repo), [])
+
+    def test_a_kernel_without_the_file_fails_rather_than_passing(self):
+        empty = Path(self._tmp.name) / "bare"
+        empty.mkdir()
+        _git(empty, "init", "-q", "-b", "main")
+        _git(empty, "commit", "-q", "--allow-empty", "-m", "c1")
+        _git(empty, "tag", "v0.1.0")
+        failures = kmaj.verify(self._m(api="0.1.0", runner="0.1.0"), empty)
+        self.assertEqual(failures, [f"no kernel of api, runner has {self.PATH}; update SHARED_CONTRACTS"])
+
+    def test_one_piece_alone_is_not_compared(self):
+        self.assertEqual(kmaj.verify(self._m(api=f"0.1.0+{self.c[3]}"), self.repo), [])
+
+
 class KernelFloor(unittest.TestCase):
     """`kernel_floor` (S39): no piece built against an older oaf-kernel reaches compose."""
 
