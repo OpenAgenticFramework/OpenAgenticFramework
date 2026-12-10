@@ -1489,12 +1489,13 @@ The workflow half of M06 *Amendments (2026-12-10, OpenAgenticFramework#35)*. Rul
        """Every release_generation named by a workflow_versions or workflow_test_snapshots row."""
    ```
 3. **Section 5 gains** `workflow.migration_refused`.
-4. **Section 7 gains four names**, the last a negative control:
+4. **Section 7 gains five names**, the last a negative control:
    - `test_migrate_workflow_makes_a_new_version_and_leaves_the_old_one_startable`: the new version
      moves quick agents and `oaf` pins, keeps pinned agent versions, and the source version still
      starts on its own generation;
    - `test_a_migrated_workflows_child_run_of_a_pinned_agent_takes_the_agents_generation`;
    - `test_a_refused_workflow_migration_names_the_quick_agent_node`;
+   - `test_workflow_migration_runs_the_tests_against_the_migrated_graph`;
    - `test_no_upgrade_step_migrates_a_workflow`.
 5. **What must be added.** `oaf-api`: the operation, route, `generations_in_use`, audit actions and
    the section 7 names with 0 skipped. `oaf-ui`: the entry point, with M06's. `oaf-kernel`: the code.

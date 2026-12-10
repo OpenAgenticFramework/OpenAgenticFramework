@@ -1320,7 +1320,10 @@ migration path while the old generation keeps running. Ruling **U6-12**.
      snapshot of the candidate version, frozen against the target generation, never against the
      source version or the draft. A failing test refuses with `agent.tests_failed`, as for
      `publishAgent`, unless `override_failing_tests` gives a reason. A test failure is not a missing
-     piece: the definition can be supplied, it behaves differently.
+     piece: the definition can be supplied, it behaves differently. The gap checks run first; a
+     migration refused for a missing piece stores no snapshot and runs no test. The candidate's test
+     snapshot and results are kept like any publish attempt's, and point 1's *nothing is created*
+     means no agent version.
    - **One version at a time.** The version number and the move of the current published version
      are allocated under `publishAgent`'s own lock and `If-Match`, so a migration and a publish
      racing on one agent never share a number: the second answers `agent.stale_draft` and changes
@@ -1344,8 +1347,9 @@ migration path while the old generation keeps running. Ruling **U6-12**.
      generation, the new version on success, the `missing` list on refusal; the actor is the
      context's).
 2. **Never automatic.** No release step, migration, backfill, sweep or self-check calls
-   `migrateAgentGeneration`. It is the only operation that gives an agent a version on another
-   generation; `publishAgent` from a draft freezes against the current generation as before.
+   `migrateAgentGeneration`. It is the only operation that re-freezes an existing published
+   version's definition on another generation; `publishAgent` from a draft freezes against the
+   current generation as before.
 3. **Which generations M06 still uses** (section 2, internal, for M05's collection):
 
    ```python
@@ -1356,10 +1360,13 @@ migration path while the old generation keeps running. Ruling **U6-12**.
    Kind `service` (oaf-api in-process), installation-wide, never tenant data in the answer: only
    generation digests. A version row that exists can start, so every row counts.
 4. **Section 5 gains** `agent.migration_refused`.
-5. **Section 7 gains five names**, the third and fourth negative controls:
+5. **Section 7 gains six names**, the fourth and fifth negative controls:
    - `test_migrate_makes_a_new_version_on_the_target_and_leaves_the_old_one_startable`;
-   - `test_a_refused_migration_names_every_missing_piece_and_creates_nothing`: a target without the
-     engine version's setting and without a tool, and the refusal lists both;
+   - `test_a_refused_migration_names_every_missing_piece_and_creates_nothing`: a target that has the
+     engine id but whose newest version does not support a setting the source uses, and that lacks a
+     tool the source pins; the refusal lists both and no version or snapshot is stored;
+   - `test_migration_runs_the_tests_against_the_migrated_definition`: a test that passes on the
+     source version and fails on the target's engine version refuses with `agent.tests_failed`;
    - `test_no_upgrade_step_migrates_an_agent`: with a version already frozen on a generation, record a
      newer generation and run the release step and the backfill; that version keeps its generation
      and no version is created (the backfill filling a version that had none is #34's, not a

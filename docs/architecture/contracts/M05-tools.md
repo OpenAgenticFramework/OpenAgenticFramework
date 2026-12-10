@@ -1992,8 +1992,10 @@ become unused, and an operator needs a safe way to drop it. Ruling **U6-12**.
 
    **No reference can appear during a collection.** The call first marks each candidate
    `collecting`, under the installation lock the release step takes to change the current
-   generation. A generation marked `collecting` is refused as a migration target
-   (`request.validation`) and can never become current. It then reads M06 and M08, then M09. A run
+   generation. A migration takes the same lock, shared, from reading its target until its version
+   or test snapshot is stored, so a collection waits for every migration already in flight and a
+   migration that starts later sees the mark. A generation marked `collecting` is refused as a
+   migration target (`request.validation`) and can never become current. It then reads M06 and M08, then M09. A run
    created after M09 answers names the current generation or one a version names (U6-11), and every
    such generation was already excluded, so no new run can name a candidate. A candidate that turns
    out to be in use goes back to stored.
@@ -2017,12 +2019,13 @@ become unused, and an operator needs a safe way to drop it. Ruling **U6-12**.
 3. **A package archive goes with its last generation.** A platform package copy (publisher `oaf`)
    that no remaining generation lists and that no frozen pin names may then be removed by the same
    call; a copy something still pins is kept whatever the generations say.
-4. **Section 7 gains five names**, the last a negative control:
+4. **Section 7 gains six names**, the last a negative control:
    - `test_collect_removes_a_generation_nothing_names`;
    - `test_collect_keeps_a_generation_a_published_version_or_a_waiting_run_names`, each reason
      reported;
    - `test_collect_keeps_a_generation_only_a_test_snapshot_names`;
    - `test_a_collecting_generation_is_refused_as_a_migration_target`;
+   - `test_a_collection_waits_for_a_migration_in_flight_and_keeps_its_target`;
    - `test_collect_deletes_nothing_when_a_module_cannot_answer`.
 5. **What must be added.** `oaf-api`: the operation, the three calls and the section 7 names with 0
    skipped. `oaf-kernel`: `GenerationCollection` and `KeptGeneration`.
