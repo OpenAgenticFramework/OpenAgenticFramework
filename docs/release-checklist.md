@@ -20,6 +20,11 @@ automated lines; the rest are a maintainer's.
 Run it on the branch to be released: `gh workflow run release-gate.yml --ref <branch>`. Every line
 must print `PASS`; `NOT RUN` fails the gate like `FAIL`.
 
+When the release also needs the chaos suite (below), start both at once. They are in separate lanes
+on the runner host and run side by side, so the wait is the longer of the two, not their sum. A
+chaos run on the release branch cancels a nightly chaos run that is queued or running; when that
+happens, run the full chaos on `main` again after the tag (see the last item in this section).
+
 - [ ] `platform-packages` (`scripts/check_platform_packages.sh`, OpenAgenticFramework#731): the
       signed `oaf/builtin` and `oaf/assistant` in the pinned api image are what the `box:` commit
       builds, are signed by the root `platform_root_fingerprint` names, and are present whenever it

@@ -22,8 +22,9 @@ jobs:
     # was `release-gate-${{ github.ref }}` until #390, which serialised a gate against another gate
     # on the same ref and against nothing else -- so a gate could run beside CI's heavy jobs and
     # beside a chaos run, and the "one install at a time on the heavy host" claim in #289's comments
-    # was never true of the repository, only of two of its files. What it costs: a gate can now wait
-    # behind a nightly chaos run. A release is deliberate and slow; the heavy host is not.
+    # was never true of the repository, only of two of its files. Chaos has had a lane of its own
+    # (`glue-heavy-chaos`) since 2026-12-10, so a gate no longer waits behind a chaos run, nightly or
+    # not, and a release's gate and its chaos run side by side.
     concurrency:
       group: glue-heavy-long
       queue: max
