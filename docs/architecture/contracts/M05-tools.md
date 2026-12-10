@@ -1930,7 +1930,8 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
        """One stored generation; raises platform.internal when it is not stored."""
 
    async def current_release_generation(self, ctx: TenantContext) -> ReleaseGeneration:
-       """The current generation; raises platform.unavailable when none is recorded."""
+       """The current generation; raises release.no_current_generation (404) when none is
+       recorded (oaf-kernel#31). platform.unavailable keeps its meaning: no answer, try again."""
    ```
 
    `pin_tools` gains an optional argument, additive, used only by M15's call:

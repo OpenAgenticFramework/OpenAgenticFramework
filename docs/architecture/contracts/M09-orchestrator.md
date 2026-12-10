@@ -3162,7 +3162,10 @@ the images of stored older generations, so the read can move to where the run is
    run resolved, from what and when.
 6. **A stored generation named by a run is never not found.** `start_run` answers `platform.internal`
    when the frozen object's generation is not stored (M05 *Amendments (2026-12-09,
-   OpenAgenticFramework#33)* point 5), and `platform.unavailable` when no generation is current. A
+   OpenAgenticFramework#33)* point 5). When no generation is current, M05 answers
+   `release.no_current_generation` (404) and the run is written with none, resolving from the
+   descriptor file as before; any other 404 is an api without the route and is read the same way.
+   Any other refusal, `platform.unavailable` included, fails the start (oaf-kernel#31). A
    frozen object whose engine version its own generation does not hold is `engine.not_found` at the
    first claim, as for any engine resolution.
 7. **Section 7 gains five names**, the last two negative controls:
