@@ -1493,7 +1493,8 @@ The workflow half of M06 *Amendments (2026-12-10, OpenAgenticFramework#35)*. Rul
    - `test_migrate_workflow_makes_a_new_version_and_leaves_the_old_one_startable`: the new version
      moves quick agents and `oaf` pins, keeps pinned agent versions, and the source version still
      starts on its own generation;
-   - `test_a_migrated_workflows_child_run_of_a_pinned_agent_takes_the_agents_generation`;
+   - `test_a_migrated_workflows_child_run_of_a_pinned_agent_takes_the_agents_generation`, and the same
+     for a pinned sub-workflow and the error workflow, whose pins the migration leaves unchanged;
    - `test_a_refused_workflow_migration_names_the_quick_agent_node`;
    - `test_workflow_migration_runs_the_tests_against_the_migrated_graph`;
    - `test_no_upgrade_step_migrates_a_workflow`.

@@ -1360,13 +1360,14 @@ migration path while the old generation keeps running. Ruling **U6-12**.
    Kind `service` (oaf-api in-process), installation-wide, never tenant data in the answer: only
    generation digests. A version row that exists can start, so every row counts.
 4. **Section 5 gains** `agent.migration_refused`.
-5. **Section 7 gains six names**, the fourth and fifth negative controls:
+5. **Section 7 gains seven names**, the fifth and sixth negative controls:
    - `test_migrate_makes_a_new_version_on_the_target_and_leaves_the_old_one_startable`;
    - `test_a_refused_migration_names_every_missing_piece_and_creates_nothing`: a target that has the
      engine id but whose newest version does not support a setting the source uses, and that lacks a
      tool the source pins; the refusal lists both and no version or snapshot is stored;
    - `test_migration_runs_the_tests_against_the_migrated_definition`: a test that passes on the
      source version and fails on the target's engine version refuses with `agent.tests_failed`;
+   - `test_migration_copies_non_oaf_pins_configuration_and_examples_unchanged`;
    - `test_no_upgrade_step_migrates_an_agent`: with a version already frozen on a generation, record a
      newer generation and run the release step and the backfill; that version keeps its generation
      and no version is created (the backfill filling a version that had none is #34's, not a
