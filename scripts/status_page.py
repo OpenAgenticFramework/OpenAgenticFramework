@@ -39,7 +39,9 @@ API = "https://api.github.com"
 
 
 class ApiError(Exception):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def collect_pages(fetch, path, stop=None):
@@ -73,7 +75,7 @@ class GitHub:
             with urllib.request.urlopen(request, timeout=30) as response:
                 return json.load(response), response.headers.get("Link")
         except urllib.error.HTTPError as exc:
-            raise ApiError(f"HTTP {exc.code} on {path}") from exc
+            raise ApiError(f"HTTP {exc.code} on {path}", status=exc.code) from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise ApiError(f"{exc} on {path}") from exc
 
@@ -132,9 +134,10 @@ def build_status(api, order, now):
         out_repos.append({"name": name, "url": repo["html_url"], "open_issues": len(issues),
                           "closed_issues": closed_count, "open_prs": len(open_prs)})
         for m in repo_milestones:
-            row = milestones.setdefault(m["title"], {"open": 0, "closed": 0})
+            row = milestones.setdefault(m["title"], {"open": 0, "closed": 0, "live": False})
             row["open"] += m["open_issues"]
             row["closed"] += m["closed_issues"]
+            row["live"] |= m.get("state", "open") == "open"
         for i in issues:
             if not i.get("milestone"):
                 no_milestone += 1
@@ -152,6 +155,9 @@ def build_status(api, order, now):
 
     stages = {t: "now" for t in order.get("now", [])}
     stages.update({t: "next" for t in order.get("next", []) if t not in stages})
+    # A milestone closed in every repository is finished history, not "later" work.
+    milestones = {t: {"open": c["open"], "closed": c["closed"]}
+                  for t, c in milestones.items() if c["live"] or t in stages}
     for title in stages:
         milestones.setdefault(title, {"open": 0, "closed": 0})
     listed = list(stages)
@@ -165,8 +171,10 @@ def build_status(api, order, now):
         rel = api(f"/repos/{ORG}/{RELEASE_REPO}/releases/latest")
         release = {"tag": rel["tag_name"], "url": rel["html_url"],
                    "published_at": rel["published_at"]}
-    except ApiError:
+    except ApiError as exc:
         release = None
+        if exc.status != 404:  # 404 is "no release yet"; anything else is "could not look"
+            unreadable.append({"repo": "latest release", "error": str(exc)})
 
     landed.sort(key=lambda p: p["merged_at"], reverse=True)
     waiting.sort(key=lambda p: p["created_at"])

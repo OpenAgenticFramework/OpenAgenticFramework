@@ -55,7 +55,7 @@ class FakeApi:
         self.calls.append(path)
         for prefix in self.fail:
             if path.startswith(prefix):
-                raise sp.ApiError(f"403 on {path}")
+                raise sp.ApiError(f"403 on {path}", status=403)
         key = path.split("?")[0]
         if path in self.routes:
             return self.routes[path]
@@ -64,7 +64,7 @@ class FakeApi:
         if key.startswith("/search/"):
             return {"total_count": 0}
         if key.endswith("/releases/latest"):
-            raise sp.ApiError("404")
+            raise sp.ApiError("404", status=404)
         return []
 
 
@@ -196,6 +196,23 @@ class BuildStatusTests(unittest.TestCase):
         self.assertEqual(self.build(routes)["release"],
                          {"tag": "v2026.12.8", "url": "https://r",
                           "published_at": "2026-12-10T09:00:00Z"})
+
+    def test_release_error_is_not_reported_as_no_release(self):
+        status = self.build(repos_route(repo("a")),
+                            fail=[f"/repos/{ORG}/OpenAgenticFramework/releases"])
+        self.assertIsNone(status["release"])
+        self.assertEqual([u["repo"] for u in status["unreadable"]], ["latest release"])
+
+    def test_closed_milestones_hidden(self):
+        routes = repos_route(repo("a"), repo("b"))
+        routes[f"/repos/{ORG}/a/milestones"] = [
+            {"title": "Old", "state": "closed", "open_issues": 0, "closed_issues": 9},
+            {"title": "Split", "state": "closed", "open_issues": 0, "closed_issues": 2}]
+        routes[f"/repos/{ORG}/b/milestones"] = [
+            {"title": "Split", "state": "open", "open_issues": 1, "closed_issues": 1}]
+        rows = {m["title"]: m for m in self.build(routes)["milestones"]}
+        self.assertNotIn("Old", rows)
+        self.assertEqual((rows["Split"]["open"], rows["Split"]["closed"]), (1, 3))
 
     def test_repo_list_failure_raises(self):
         with self.assertRaises(sp.ApiError):

@@ -87,7 +87,7 @@ Where the project is today, built from the public repositories and refreshed eve
     }
     root.appendChild(head);
     if (d.unreadable.length) {
-      var warn = el("p", "Some repositories could not be read and are left out of every count below: " +
+      var warn = el("p", "Some data could not be read and is left out of everything below: " +
         d.unreadable.map(function (u) { return u.repo; }).join(", ") + ".", "stale");
       root.appendChild(warn);
     }
