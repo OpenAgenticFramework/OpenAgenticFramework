@@ -1974,3 +1974,45 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    test snapshot, and M09 at `start_run`. `get_release_generation`: `oaf-runner` (M10, internal
    `ToolsInternalV1`, kind `run`), at `start_box` for the run's own generation. The answers and the
    codes are unchanged. Ruling **U6-11**. Nothing else in this contract changes on this date.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+**Who is affected, and why now.** Every install that is upgraded more than once. Each release that
+changes engines or platform packages adds a generation row, and the images and package archives it
+names stay on disk, because *Amendments (2026-12-09, OpenAgenticFramework#33)* point 6 deletes
+nothing. Once published versions can be moved forward (M06 and M08, same date), an old generation can
+become unused, and an operator needs a safe way to drop it. Ruling **U6-12**.
+
+1. **A generation is collected only when nothing resolves against it.** `collect_release_generations`
+   deletes a generation row only when all of these hold, read in one pass:
+   - it is not the current one;
+   - `M06.generations_in_use` and `M08.generations_in_use` do not name it (no published version and
+     no test snapshot);
+   - `M09.generations_in_use` does not name it (no run that can still be claimed).
+
+   **An answer that cannot be read keeps everything.** If any of the three cannot answer, nothing is
+   deleted and the operation says which one could not answer. A generation is never collected on a
+   guess.
+2. **The operation** (section 2, `ToolsInternal`):
+
+   ```python
+   async def collect_release_generations(self, ctx: TenantContext, *, dry_run: bool) -> GenerationCollection:
+       """Delete every generation nothing resolves against; with dry_run, only say which."""
+   ```
+
+   `GenerationCollection(collected: list[str], kept: list[KeptGeneration], unreferenced_images:
+   list[str])`, where `KeptGeneration(generation, reasons)` names why each was kept (`current`,
+   `agent_version`, `workflow_version`, `test_snapshot`, `run`) and `unreferenced_images` lists every
+   image digest the collected generations named that no remaining generation names. Caller: M17's
+   operator command only, kind `session` (operator, recent second factor) through it. **Nothing calls
+   it on its own**: no release step, sweep or upgrade.
+3. **A package archive goes with its last generation.** A platform package copy (publisher `oaf`)
+   that no remaining generation lists and that no frozen pin names may then be removed by the same
+   call; a copy something still pins is kept whatever the generations say.
+4. **Section 7 gains three names**, the last a negative control:
+   - `test_collect_removes_a_generation_nothing_names`;
+   - `test_collect_keeps_a_generation_a_published_version_or_a_waiting_run_names`, each reason
+     reported;
+   - `test_collect_deletes_nothing_when_a_module_cannot_answer`.
+5. **What must be added.** `oaf-api`: the operation, the three calls and the section 7 names with 0
+   skipped. `oaf-kernel`: `GenerationCollection` and `KeptGeneration`.

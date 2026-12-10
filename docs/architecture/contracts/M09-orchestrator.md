@@ -3186,3 +3186,19 @@ the images of stored older generations, so the read can move to where the run is
 8. **What must be added.** `oaf-orchestrator`: the write in `start_run`, the event's new reason and
    field, and the section 7 names with 0 skipped. `oaf-kernel`: nothing beyond M06 and M08's fields.
    No change in `oaf-box`, `oaf-engines`, `oaf-ui` or the broker.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+1. **Which generations live runs still use** (section 2, `OrchestratorInternal`, for M05's
+   collection):
+
+   ```python
+   async def generations_in_use(self) -> set[str]:
+       """Every release_generation recorded on a run that is not succeeded, failed or cancelled."""
+   ```
+
+   Caller `oaf-api` (M05), service credential, installation-wide; the answer is generation digests
+   only. A run that is queued, running, waiting or paused counts, because its next claim reads its
+   generation (*Amendments (2026-12-09, OpenAgenticFramework#34)*). Ruling **U6-12**.
+2. **Section 7 gains** `test_generations_in_use_names_a_waiting_runs_generation_and_not_a_finished_runs`.
+3. **What must be added.** `oaf-orchestrator`: the operation and the section 7 name with 0 skipped.

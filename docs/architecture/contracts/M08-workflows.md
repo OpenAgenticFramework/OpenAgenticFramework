@@ -688,6 +688,7 @@ are unchanged at phase 4 start.
 | `workflow.template_conflict` | 409 | This workflow was edited in this workspace, so the template update cannot replace it. | Este flujo de trabajo se editó en este espacio de trabajo, así que la actualización de la plantilla no puede reemplazarlo. |
 | `workflow_test.not_found` | 404 | Test not found. | No se encontró la prueba. |
 | `workflow.snapshot_not_found` | 404 | That test snapshot of the workflow does not exist. | Esa instantánea de prueba del flujo de trabajo no existe. |
+| `workflow.migration_refused` | 409 | This workflow cannot move to that release: something it uses is missing there. | Este flujo de trabajo no puede pasar a esa versión: falta algo que usa. |
 | `sample.not_found` | 404 | Pinned sample not found. | No se encontró la muestra fijada. |
 | `expression.syntax` | 400 | The expression has a mistake at the marked position. | La expresión tiene un error en la posición marcada. |
 | `expression.field_missing` | 400 | A field the expression reads is missing from the item. | Falta en el elemento un campo que la expresión lee. |
@@ -1458,3 +1459,34 @@ OpenAgenticFramework#34)*. Ruling **U6-11**.
 5. **What must be added.** `oaf-kernel`: the field (a minor). `oaf-api`: the column on both tables, the
    two writes and the section 7 names with 0 skipped. No change in `oaf-box`, `oaf-engines` or the
    broker.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+The workflow half of M06 *Amendments (2026-12-10, OpenAgenticFramework#35)*. Ruling **U6-12**.
+
+1. **`migrateWorkflowGeneration`**: `POST /v1/workflows/{workflow_id}/versions/{version}/migrate`,
+   body `{target_generation?, approved_action_id?}`, 201 `WorkflowVersion`. It is M06's operation
+   for a frozen graph: the same target rule, publish's own checks against the target, the same callers
+   and permission as `publishWorkflow`, never automatic, audited (`workflow.generation_migrated`,
+   `workflow.generation_migration_refused`), and all or nothing.
+   - **What moves.** Each quick agent's minimal engine becomes the target's newest minimal version
+     (`quick_agent_engines`, P4S-39) and is checked against it; each `oaf` tool pin is re-pinned to the
+     target's copy. Pinned agent versions, sub-workflow versions and the error workflow stay as they
+     are: each keeps its own generation, and each is moved by its own owner through its own
+     migration.
+   - **The refusal** is `workflow.migration_refused` (409), details `missing` as M06 defines it, with
+     the extra `kind` `quick_agent` (`name` the node id) when a quick agent's settings fail the new
+     minimal engine.
+2. **Which generations M08 still uses** (section 2, internal, for M05's collection, as M06's):
+
+   ```python
+   async def generations_in_use(self, ctx: TenantContext) -> set[str]:
+       """Every release_generation named by a workflow_versions or workflow_test_snapshots row."""
+   ```
+3. **Section 5 gains** `workflow.migration_refused`.
+4. **Section 7 gains three names**, the last a negative control:
+   - `test_migrate_workflow_moves_quick_agents_and_oaf_pins_and_keeps_pinned_agents`;
+   - `test_a_refused_workflow_migration_names_the_quick_agent_node`;
+   - `test_no_upgrade_step_migrates_a_workflow`.
+5. **What must be added.** `oaf-api`: the operation, route, `generations_in_use`, audit actions and
+   the section 7 names with 0 skipped. `oaf-ui`: the entry point, with M06's. `oaf-kernel`: the code.

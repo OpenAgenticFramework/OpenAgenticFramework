@@ -589,6 +589,7 @@ credential (`oaf.dequeue_job()`) and writes only `agent_test_results`, `knowledg
 | `agent.tool_host_not_allowed` | 400 | A tool imported from an API description reaches a host this agent does not allow. Add the host to the agent's allowed hosts, or give the tool a connection. | Una herramienta importada de una descripción de API llega a un host que este agente no permite. Agrega el host a los hosts permitidos del agente o dale una conexión a la herramienta. |
 | `agent.catalogue_entry_disabled` | 409 | This agent uses an API an admin has turned off for the workspace. | Este agente usa una API que un administrador desactivó para el espacio de trabajo. |
 | `agent.template_conflict` | 409 | This agent was edited in this workspace, so the template update cannot replace it. | Este agente se editó en este espacio de trabajo, así que la actualización de la plantilla no puede reemplazarlo. |
+| `agent.migration_refused` | 409 | This agent cannot move to that release: something it uses is missing there. | Este agente no puede pasar a esa versión: falta algo que usa. |
 | `knowledge.set_not_found` | 404 | Knowledge set not found. | No se encontró el conjunto de conocimiento. |
 | `knowledge.source_not_found` | 404 | Knowledge source not found. | No se encontró la fuente de conocimiento. |
 | `knowledge.set_immutable` | 409 | This knowledge set is finished and cannot change. | Este conjunto de conocimiento está terminado y no puede cambiar. |
@@ -1288,3 +1289,72 @@ OpenAgenticFramework#35 and is not designed here. Ruling **U6-11**.
    (which also covers M08's two tables), and the section 7 names with 0 skipped. Glue: the compose
    generator runs the backfill at the end of `migrate-api`, after `oaf-release-record`. No change in
    `oaf-box`, `oaf-engines` or the broker.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+**Who is affected, and why now.** Every customer with published agents on an install that has been
+upgraded. *Amendments (2026-12-09, OpenAgenticFramework#34)* keeps a published version on the release
+generation it was frozen against, so an upgrade never changes it. Nothing yet lets a person move it
+forward on purpose, so an agent stays on an old engine and old platform tools for as long as it
+exists, and its generation can never be collected. Owner decision on OpenAgenticFramework#35: offer a
+migration path while the old generation keeps running. Ruling **U6-12**.
+
+1. **`migrateAgentGeneration` makes a new version from a published one, frozen against a newer
+   generation** (section 2, section 3). `POST /v1/agents/{agent_id}/versions/{version}/migrate`, body
+   `{target_generation?, approved_action_id?}`, answers 201 `AgentVersion`, the next version.
+   - **The target.** `target_generation` names a stored generation; omitted, it is the current one
+     (`M05.current_release_generation`). It must be newer than the source version's generation, by
+     `recorded_at`; the same or an older one is `request.validation` (field `target_generation`). A
+     name that is not stored is `request.validation` too: the caller named it, so it is input, not a
+     stored reference.
+   - **What moves.** The source version's frozen definition, never the draft. The engine id stays;
+     the engine version becomes the target generation's newest version of that engine id
+     (`M07.list_engines_in`), as a quick agent's minimal engine is picked (M08 P4S-39). Each `oaf`
+     tool pin is re-pinned to the version and digest the target lists for that package. Every other
+     pin, the configuration and the examples are copied as they are.
+   - **The checks are publish's, against the target.** The new engine version's descriptor validates
+     the settings (`M07.validate_settings`), and each re-pinned tool must exist in the target's copy
+     at the pinned schema version. Tests and the confirmation from `run (on-behalf-of)` are the same as
+     for `publishAgent`.
+   - **All or nothing, and the refusal names what is missing.** If anything the source uses cannot be
+     supplied, nothing is created and the answer is `agent.migration_refused` (409) with details
+     `missing`, every gap found, each `{kind, name, detail}`: `kind` is `engine` (the target has no
+     version of that engine id), `setting` (the new engine version does not support it; `name` is
+     the setting path), `package` (the target lists no copy of that `oaf` package) or `tool` (the
+     target's copy has no such tool at that schema version). Every check runs before the answer, so
+     one refusal lists every gap, not only the first.
+   - **What stays.** The source version is untouched and keeps running: its runs, its parked
+     conversations, the workflows that pin it. The new version becomes the agent's current published
+     version exactly as a publish makes one, so triggers and entry points move to it. Rolling back
+     to the source version is the existing roll back.
+   - **Who.** The callers `publishAgent` admits for that agent, with its permission (`agent.publish`).
+     Never an operator action and never a platform action: an operator upgrading an install cannot
+     move a tenant's agent.
+   - **Audited**, success and refusal (`M13.record_audit`, action `agent.generation_migrated` or
+     `agent.generation_migration_refused`; details: agent id, source version and generation, target
+     generation, the new version on success, the `missing` list on refusal; the actor is the
+     context's).
+2. **Never automatic.** No release step, migration, backfill, sweep or self-check calls
+   `migrateAgentGeneration`. It is the only operation that gives an agent a version on another
+   generation; `publishAgent` from a draft freezes against the current generation as before.
+3. **Which generations M06 still uses** (section 2, internal, for M05's collection):
+
+   ```python
+   async def generations_in_use(self, ctx: TenantContext) -> set[str]:
+       """Every release_generation named by an agent_versions or agent_test_snapshots row, across the installation."""
+   ```
+
+   Kind `service` (oaf-api in-process), installation-wide, never tenant data in the answer: only
+   generation digests. A version row that exists can start, so every row counts.
+4. **Section 5 gains** `agent.migration_refused`.
+5. **Section 7 gains four names**, the last two negative controls:
+   - `test_migrate_makes_a_new_version_on_the_target_and_leaves_the_old_one_startable`;
+   - `test_a_refused_migration_names_every_missing_piece_and_creates_nothing`: a target without the
+     engine version's setting and without a tool, and the refusal lists both;
+   - `test_no_upgrade_step_migrates_an_agent`: record a newer generation and run the release step and
+     the backfill, and no version changes generation and no version is created;
+   - `test_migrating_to_the_same_or_an_older_generation_is_refused`.
+6. **What must be added.** `oaf-api`: the operation and route, `generations_in_use`, the audit
+   actions, the error row's catalogue text, and the section 7 names with 0 skipped. `oaf-ui`: an
+   entry point on the agent's page, and the `missing` list in words; the screen copy is M16's.
+   `oaf-kernel`: the error code. No change in `oaf-box`, `oaf-engines` or the broker.

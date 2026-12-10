@@ -410,3 +410,17 @@ the install" is answered by shell access or not at all.
    `oaf-ui`: the commit baked into the bundle at build time, and a *Versions* section on Platform
    health with the pins under the heading *Release pins*, the running report beside each, and the
    mark. No change in `oaf-box`, `oaf-engines`, the runner or the orchestrator.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+1. **`oaf-admin collect-generations`** (section 3, the admin tool). An operator command, never run by
+   `oaf-admin upgrade` or any release step. It calls `M05.collect_release_generations` with
+   `dry_run=True` and prints each generation it would collect and each it keeps with its reasons;
+   with `--yes` it collects them. Then it prints the image digests no remaining generation names and
+   the `docker image rm` line for each, for the operator to run: removing an image is the operator's
+   act, because one still used outside this install cannot be seen from here. Exit status 0 when it
+   ran, non-zero when a module could not answer and nothing was collected. Ruling **U6-12**.
+2. **Section 7 gains** `test_collect_generations_without_yes_collects_nothing`.
+3. **What must be added.** `oaf-api`: the command in `oaf-admin`. Glue: a paragraph in
+   `docs/operations/upgrade-rollback.md`, *Disk after several upgrades*. Nothing else in this
+   contract changes on this date.
