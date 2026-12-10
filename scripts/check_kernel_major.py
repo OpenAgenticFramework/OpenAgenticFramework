@@ -42,6 +42,15 @@ from gen_compose import ManifestError, kernel_rev, kernel_tag, parse_manifest  #
 
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
+#: Kernel files that pieces exchange over the wire, and the pieces on each side. Each listed piece
+#: must be built against the same text of the file: one that only the producer knows lets it send
+#: a value the others refuse. v2026.12.7 shipped the api and runner on a kernel with the keyless
+#: provider route (injection kind "none", oaf-kernel#24) and the orchestrator on one without, so
+#: every agent on an Ollama provider failed ``engine_spec_invalid`` at its claim.
+SHARED_CONTRACTS = {
+    "src/oaf_kernel/contracts/m04_providers.py": ("api", "runner", "orchestrator"),
+}
+
 
 def _kernels(manifest: dict) -> dict[str, str]:
     return {
@@ -136,6 +145,37 @@ def verify(manifest: dict, checkout: Path) -> list[str]:
             failures.append(
                 f"{name}: kernel {value}: {rev} also descends from {', '.join(newer)}; "
                 f"the tag part must be the highest tag it descends from"
+            )
+    return failures + _shared_contract_failures(manifest, checkout)
+
+
+def _shared_contract_failures(manifest: dict, checkout: Path) -> list[str]:
+    """Pieces that exchange one kernel file must see the same text of it (SHARED_CONTRACTS).
+
+    Compared only when two or more of the pieces carry a kernel. A kernel without the file counts
+    as one more text, and when none of them has it the check fails: a renamed file must not turn
+    this into a guard that compares nothing."""
+    kernels = _kernels(manifest)
+    failures = []
+    for path, pieces in SHARED_CONTRACTS.items():
+        present = [n for n in pieces if n in kernels]
+        if len(present) < 2:
+            continue
+        blobs: dict[str, list[str]] = {}
+        for name in present:
+            tree = kernel_rev(kernels[name]) or "v" + kernel_tag(kernels[name])
+            r = _git(checkout, "rev-parse", "--verify", "--quiet", f"{tree}:{path}")
+            blobs.setdefault(r.stdout.strip() if r.returncode == 0 else "", []).append(name)
+        if list(blobs) == [""]:
+            failures.append(f"no kernel of {', '.join(present)} has {path}; update SHARED_CONTRACTS")
+        elif len(blobs) > 1:
+            groups = "; ".join(
+                ", ".join(f"{n}={kernels[n]}" for n in names)
+                + (" (without the file)" if blob == "" else "")
+                for blob, names in blobs.items()
+            )
+            failures.append(
+                f"pieces that exchange {path} were built against different texts of it: {groups}"
             )
     return failures
 

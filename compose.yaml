@@ -126,7 +126,7 @@ services:
   # as the owner login, after the api's chain and the runner's -- the order the phase 2
   # plan fixes. Emitted only when `release.yaml` pins an orchestrator, like its services.
   migrate-orchestrator:
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:da94f5a703ee0d7f9fd9bb4e04ecded6121fe32aca8306cad759985bdabc0946
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b3e57f000e82bdc68a28db9462c8532943ecf51d6f97eddb3ae9c9b252a4e007
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -671,7 +671,7 @@ services:
   # listeners (its migration 0001); the claim and the lease are the worker's, below. Its
   # token is the `orchestrator` identity's, shared with the worker. No published port.
   orchestrator:
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:da94f5a703ee0d7f9fd9bb4e04ecded6121fe32aca8306cad759985bdabc0946
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b3e57f000e82bdc68a28db9462c8532943ecf51d6f97eddb3ae9c9b252a4e007
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -741,7 +741,7 @@ services:
   # what this installation can run at all, and it is the lower of the two that bites. An
   # install whose people build in parallel raises `replicas` rather than finding the ceiling.
   orchestrator-worker:
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:da94f5a703ee0d7f9fd9bb4e04ecded6121fe32aca8306cad759985bdabc0946
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b3e57f000e82bdc68a28db9462c8532943ecf51d6f97eddb3ae9c9b252a4e007
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -795,7 +795,7 @@ services:
   # with its own password file, each for one call. It calls no other service, so it holds
   # no token. No listener, no port.
   orchestrator-consumers:
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:da94f5a703ee0d7f9fd9bb4e04ecded6121fe32aca8306cad759985bdabc0946
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:b3e57f000e82bdc68a28db9462c8532943ecf51d6f97eddb3ae9c9b252a4e007
     depends_on:
       migrate-api:
         condition: service_completed_successfully
