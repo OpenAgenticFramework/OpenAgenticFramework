@@ -1301,7 +1301,8 @@ migration path while the old generation keeps running. Ruling **U6-12**.
 
 1. **`migrateAgentGeneration` makes a new version from a published one, frozen against a newer
    generation** (section 2, section 3). `POST /v1/agents/{agent_id}/versions/{version}/migrate`, body
-   `{target_generation?, approved_action_id?}`, answers 201 `AgentVersion`, the next version.
+   `If-Match` (the agent's ETag, as `publishAgent`), `{target_generation?, override_failing_tests?:
+   {reason}, approved_action_id?}`, answers 201 `AgentVersion`, the next version.
    - **The target.** `target_generation` names a stored generation; omitted, it is the current one
      (`M05.current_release_generation`). It must be newer than the source version's generation, by
      `recorded_at`; the same or an older one is `request.validation` (field `target_generation`). A
@@ -1314,8 +1315,16 @@ migration path while the old generation keeps running. Ruling **U6-12**.
      pin, the configuration and the examples are copied as they are.
    - **The checks are publish's, against the target.** The new engine version's descriptor validates
      the settings (`M07.validate_settings`), and each re-pinned tool must exist in the target's copy
-     at the pinned schema version. Tests and the confirmation from `run (on-behalf-of)` are the same as
-     for `publishAgent`.
+     at the pinned schema version. The confirmation from `run (on-behalf-of)` is `publishAgent`'s.
+   - **Tests run against the migrated definition.** The agent's test suite runs against a test
+     snapshot of the candidate version, frozen against the target generation, never against the
+     source version or the draft. A failing test refuses with `agent.tests_failed`, as for
+     `publishAgent`, unless `override_failing_tests` gives a reason. A test failure is not a missing
+     piece: the definition can be supplied, it behaves differently.
+   - **One version at a time.** The version number and the move of the current published version
+     are allocated under `publishAgent`'s own lock and `If-Match`, so a migration and a publish
+     racing on one agent never share a number: the second answers `agent.stale_draft` and changes
+     nothing.
    - **All or nothing, and the refusal names what is missing.** If anything the source uses cannot be
      supplied, nothing is created and the answer is `agent.migration_refused` (409) with details
      `missing`, every gap found, each `{kind, name, detail}`: `kind` is `engine` (the target has no
@@ -1347,13 +1356,16 @@ migration path while the old generation keeps running. Ruling **U6-12**.
    Kind `service` (oaf-api in-process), installation-wide, never tenant data in the answer: only
    generation digests. A version row that exists can start, so every row counts.
 4. **Section 5 gains** `agent.migration_refused`.
-5. **Section 7 gains four names**, the last two negative controls:
+5. **Section 7 gains five names**, the third and fourth negative controls:
    - `test_migrate_makes_a_new_version_on_the_target_and_leaves_the_old_one_startable`;
    - `test_a_refused_migration_names_every_missing_piece_and_creates_nothing`: a target without the
      engine version's setting and without a tool, and the refusal lists both;
-   - `test_no_upgrade_step_migrates_an_agent`: record a newer generation and run the release step and
-     the backfill, and no version changes generation and no version is created;
-   - `test_migrating_to_the_same_or_an_older_generation_is_refused`.
+   - `test_no_upgrade_step_migrates_an_agent`: with a version already frozen on a generation, record a
+     newer generation and run the release step and the backfill; that version keeps its generation
+     and no version is created (the backfill filling a version that had none is #34's, not a
+     migration);
+   - `test_migrating_to_the_same_or_an_older_generation_is_refused`;
+   - `test_a_migration_racing_a_publish_takes_one_version_number`.
 6. **What must be added.** `oaf-api`: the operation and route, `generations_in_use`, the audit
    actions, the error row's catalogue text, and the section 7 names with 0 skipped. `oaf-ui`: an
    entry point on the agent's page, and the `missing` list in words; the screen copy is M16's.

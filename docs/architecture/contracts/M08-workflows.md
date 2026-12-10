@@ -1465,15 +1465,20 @@ OpenAgenticFramework#34)*. Ruling **U6-11**.
 The workflow half of M06 *Amendments (2026-12-10, OpenAgenticFramework#35)*. Ruling **U6-12**.
 
 1. **`migrateWorkflowGeneration`**: `POST /v1/workflows/{workflow_id}/versions/{version}/migrate`,
-   body `{target_generation?, approved_action_id?}`, 201 `WorkflowVersion`. It is M06's operation
-   for a frozen graph: the same target rule, publish's own checks against the target, the same callers
-   and permission as `publishWorkflow`, never automatic, audited (`workflow.generation_migrated`,
-   `workflow.generation_migration_refused`), and all or nothing.
+   `If-Match`, body `{target_generation?, override_failing_tests?: {reason}, approved_action_id?}`,
+   201 `WorkflowVersion`. It is M06's operation for a frozen graph: the same target rule, publish's
+   own checks against the target, tests run against the migrated graph, `publishWorkflow`'s lock and
+   `If-Match`, the same callers and permission as `publishWorkflow`, never automatic, audited
+   (`workflow.generation_migrated`, `workflow.generation_migration_refused`), and all or nothing.
    - **What moves.** Each quick agent's minimal engine becomes the target's newest minimal version
      (`quick_agent_engines`, P4S-39) and is checked against it; each `oaf` tool pin is re-pinned to the
      target's copy. Pinned agent versions, sub-workflow versions and the error workflow stay as they
      are: each keeps its own generation, and each is moved by its own owner through its own
      migration.
+   - **Child runs keep their own generation.** A run of the migrated workflow is fixed to the target
+     generation; a child run it starts for a pinned agent version or sub-workflow version takes that
+     version's generation, as U6-11 fixes any run of a frozen object, never the parent's. A quick
+     agent is part of the graph, so its child run takes the workflow version's generation.
    - **The refusal** is `workflow.migration_refused` (409), details `missing` as M06 defines it, with
      the extra `kind` `quick_agent` (`name` the node id) when a quick agent's settings fail the new
      minimal engine.
@@ -1484,8 +1489,11 @@ The workflow half of M06 *Amendments (2026-12-10, OpenAgenticFramework#35)*. Rul
        """Every release_generation named by a workflow_versions or workflow_test_snapshots row."""
    ```
 3. **Section 5 gains** `workflow.migration_refused`.
-4. **Section 7 gains three names**, the last a negative control:
-   - `test_migrate_workflow_moves_quick_agents_and_oaf_pins_and_keeps_pinned_agents`;
+4. **Section 7 gains four names**, the last a negative control:
+   - `test_migrate_workflow_makes_a_new_version_and_leaves_the_old_one_startable`: the new version
+     moves quick agents and `oaf` pins, keeps pinned agent versions, and the source version still
+     starts on its own generation;
+   - `test_a_migrated_workflows_child_run_of_a_pinned_agent_takes_the_agents_generation`;
    - `test_a_refused_workflow_migration_names_the_quick_agent_node`;
    - `test_no_upgrade_step_migrates_a_workflow`.
 5. **What must be added.** `oaf-api`: the operation, route, `generations_in_use`, audit actions and
