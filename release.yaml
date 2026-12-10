@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.5+7c725a9
-    commit: 7c725a938a51d5b8eadf02c3d202a003ba92331d
-    image: ghcr.io/openagenticframework/oaf-api@sha256:92566b7fdc3cb4a9b1a5a666ba806878a5dac73d90ea0751619acb89e9e83aea
+    version: 0.8.7+8a39a00
+    commit: 8a39a000902ab02551810d7a652b42c68013dc09
+    image: ghcr.io/openagenticframework/oaf-api@sha256:f4791f81e41a526b1e983c0d7c2d778d97c852e3182ed11971b1393ea6825944
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -295,7 +295,7 @@ pieces:
     #
     # Image run 45407917510, `headSha` confirmed as 99561aa, digest from the `image` job's own log
     # and asserted distinct from the ui's below.
-    kernel: 0.8.0+2dc952f91dcd5ae08ebae176abb0b38fee1db0ca
+    kernel: 0.8.0+04e91bb4ef143de263acde7b82bb2e0dc57781c2
     # oaf-api main at 7217f60 (oaf-api#579). **A run may add a tool and may never grant an
     # unattended one.** oaf-api#488 refused every `tools` write from a run credential, which
     # blocked `agents.add_tool` outright -- and the assistant's job is building an agent, so an
@@ -591,9 +591,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.14+378dec8
-    commit: 378dec80dd9d023522d813f7361f41b9048c54d8
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:d6e38007f3a5ca290229e7795e61f9660cd113ec5b6b7213fba2c4d268b396ee
+    version: 0.2.14+d62100d
+    commit: d62100dd0e825dc291cf7be5ec76ff556a732598
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:310a4c3f7da9b73d5b773d530f3eda01bf2ace0e63bcdaaead592a90c416b658
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
