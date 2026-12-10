@@ -19,6 +19,25 @@ together and apart from everyone else's.
 - **Delete the workspace.** An owner can choose **Delete workspace** under **Delete this
   workspace**, and type the workspace name to confirm.
 
+## Your password
+
+- **Change it.** In the account menu at the top right, choose **Your account**, then
+  **Change password**. Type your current
+  password and the new one twice (at least 12 characters). If you use two-factor, add the
+  code from your app. You stay signed in here; every other device is signed out.
+- **Forgot it?** Use **Forgot your password?** on the sign-in screen. If this server cannot send
+  email, ask an admin of your workspace to reset it for you.
+
+## Reset a member's password
+
+Admins and owners can reset the password of a member with a lower role: **People → Members →
+Reset password**. If the server sends email, the member gets a link. If it cannot, you see the link
+once: pass it to the member yourself. It works once, for 24 hours, and opens a screen where they
+choose a new password. Their old password works until then.
+
+A reset is refused for a member who uses two-factor, who also belongs to another workspace, or who
+runs the server. They keep their two-factor either way.
+
 ## States you may see
 
 - **(setting up)** after the name: the workspace is still being prepared. You can look around;
