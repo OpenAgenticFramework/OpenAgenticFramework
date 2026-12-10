@@ -1,0 +1,52 @@
+name: Status page data
+
+# Refreshes the data behind docs/status.md every two hours. It writes status.json to the
+# `status-data` branch, one commit, force-pushed, and never touches main: a push to main would start
+# a full CI run, and the docs site (built from main:/docs) is not rebuilt by this at all. The page
+# loads the file in the browser.
+#
+# Only public, non-archived repositories are read; scripts/status_page.py has the rules and
+# tests/test_status_page.py the checks. A push made with GITHUB_TOKEN starts no other workflow.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: status-page
+  cancel-in-progress: false
+
+jobs:
+  status:
+    name: Refresh status data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # push the status-data branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+
+      - name: Collect
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I scripts/status_page.py --out "$RUNNER_TEMP/status.json"
+
+      - name: Publish to the status-data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir "$out"
+          cp "$RUNNER_TEMP/status.json" "$out/status.json"
+          printf 'Data for the status page (docs/status.md). Rewritten every two hours by .github/workflows/status.yml on main.\n' > "$out/README.md"
+          cd "$out"
+          git init -q -b status-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status.json README.md
+          git commit -q -m "Status data"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:status-data
