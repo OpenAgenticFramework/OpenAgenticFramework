@@ -34,8 +34,8 @@ iniciada** o **Solo el operador del servidor**).
 ## Invitar personas
 
 Los administradores y propietarios comparten un espacio de trabajo invitando personas:
-**Administración → Invitar personas**, o **Invitar personas** en **Configuración del espacio de
-trabajo**. Escribe su correo y elige un rol. Si el servidor envía correo, reciben un enlace. Si no,
+**Administración → Personas** y su formulario de invitación, o **Invitar personas** en
+**Configuración del espacio de trabajo**. Escribe su correo y elige un rol. Si el servidor envía correo, reciben un enlace. Si no,
 ves el enlace y un código de un solo uso: pásaselos tú.
 
 ## Unirte a un espacio de trabajo al que te invitaron

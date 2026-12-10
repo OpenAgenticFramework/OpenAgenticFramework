@@ -31,8 +31,8 @@ operator**).
 
 ## Invite people
 
-Admins and owners share a workspace by inviting people: **Admin → Invite people**, or **Invite
-people** on **Workspace settings**. Type their email and pick a role. If the server sends email, they
+Admins and owners share a workspace by inviting people: **Admin → People** and its invite form,
+or **Invite people** on **Workspace settings**. Type their email and pick a role. If the server sends email, they
 get a link. If it cannot, you see the link and a one-time code: pass both on yourself.
 
 ## Join a workspace you were invited to
