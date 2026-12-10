@@ -2240,3 +2240,11 @@ so after an upgrade a run can ask for an engine image the new release does not l
      another stored generation and the release list.
 4. **What must be added.** `oaf-runner`: the check, the two calls, the fake's rule (section 6) and the
    section 7 names with 0 skipped. No change in `oaf-box`, `oaf-engines` or the broker's routes.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+1. **The runner removes no image on its own.** An engine image named by any stored generation stays
+   admitted for runs of that generation (*Amendments (2026-12-09, OpenAgenticFramework#34)*) and stays
+   on disk. When an operator collects generations (M17, same date), the images no remaining generation
+   names are listed for the operator to remove; nothing here deletes them. Ruling **U6-12**. Nothing
+   else in this contract changes on this date.

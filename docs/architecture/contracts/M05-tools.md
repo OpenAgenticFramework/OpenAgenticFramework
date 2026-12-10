@@ -1974,3 +1974,64 @@ yet (OpenAgenticFramework#34) and nothing is migrated or kept longer (OpenAgenti
    test snapshot, and M09 at `start_run`. `get_release_generation`: `oaf-runner` (M10, internal
    `ToolsInternalV1`, kind `run`), at `start_box` for the run's own generation. The answers and the
    codes are unchanged. Ruling **U6-11**. Nothing else in this contract changes on this date.
+
+## Amendments (2026-12-10, OpenAgenticFramework#35)
+
+**Who is affected, and why now.** Every install that is upgraded more than once. Each release that
+changes engines or platform packages adds a generation row, and the images and package archives it
+names stay on disk, because *Amendments (2026-12-09, OpenAgenticFramework#33)* point 6 deletes
+nothing. Once published versions can be moved forward (M06 and M08, same date), an old generation can
+become unused, and an operator needs a safe way to drop it. Ruling **U6-12**.
+
+1. **A generation is collected only when nothing resolves against it.** `collect_release_generations`
+   deletes a generation row only when all of these hold, read in one pass:
+   - it is not the current one;
+   - `M06.generations_in_use` and `M08.generations_in_use` do not name it (no published version and
+     no test snapshot);
+   - `M09.generations_in_use` does not name it (no run that can still be claimed).
+
+   **No reference can appear during a collection.** The call first marks each candidate
+   `collecting`, under the installation lock the release step takes to change the current
+   generation (a database advisory lock every service reaches). **Every write that stores a
+   `release_generation`** (a publish, a test snapshot, a migration, a run's creation) takes the same
+   lock, shared, from reading the generation until its row is stored. So a collection waits for
+   every such write already in flight, and one that starts later reads a generation that is either
+   current or already named by a stored row, or sees the mark. A generation marked `collecting` is refused as a
+   migration target (`request.validation`) and can never become current. It then reads M06 and M08, then M09. A run
+   created after M09 answers names the current generation or one a version or test snapshot names
+   (U6-11), and every such generation was already excluded, so no new run can name a candidate. A
+   candidate that turns out to be in use goes back to stored, and so does every candidate when the
+   collection stops for any reason.
+
+   **An answer that cannot be read keeps everything.** If any of the three cannot answer, nothing is
+   deleted and the operation says which one could not answer. A generation is never collected on a
+   guess.
+2. **The operation** (section 2, `ToolsInternal`):
+
+   ```python
+   async def collect_release_generations(self, ctx: TenantContext, *, dry_run: bool) -> GenerationCollection:
+       """Delete every generation nothing resolves against; with dry_run, only say which."""
+   ```
+
+   `GenerationCollection(collected: list[str], kept: list[KeptGeneration], unreferenced_images:
+   list[str])`, where `KeptGeneration(generation, reasons)` names why each was kept (`current`,
+   `agent_version`, `workflow_version`, `test_snapshot`, `run`) and `unreferenced_images` lists every
+   image digest the collected generations named that no remaining generation names. Caller: M17's
+   `oaf-admin collect-generations` only, under the maintenance credential like every `oaf-admin`
+   command. **Nothing calls it on its own**: no release step, sweep or upgrade.
+3. **A package archive goes with its last generation.** A platform package copy (publisher `oaf`)
+   that no remaining generation lists and that no frozen pin names may then be removed by the same
+   call; a copy something still pins is kept whatever the generations say.
+4. **Section 7 gains seven names**, the last a negative control:
+   - `test_collect_removes_a_generation_nothing_names`;
+   - `test_collect_keeps_a_generation_a_published_version_or_a_waiting_run_names`, each reason
+     reported;
+   - `test_collect_keeps_a_generation_only_a_test_snapshot_names`;
+   - `test_a_collecting_generation_is_refused_as_a_migration_target`;
+   - `test_a_collection_waits_for_a_migration_in_flight_and_keeps_its_target`;
+   - `test_a_publish_that_read_the_old_current_generation_keeps_it_from_collection`: a publish reads
+     G, a release makes H current, a collection starts; G is kept;
+   - `test_collect_deletes_nothing_when_a_module_cannot_answer`: and every candidate is a valid
+     migration target again afterwards.
+5. **What must be added.** `oaf-api`: the operation, the three calls and the section 7 names with 0
+   skipped. `oaf-kernel`: `GenerationCollection` and `KeptGeneration`.
