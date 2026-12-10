@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.5+3045f5b
-    commit: 3045f5b2909a9e13e0d3892d9727b70947f09ac5
-    image: ghcr.io/openagenticframework/oaf-api@sha256:887a383023cc6fa462810573089fb04536461542a114e1e943f69ad8ade9497c
+    version: 0.8.5+7c725a9
+    commit: 7c725a938a51d5b8eadf02c3d202a003ba92331d
+    image: ghcr.io/openagenticframework/oaf-api@sha256:92566b7fdc3cb4a9b1a5a666ba806878a5dac73d90ea0751619acb89e9e83aea
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -295,7 +295,7 @@ pieces:
     #
     # Image run 45407917510, `headSha` confirmed as 99561aa, digest from the `image` job's own log
     # and asserted distinct from the ui's below.
-    kernel: 0.8.0+a7fb657a3f87bdf04234f2f9b6b9f97aefd014b9
+    kernel: 0.8.0+2dc952f91dcd5ae08ebae176abb0b38fee1db0ca
     # oaf-api main at 7217f60 (oaf-api#579). **A run may add a tool and may never grant an
     # unattended one.** oaf-api#488 refused every `tools` write from a run credential, which
     # blocked `agents.add_tool` outright -- and the assistant's job is building an agent, so an
@@ -591,9 +591,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.14+9cc5b00
-    commit: 9cc5b00152d222d1562a23f2e4cfcd3bc586ecc4
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:524d55fce088fea9e6e2b5ceeefe16411c549ddc36387e77e8d8b6d0ec0dc9e7
+    version: 0.2.14+378dec8
+    commit: 378dec80dd9d023522d813f7361f41b9048c54d8
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:d6e38007f3a5ca290229e7795e61f9660cd113ec5b6b7213fba2c4d268b396ee
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
@@ -789,9 +789,9 @@ pieces:
     # oaf-ui#64) brought slices 3-4's S37: the agents list, the agent page with a chat that
     # remembers, the runs list; Try an agent moved to /agents/new.
   runner:
-    version: 0.0.1+bbfbb21
-    commit: bbfbb2119a33963c71ae753445f274e97f1d55aa
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:42d5646b16257b73939e37b7d6cb3faef799ab00c1c62e638b76171bbd25a721
+    version: 0.0.1+2599981
+    commit: 2599981a717083fd4bd349c7172f665b9894b9ca
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:87114289efa91679b69fb88af073b3151430f3c641cac92ee6dee8d3ba28d4b3
     # oaf-runner main at 2d39cc9, kernel 9e46488 (the post-rewrite c9a5643); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47638888155. Earlier pin:
     # oaf-runner main at 51a2f95: the broker's mail routes, IMAP and SMTP upstream behind four HTTP requests (#668, oaf-runner#119), kernel c9a5643. Image run 46989121047. Earlier pin:
     # oaf-runner main at f435fe3: a failed replacement start changes nothing the live box uses (oaf-runner#115, #118), github.com's host keys pinned (#117), CLA auto-sign (#116). Kernel bfadc21 unchanged. Image run 46967805510. Earlier pin:
@@ -800,7 +800,7 @@ pieces:
     # oaf-runner main at 31dfcb1. Image run 46533683505. Earlier pin:
     # oaf-runner main at c7def8b: the relay admits a box's PUT/GET to its own signed file link (#100, #651). Kernel 6f9bb67. Earlier pin:
     # oaf-runner main at 816fe9b: proxy_fetch admits M11's sample fetch on the watcher route (#612). Kernel 6f9bb67. Earlier pin:
-    kernel: 0.8.0+d5ae7535cd2aca3a85b71d1d4375c321a78149df
+    kernel: 0.8.0+9d604bb14f3552e37d48f21aff9d39c2e02af637
     # oaf-runner main at 6be4e9e (oaf-runner#95, closing oaf-runner#94): kernel bc8b8d7 -> 44295a7
     # (oaf-kernel#278). **The broker counts a long-lived run's steps per input**, moved only by
     # M9 (`BoxSpec.input_seq` at an open, `begin_input` over the control channel); nothing a box
