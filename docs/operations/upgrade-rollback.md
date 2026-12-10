@@ -421,6 +421,29 @@ Three limits remain even then:
   throwaway root whose key is gone when the run ends, and the release's own compose file names a
   different root. Install it fresh.
 
+## Disk after several upgrades
+
+Each release that changes an engine image or a platform package records a new release generation,
+and the install keeps every older one, with the images and package copies it names. A published
+agent or workflow keeps running on the generation it was published on until someone moves it to a
+newer one (the version's **Move to the current release** action, which makes a new version), so
+nothing is removed on its own.
+
+To free that disk, as the operator, in a maintenance session:
+
+```bash
+oaf-admin collect-generations          # lists what it would collect, and why it keeps the rest
+oaf-admin collect-generations --yes    # collects them
+```
+
+A generation is collected only when it is not the current one and no published version, test
+snapshot or unfinished run names it. If any of those cannot be asked, nothing is collected and the
+command exits non-zero, naming which one. No upgrade or release step runs this command.
+
+It never removes an image. After collecting it prints each image digest that no remaining
+generation names, with a `docker image rm` line for each. Run those yourself, once you know nothing
+else on the host uses the image.
+
 ## Roll back
 
 In a maintenance session, with the keys copied in as usual:
