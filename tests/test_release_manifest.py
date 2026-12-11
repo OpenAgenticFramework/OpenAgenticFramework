@@ -2554,6 +2554,23 @@ class RenderThinSlice(unittest.TestCase):
                 self.assertIn("      OAF_BOX_BROKER_URL: http://broker:8080\n", s[name])
                 self.assertIn("      OAF_BOX_API_URL: http://broker:8081\n", s[name])
 
+    def test_the_runners_box_ceilings_are_operator_settings_with_the_runners_own_defaults(self):
+        # An empty value is not "unset" for a number: the runner's settings refuse it at startup,
+        # so each default is the value the runner already uses, and nothing changes for an install
+        # that sets nothing.
+        runner = services(self.all)["runner"]
+        for key, default in (("CPU", "4"), ("MEMORY_MB", "8192"), ("DISK_MB", "20480"),
+                             ("RUN_TIME_S", "604800"), ("WORKSPACE_MB", "2048")):
+            with self.subTest(setting=key):
+                self.assertIn(f"      OAF_BOX_MAX_{key}: ${{OAF_BOX_MAX_{key}:-{default}}}\n", runner)
+        self.assertEqual(runner.count("OAF_BOX_MAX_"), 10)
+
+    def test_the_api_passes_the_trusted_proxies_setting_through_empty_by_default(self):
+        line = "      OAF_TRUSTED_PROXIES: ${OAF_TRUSTED_PROXIES:-}\n"
+        s = services(self.all)
+        self.assertIn(line, s["api"])
+        self.assertEqual(sum(line in body for body in s.values()), 1)
+
     def test_the_runner_reaches_the_orchestrator_only_when_one_is_pinned(self):
         line = "      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000"
         self.assertIn(line, services(self.all)["runner"])

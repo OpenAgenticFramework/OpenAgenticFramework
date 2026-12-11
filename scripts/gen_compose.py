@@ -1873,6 +1873,15 @@ BROKER_LABELS = (
 )
 
 
+BOX_CEILINGS = [
+    "      OAF_BOX_MAX_CPU: ${OAF_BOX_MAX_CPU:-4}",
+    "      OAF_BOX_MAX_MEMORY_MB: ${OAF_BOX_MAX_MEMORY_MB:-8192}",
+    "      OAF_BOX_MAX_DISK_MB: ${OAF_BOX_MAX_DISK_MB:-20480}",
+    "      OAF_BOX_MAX_RUN_TIME_S: ${OAF_BOX_MAX_RUN_TIME_S:-604800}",
+    "      OAF_BOX_MAX_WORKSPACE_MB: ${OAF_BOX_MAX_WORKSPACE_MB:-2048}",
+]
+
+
 def _box_urls() -> list[str]:
     return [
         f"      OAF_BOX_BROKER_URL: {BOX_BROKER_URL}",
@@ -1988,6 +1997,9 @@ def _service_runner(
         f"      OAF_BROKER_CONTAINER_LABELS: {BROKER_LABELS}",
         f"      OAF_BROKER_CONTROL_URL: http://{BROKER_ADDRESS}:{BROKER_CONTROL_PORT}",
         *_box_urls(),
+        # The installation maximums for one box. The defaults are the runner's own, because an empty
+        # string is not "unset" for a number: the runner refuses to start on it.
+        *BOX_CEILINGS,
         # Its maintenance login (oaf-api#406, oaf-runner#56): the sweeper's row pass and the tenancy
         # consumer, M10's A86-A88, which refuse every other session user.
         f"      OAF_MAINTENANCE_PASSWORD_FILE: {SECRETS}/{RUNNER_MAINTENANCE_LOGIN}.password",
@@ -2443,6 +2455,9 @@ def render(manifest: dict) -> str:
         "      # A JSON array: the API parses this setting as a list.",
         f"      OAF_ALLOWED_ORIGINS: {ALLOWED_ORIGINS}",
         f"      OAF_API_PUBLIC_ORIGIN: {API_PUBLIC_ORIGIN}",
+        # A comma-separated CIDR list of the proxies whose forwarded client address is believed.
+        # Empty is the setting's own default (trust none); the process refuses an entry it cannot parse.
+        "      OAF_TRUSTED_PROXIES: ${OAF_TRUSTED_PROXIES:-}",
         # M6 checks an agent's engine and settings at publish against the descriptor (S0-7);
         # without it publishing answers `engine.not_found`.
         *(_descriptor_env() if descriptor else []),
