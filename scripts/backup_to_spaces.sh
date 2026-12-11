@@ -67,6 +67,7 @@
 #   backup.upload_tool_missing     the upload client is not on PATH
 #   backup.maint_url_not_set       no OAF_MAINT_URL, so `backup --no-prompt` cannot authenticate
 #   backup.files_dir_not_set       no OAF_FILES_DIR, so the object store is not open to this run
+#   backup.files_dir_not_usable    OAF_FILES_DIR is a symlink, or not an existing directory
 #   backup.staging_dir_too_permissive  the staging root exists with a group or other bit set
 #   backup.staging_dir_mode_unknown    its mode could not be read, so it could not be checked
 #   backup.output_directory_exists this run's directory is already there
@@ -122,7 +123,7 @@ STAMP=${OAF_BACKUP_STAMP:-$(date -u +%Y-%m-%dT%H%M%SZ)}
 
 # ----------------------------------------------------------------------- preflight: refuse early
 #
-# All five checks happen before anything is created or dumped, so a misconfigured timer costs a log
+# All six checks happen before anything is created or dumped, so a misconfigured timer costs a log
 # line rather than a half-written set.
 
 [ -n "$BUCKET" ] || refuse backup.bucket_not_configured \
@@ -143,9 +144,22 @@ command -v "$ADMIN" >/dev/null 2>&1 || refuse backup.admin_tool_missing \
 
 # Checked here rather than left to `oaf-admin backup`, which reports it as every referenced object
 # being missing from the store -- a sentence about the data when the fault is in the environment.
+#
+# Presence is not enough: the close step deletes the session's folder, so a variable left over from
+# a previous run names a path that is gone and would pass a -n check. The store must also not be a
+# symlink, because the store refuses a symlinked root and would fail after the dump rather than here.
 [ -n "${OAF_FILES_DIR:-}" ] || refuse backup.files_dir_not_set \
     "OAF_FILES_DIR is unset, so the object store is not open to this run and every object the" \
     "snapshot references would be reported missing. Open a maintenance session first" \
+    "(docs/operations/backup-restore.md)."
+
+[ -L "$OAF_FILES_DIR" ] && refuse backup.files_dir_not_usable \
+    "OAF_FILES_DIR ($OAF_FILES_DIR) is a symlink. The object store refuses a symlinked root," \
+    "so this would fail after the database had been dumped. Name the directory itself."
+
+[ -d "$OAF_FILES_DIR" ] || refuse backup.files_dir_not_usable \
+    "OAF_FILES_DIR ($OAF_FILES_DIR) is not an existing directory. A maintenance session that has" \
+    "been closed leaves this variable naming a folder it deleted; open one first" \
     "(docs/operations/backup-restore.md)."
 
 OUT="$LOCAL_ROOT/$STAMP"

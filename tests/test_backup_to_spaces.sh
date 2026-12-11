@@ -28,6 +28,7 @@ BUCKET_CODE='backup.bucket_not_configured'
 EXISTS_CODE='backup.output_directory_exists'
 TOOL_CODE='backup.upload_tool_missing'
 FILES_CODE='backup.files_dir_not_set'
+FILES_BAD_CODE='backup.files_dir_not_usable'
 
 passed=0
 failed=0
@@ -108,6 +109,7 @@ run_script() {
 tmp=$(mktemp -d) || { echo "cannot make a temporary directory"; exit 1; }
 trap 'rm -rf "$tmp"' EXIT INT TERM
 stubs="$tmp/bin"
+mkdir -p "$tmp/files"
 make_stubs "$stubs"
 stub_path="$stubs:/usr/bin:/bin"
 
@@ -395,15 +397,40 @@ else
     fail "the refusal does not point at the procedure: $out"
 fi
 
-case_name='a set object-store directory gets PAST this check'
+case_name='a real object-store directory reaches the backup command'
 rm -rf "$tmp/backups"
 run_script OAF_BACKUP_SPACES_BUCKET='s3://oaf-backups-test' \
     OAF_MAINT_URL='postgresql://oaf_maint:pw@127.0.0.1:55432/oaf'
-if printf '%s' "$out" | grep -q "$FILES_CODE"; then
-    fail "refused for the object store even though it was set: $out"
-else
+if printf '%s' "$out" | grep -q 'taking a backup into'; then
     ok
+else
+    fail "did not reach the backup command: $out"
 fi
+
+case_name='an object-store directory that does not exist is refused by name'
+rm -rf "$tmp/backups"
+run_script OAF_FILES_DIR="$tmp/no-such-store" \
+    OAF_BACKUP_SPACES_BUCKET='s3://oaf-backups-test' \
+    OAF_MAINT_URL='postgresql://oaf_maint:pw@127.0.0.1:55432/oaf'
+expect_only "$FILES_BAD_CODE"
+
+case_name='the refusal for a deleted store says a session must be open'
+if printf '%s' "$out" | grep -q 'open one first'; then
+    ok
+else
+    fail "the refusal does not say to open a session: $out"
+fi
+
+case_name='a symlinked object store is refused, because the store refuses one'
+rm -rf "$tmp/backups"
+ln -sfn "$tmp/files" "$tmp/files-link"
+run_script OAF_FILES_DIR="$tmp/files-link" \
+    OAF_BACKUP_SPACES_BUCKET='s3://oaf-backups-test' \
+    OAF_MAINT_URL='postgresql://oaf_maint:pw@127.0.0.1:55432/oaf'
+expect_only "$FILES_BAD_CODE"
+
+case_name='the unset and the unusable store are different codes'
+if [ "$FILES_CODE" != "$FILES_BAD_CODE" ]; then ok; else fail 'the two codes are the same string'; fi
 
 case_name='the script never deletes the local copy before confirming the upload'
 # A text assertion, because the ordering cannot be run here: the delete must come after the
