@@ -408,6 +408,28 @@ OAF_API_PUBLIC_ORIGIN=http://192.0.2.10:8000
 Then `docker compose up -d`. The default ports are published on every interface, so anyone who can
 reach this machine can reach them: do this on a network you trust, as [Settings](#settings) says.
 
+### The assistant is slow to answer
+
+`scripts/speed_probe.py` measures where a chat's time goes. It signs in as an ordinary user over
+the public address, asks the assistant something that needs a lookup, sends one short follow-up,
+approves any card it shows, ends the conversation so it holds no box, and prints a table from the
+run's own events: box start, engine start, message pickup, each model call, each tool call and
+the gap after it, and each message's total. It needs only `python3` on any machine that can reach
+the install.
+
+```bash
+# A file with two lines, "email: ..." and "password: ...", for a builder account.
+# Add an "otpauth: ..." line if that account has two-factor sign-in.
+chmod 600 ~/.oaf-probe-user
+OAF_PROBE_URL=https://app.example.com OAF_PROBE_CREDS_FILE=~/.oaf-probe-user \
+  python3 -I scripts/speed_probe.py            # --json for the same as JSON
+```
+
+All times come from the install's clock, so your network does not skew them; the round trips seen
+from your machine are printed below the table. It exits 1 if the chat fails or takes longer than
+`--bound` seconds (default 180). `OAF_PROBE_MESSAGE` replaces the first message. It costs two or
+three model calls on the workspace's assistant model.
+
 ## What leaves this machine
 
 The platform sends **no telemetry, usage statistics or crash reports** to the project or to anyone
