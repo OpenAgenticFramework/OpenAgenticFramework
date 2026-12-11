@@ -106,6 +106,30 @@ workflow unaided, as the human checks require
 ([OpenAgenticFramework#80](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/80),
 and exit check E3 on #85). Their session is written up and reviewed before launch.
 
+## 5. The public address and certificate
+
+**What a test install does.** It answers on `http://localhost` and needs no certificate.
+
+**What production must do instead.** Follow
+[Reach it at a real address over HTTPS](public-address.md), and verify:
+
+- **The certificate.** With the `tls` profile and `OAF_PUBLIC_DOMAIN` set to a public name, the proxy
+  gets and renews it over HTTP-01, which needs host port 80 reachable from the internet. It cannot
+  issue on a private network. Check `https://<name>/readyz` answers 200 with a certificate your
+  browser trusts, and that the certificate volume is part of what you keep when you move host.
+- **The origins.** They were set with `https://` before the first administrator was created. They
+  are recorded then and cannot be corrected from the environment afterwards.
+- **`OAF_TRUSTED_PROXIES`.** Set to the proxy's range. Behind a proxy with it empty, the whole
+  install shares one limit of 60 unauthenticated requests a minute, including sign-in.
+- **A backup schedule.** `scripts/backup_to_spaces.sh` takes a set, uploads it to object storage,
+  confirms the objects arrived, then removes the local copy. It runs on the host from a timer you own
+  ([Backup and restore](backup-restore.md#taking-the-set-off-the-host-scriptsbackup_to_spacessh)).
+  Run the restore drill at least once.
+- **Master keys on one host.** The install's master keys live on the single host that runs it. Losing
+  that host and its backup loses every stored secret. State this to every customer of the install.
+- **Invite links are hand-relayed** until outbound SMTP is configured ([Email](email.md)). Nothing
+  sends them; whoever invites a person copies the link to them.
+
 ## Checklist
 
 - [ ] Real platform root created, stored in oaf-box's `release` environment, backed up offline (#77).
@@ -113,4 +137,7 @@ and exit check E3 on #85). Their session is written up and reviewed before launc
 - [ ] Verify that the selected release pins the signed `box-workflow` image.
 - [ ] Installs run with `OAF_FIRSTRUN_PLATFORM_ROOT=release`, and the phase 4 exit passes that way.
 - [ ] If inbound mail is enabled, verify MX and A/AAAA records for the inbound domain in place, port 25 open, mail domain set (#47).
+- [ ] `https://<name>/readyz` answers 200 over a trusted certificate; `OAF_TRUSTED_PROXIES` is set if a proxy fronts the API.
+- [ ] Origins were set with `https://` before setup; a scheduled backup is running and a restore drill has passed.
+- [ ] Customers of this install know the master keys live on one host and that invite links are relayed by hand until SMTP is set.
 - [ ] A real non-technical tester session written up (#80, #85 E3).
