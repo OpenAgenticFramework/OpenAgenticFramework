@@ -422,7 +422,8 @@ There are two real recovery paths:
 
 1. **Through the API**, if you can still sign in: `PUT /v1/operator/origins` with the new
    `api_public_origin` and `ui_origins`. It needs an operator session with a recent second factor,
-   a fixed 15-minute window, so confirm the code again just before the call. If the old address is
+   15 minutes by default, so confirm the code again just before the call. The window is the
+   installation's `operator_step_up_window`, which an operator may have shortened. If the old address is
    the only one the browser can reach, you cannot sign in to do this; use the second path.
 2. **Directly in the database**, as `oaf_maint`, in a maintenance session
    ([Open a maintenance session](#open-a-maintenance-session)). The role is granted `SELECT`,
@@ -500,7 +501,8 @@ itself, because that text can echo connection details.
 Every run writes one maintenance record. A signed-in operator can read them from the API with
 `GET /v1/operator/maintenance` (filter with `?kind=backup`, `restore` or `restore_drill`), and one
 with `GET /v1/operator/maintenance/{record_id}`; a backup's record id is in its `manifest.json`. Like
-every operator call, they need a second factor no older than 15 minutes (see
+every operator call, they need a second factor no older than the installation's
+`operator_step_up_window`, 15 minutes by default (see
 [signing in to the API](provider-key.md)).
 
 ## Related pages
