@@ -209,6 +209,8 @@ Decisions the design asked for outside section 12:
 | Database access and migrations | [0010](adr/0010-database-access-and-migrations.md) | SQLAlchemy 2 + psycopg 3 + Alembic; schema per module; a one-shot migrate step holds the owner login; `oaf_maint` for backup and restore. | **Accepted** |
 | Generated API client | [0011](adr/0011-generated-api-client.md) | One OpenAPI document generated from `oaf-api`; `openapi-typescript` + `openapi-fetch`, `openapi-python-client`; `oasdiff` gate failing closed. | **Accepted, conditional** on the `oasdiff` check against FastAPI's output (phase 1) |
 | Remote-runner language and packaging | [0022](adr/0022-remote-runner-packaging.md) | Python, `oaf-remote-runner` via `pipx` / `uv tool` (pinned by sha until go-public), systemd / launchd service. Language and channel were decided in the design. | **Accepted** |
+| A bundled HTTPS front door | [0023](adr/0023-bundled-https-front-door.md) | Caddy 2 as the compose service `caddy` under a new `tls` profile, pinned by digest; ACME HTTP-01 with a public name, Caddy's internal CA on `localhost`. A plain `docker compose up -d` is unchanged and the topology invariant is not amended. Reverses install.md's bring-your-own-proxy guidance. | **Accepted** |
+| The remote runner's front door | [0024](adr/0024-runner-front-door-on-its-own-port.md) | The runner gateway listens on its own port and terminates its own mutual TLS; the bundled proxy never carries a runner connection. Departs from ADR 0017 point 3's TCP pass-through, and records the open question of whether that door needs 443. | **Accepted**; the 443 question belongs to the remote runner's ticket |
 
 ---
 
