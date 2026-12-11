@@ -405,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     ap.add_argument("--bound", type=float, default=DEFAULT_BOUND_S, help="seconds the whole chat may take")
-    ap.add_argument("--events-out", help="also write the run's raw events, as JSON lines, to this file")
+    ap.add_argument("--events-out", help="also write the run's raw events (the conversation and tool results), as JSON lines, to this file, readable only by you")
     args = ap.parse_args(argv)
 
     url, creds_file = os.environ.get("OAF_PROBE_URL", ""), os.environ.get("OAF_PROBE_CREDS_FILE", "")
@@ -435,7 +435,9 @@ def main(argv: list[str] | None = None) -> int:
     if chat and not error and tools == 0:
         error = "the assistant used no tool, so the tool timings are missing (try OAF_PROBE_MESSAGE)"
     if args.events_out and chat:
-        with open(args.events_out, "w", encoding="utf-8") as f:
+        # The raw events hold the conversation and tool results: owner-only, like a credential.
+        fd = os.open(args.events_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             for e in chat.events:
                 f.write(json.dumps(e, default=str) + "\n")
     result = {"url": url, "conversation_id": chat.id if chat else None, "run_id": chat.run_id if chat else None,
