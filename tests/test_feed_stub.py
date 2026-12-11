@@ -269,9 +269,28 @@ class TheWiring(unittest.TestCase):
 
     def test_subnets_pick_a_feed_bridge_apart_from_the_github_one(self) -> None:
         text = SUBNETS.read_text()
-        self.assertIn('if f"172.{second}.{third}.0/26" != gh', text)
+        self.assertIn("feed = stub26(exclude=gh)", text)
         self.assertIn('export OAF_P3_FEED_STUB_SUBNET="$feed_subnet"', text)
         self.assertIn('export OAF_P3_FEED_GATEWAY="${feed_subnet%.0/26}.1"', text)
+
+    def test_the_picked_feed_bridge_is_never_the_github_one(self) -> None:
+        """The picks are random (concurrent installs), so ask the picker itself, repeatedly, with a
+        `docker` that reports no networks: every /26 is free and nothing but the exclusion keeps the
+        two apart."""
+        import os
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir) / "docker"
+            fake.write_text("#!/bin/sh\nexit 0\n")
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            for _ in range(20):
+                done = subprocess.run(
+                    ["bash", "-c", f'. "{SUBNETS}" && pick_subnets && '
+                     'printf "%s %s" "$OAF_SLICE2_GITHUB_STUB_SUBNET" "$OAF_P3_FEED_STUB_SUBNET"'],
+                    capture_output=True, text=True, timeout=60, env=env)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                gh, feed = done.stdout.split()
+                self.assertNotEqual(gh, feed)
 
     def test_the_harness_admits_the_stub_for_credential_free_only(self) -> None:
         class Operator:
