@@ -109,20 +109,28 @@ docker compose port postgres 5432        # must print 127.0.0.1:55432
 This recreates the Postgres container, so the services lose their database connections for a few
 seconds. Do it at a quiet time.
 
-**3. Copy the master keys and the vault service password** into the private folder, through a
-one-shot helper container that mounts both volumes read-only and has no network:
+**3. Copy the master keys, the vault service password and the object store** into the private
+folder, through a one-shot helper container that mounts the volumes read-only and has no network.
+Take the helper's image from the running container rather than matching on a name: the Postgres
+image is `pgvector/pgvector`, so a pattern anchored on `postgres:` matches nothing and leaves
+`PG_IMAGE` empty.
 
 ```bash
-PG_IMAGE=$(docker compose config --images | grep '^postgres:' | sort -u)
+PG_IMAGE=$(docker inspect "$(docker compose ps -q postgres)" --format '{{.Config.Image}}')
 docker run --rm --network none \
   -v oaf_oaf-master-keys:/src/keys:ro -v oaf_oaf-secrets:/src/secrets:ro \
+  -v oaf_oaf-files:/src/files:ro \
   -v "$OAF_MAINT_DIR":/out --entrypoint sh "$PG_IMAGE" -c '
     set -eu; umask 077
-    mkdir /out/keys; cp -a /src/keys/. /out/keys/
+    mkdir /out/keys /out/files; cp -a /src/keys/. /out/keys/; cp -a /src/files/. /out/files/
     cat /src/secrets/oaf_vault_service.password > /out/vault-service.password
-    chown -R "$1" /out/keys /out/vault-service.password; chmod 0700 /out/keys' \
+    chown -R "$1" /out/keys /out/files /out/vault-service.password
+    chmod 0700 /out/keys /out/files' \
   sh "$(id -u):$(id -g)"
 ```
+
+The object store holds every stored file as plaintext, so from here until you close the session
+`$OAF_MAINT_DIR` is as sensitive as the dump itself. That is why step 1 makes it `0700`.
 
 **4. Point the commands at them:**
 
@@ -130,7 +138,13 @@ docker run --rm --network none \
 export OAF_DATABASE_HOST=127.0.0.1 OAF_DATABASE_PORT="$OAF_MAINT_PORT" OAF_DATABASE_NAME=oaf
 export OAF_MASTER_KEY_DIR="$OAF_MAINT_DIR/keys"
 export OAF_VAULT_SERVICE_PASSWORD_FILE="$OAF_MAINT_DIR/vault-service.password"
+export OAF_FILES_DIR="$OAF_MAINT_DIR/files"
 ```
+
+Without `OAF_FILES_DIR`, `backup` reads an object store that is not there and refuses with
+`ObjectsMissing: N of N object(s) the database snapshot references could not be copied whole from
+the object store`. Every install has objects to copy from its first boot onwards, so this is not a
+case only a busy install meets.
 
 Without the last two, a command refuses with `maintenance.vault_not_configured` and names the one
 that is missing.
@@ -334,12 +348,13 @@ docker compose logs --no-log-prefix bootstrap      # the NEW oaf_maint password
 A new bootstrap prints a new `oaf_maint` password. Keep it, as at install: it replaces the old one,
 and the restore uses it.
 
-**2. Open a maintenance session** as above, steps 1, 2 and 4, but with an **empty** key directory in
-place of step 3's copy. Step 3 still has to copy the vault service password:
+**2. Open a maintenance session** as above, steps 1, 2 and 4, but with an **empty** key directory
+and an **empty** object-store directory in place of step 3's copies — the set carries both, and the
+restore writes them. Step 3 still has to copy the vault service password:
 
 ```bash
-install -d -m 0700 "$OAF_MAINT_DIR/keys"
-PG_IMAGE=$(docker compose config --images | grep '^postgres:' | sort -u)
+install -d -m 0700 "$OAF_MAINT_DIR/keys" "$OAF_MAINT_DIR/files"
+PG_IMAGE=$(docker inspect "$(docker compose ps -q postgres)" --format '{{.Config.Image}}')
 docker run --rm --network none -v oaf_oaf-secrets:/src/secrets:ro -v "$OAF_MAINT_DIR":/out \
   --entrypoint sh "$PG_IMAGE" -c '
     set -eu; umask 077

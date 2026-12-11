@@ -27,6 +27,7 @@ SCRIPT="$ROOT/scripts/backup_to_spaces.sh"
 BUCKET_CODE='backup.bucket_not_configured'
 EXISTS_CODE='backup.output_directory_exists'
 TOOL_CODE='backup.upload_tool_missing'
+FILES_CODE='backup.files_dir_not_set'
 
 passed=0
 failed=0
@@ -99,6 +100,7 @@ run_script() {
     out=$(env -i PATH="$stub_path" HOME="$tmp" \
         OAF_BACKUP_LOCAL_DIR="$tmp/backups" \
         OAF_BACKUP_STAMP=run-under-test \
+        OAF_FILES_DIR="$tmp/files" \
         "$@" sh "$SCRIPT" 2>&1)
     status=$?
 }
@@ -362,13 +364,45 @@ rm -rf "$tmp/backups"
 
 # ---------------------------------------------------------------- the three codes are distinct
 
-case_name='the three refusal codes are three different strings'
+case_name='the four refusal codes are four different strings'
 if [ "$BUCKET_CODE" != "$EXISTS_CODE" ] \
    && [ "$BUCKET_CODE" != "$TOOL_CODE" ] \
-   && [ "$EXISTS_CODE" != "$TOOL_CODE" ]; then
+   && [ "$BUCKET_CODE" != "$FILES_CODE" ] \
+   && [ "$EXISTS_CODE" != "$TOOL_CODE" ] \
+   && [ "$EXISTS_CODE" != "$FILES_CODE" ] \
+   && [ "$TOOL_CODE" != "$FILES_CODE" ]; then
     ok
 else
     fail 'two of the codes are the same string'
+fi
+
+# ------------------------------------------------- the object store is not open to this run
+#
+# Without it `oaf-admin backup` reports every object the snapshot references as missing from
+# the store, which reads as a fault in the data rather than in the environment.
+
+case_name='an unset object-store directory is refused by name'
+rm -rf "$tmp/backups"
+run_script OAF_FILES_DIR='' \
+    OAF_BACKUP_SPACES_BUCKET='s3://oaf-backups-test' \
+    OAF_MAINT_URL='postgresql://oaf_maint:pw@127.0.0.1:55432/oaf'
+expect_only "$FILES_CODE"
+
+case_name='the refusal says where to open one'
+if printf '%s' "$out" | grep -q 'backup-restore.md'; then
+    ok
+else
+    fail "the refusal does not point at the procedure: $out"
+fi
+
+case_name='a set object-store directory gets PAST this check'
+rm -rf "$tmp/backups"
+run_script OAF_BACKUP_SPACES_BUCKET='s3://oaf-backups-test' \
+    OAF_MAINT_URL='postgresql://oaf_maint:pw@127.0.0.1:55432/oaf'
+if printf '%s' "$out" | grep -q "$FILES_CODE"; then
+    fail "refused for the object store even though it was set: $out"
+else
+    ok
 fi
 
 case_name='the script never deletes the local copy before confirming the upload'
