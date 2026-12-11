@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.10
+release: 2026.12.11
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.7+73b6278
-    commit: 73b627866d9ef446043aeae200b4ebb1b2e66694
-    image: ghcr.io/openagenticframework/oaf-api@sha256:36bcb49017ed02b96aa98a4324b5a82d3c21c1228707b031c071993c6e165a1b
+    version: 0.8.7+ec5abb6
+    commit: ec5abb63817210d95843ab29f4d2198fbf0eab77
+    image: ghcr.io/openagenticframework/oaf-api@sha256:805e6412a1aa987bc27a33d39bc6af1152a619f71c8b1e87fae112018480cc66
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -789,9 +789,9 @@ pieces:
     # oaf-ui#64) brought slices 3-4's S37: the agents list, the agent page with a chat that
     # remembers, the runs list; Try an agent moved to /agents/new.
   runner:
-    version: 0.0.1+b7741b0
-    commit: b7741b0c6c5b40bc06ce141fcb45fe41e9919d76
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:eb557bb188c82e51332ef582378d47f639e20f85c66a5772f9b98cf28f4cfbdb
+    version: 0.0.1+885a261
+    commit: 885a26170702127c312ce81881682758428bf126
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:bc192aac39e5f360369e7874a4634ff5da7713e3393e20bb0c3849b884267985
     # oaf-runner main at 2d39cc9, kernel 9e46488 (the post-rewrite c9a5643); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47638888155. Earlier pin:
     # oaf-runner main at 51a2f95: the broker's mail routes, IMAP and SMTP upstream behind four HTTP requests (#668, oaf-runner#119), kernel c9a5643. Image run 46989121047. Earlier pin:
     # oaf-runner main at f435fe3: a failed replacement start changes nothing the live box uses (oaf-runner#115, #118), github.com's host keys pinned (#117), CLA auto-sign (#116). Kernel bfadc21 unchanged. Image run 46967805510. Earlier pin:
@@ -1308,9 +1308,9 @@ pieces:
     # only). Started per run like the minimal image, with the tenant's own API credential through
     # the broker (ADR 0019 rule 1); compose pulls it and runs its `--self-test`.
   orchestrator:
-    version: 0.0.1+60c8b15
-    commit: 60c8b150955eeadce7261f8d4eaa318dd0bb6be9
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:e6eb6395a75691552c6b02ca9fc1851f0a580e156d888e2a8132d3d56027d014
+    version: 0.0.1+63071c8
+    commit: 63071c86a385c93bfb5dc0c5d54e155f1cfca378
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:90da302fc26f97cac72e97a97e856183cdae700a63b040cf710555cfeb031fc4
     # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
     # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
     # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
