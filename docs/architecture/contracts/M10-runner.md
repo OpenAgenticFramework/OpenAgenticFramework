@@ -2248,3 +2248,43 @@ so after an upgrade a run can ask for an engine image the new release does not l
    on disk. When an operator collects generations (M17, same date), the images no remaining generation
    names are listed for the operator to remove; nothing here deletes them. Ruling **U6-12**. Nothing
    else in this contract changes on this date.
+
+## Amendments (2026-12-11, oaf-api#83)
+
+**Who is affected, and why now.** Every operator, and the beta tester first: Platform health >
+Versions shows *Not reported* for every piece but the api, so it cannot say whether an upgrade or a
+hand-swapped image is what runs (M17 *Amendments (2026-12-11, oaf-api#83)*).
+
+1. **`RunnerHealth` gains `running_images`** (section 2, *Health (no tenant)*), read-only, served on
+   the internal listener beside `runner_check` and `capacity` at `/internal/m10/v1/running_images`.
+   Kinds: none (no credential). Callers: `oaf-api` (M13) only. Errors: `platform.unavailable`.
+   ```python
+   async def running_images(self, query: RunningImagesQuery) -> RunningImages: ...
+   ```
+   - `RunningImagesQuery(images: list[str])`: image digests (`sha256:<64 hex>`), at most 64, to look
+     for on the host.
+   - `RunningImages(services: list[RunningService], images: list[HostImage])`.
+     `RunningService(service, digests)` is one per **running** container of the runner's own compose
+     project: the compose service name, and every digest its image is known by (the registry digests
+     it was pulled by and its image id; an image built by hand has only its id). A container whose
+     image the engine names by no digest is still listed, with an empty list: the answer is never
+     silently incomplete.
+     `HostImage(digest, present)` is one per asked digest, in the order asked: whether the host holds
+     an image known by it.
+2. **The project is the runner's own.** It is the `com.docker.compose.project` label of the runner's
+   own container, found by the container id the engine mounts into it, then by its hostname when that
+   is a container id. Never a name pattern: a host can run several installs.
+3. **Only service names and digests leave.** No container name or id, repository, project or label is
+   in the answer.
+4. **A runner that cannot tell answers 503 `platform.unavailable`**, never an empty list: no own
+   container, no project label on it, or an engine that does not answer.
+5. **Models** are the kernel's (`oaf_kernel.contracts.m10_runner`): `RunningImagesQuery`,
+   `RunningService`, `HostImage`, `RunningImages`, `MAX_IMAGE_QUERIES = 64`.
+6. **Section 7 gains**, the last a negative control:
+   - `test_each_running_service_of_the_own_project_is_reported_by_digest`;
+   - `test_only_running_containers_of_the_runners_own_project_count`;
+   - `test_the_answer_carries_service_names_and_digests_only`;
+   - `test_a_runner_that_cannot_tell_answers_unavailable_not_an_empty_list`.
+7. **What must be added.** `oaf-kernel`: the models and the protocol method. `oaf-runner`: the
+   operation and the section 7 names with 0 skipped. Nothing else in this contract changes on this
+   date.
