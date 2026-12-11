@@ -2003,3 +2003,13 @@ pieces:
     # the registry (`docker buildx imagetools inspect`). The daemon does not pull on create, so
     # until something pulls it the check answers `box_image_missing` and setup step 6 cannot pass:
     # compose pulls it, and tells the runner the same reference.
+  caddy:
+    version: 2.10-alpine
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    kernel: none
+    # The optional HTTPS front door (ADR 0023), under the `tls` profile alone: a plain
+    # `docker compose up` starts it not at all. A public third-party image, pinned by digest as
+    # `postgres` and `runner-check` are; the digest was read from the registry
+    # (`docker buildx imagetools inspect caddy:2.10-alpine`), never typed. `kernel: none`: it
+    # carries no oaf-kernel, so the dependents check skips it and propose-release never proposes
+    # it -- a version bump here is a deliberate edit, as it is for the other two.

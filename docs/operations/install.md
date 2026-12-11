@@ -144,7 +144,7 @@ This is everything a plain `docker compose up -d` creates, read from `compose.ya
   - four migrations: `migrate-api`, `migrate-runner`, `migrate-orchestrator`, `migrate-triggers`;
   - five image pulls, each fetching an image the runner starts boxes from and checking that it starts: `pull-engines-minimal`, `pull-box-diagnostic`, `pull-box-ingestion`, `pull-box-workflow`, `pull-runner-check`.
 - **Fourteen services**, which keep running: `postgres`, `api`, `auth`, `api-internal`, `worker`, `sweeper`, `files-maintenance`, `runner`, `broker`, `orchestrator`, `orchestrator-worker`, `orchestrator-consumers`, `triggers`, `ui`.
-- **Not started by a plain `docker compose up -d`**, only when you enable one of its profiles: `triggers-smtp` (`--profile inbound-email`), `pull-engines-engine-a` (`--profile engine-a`).
+- **Not started by a plain `docker compose up -d`**, only when you enable one of its profiles: `triggers-smtp` (`--profile inbound-email`), `pull-engines-engine-a` (`--profile engine-a`), `caddy` (`--profile tls`).
 
 Between them they use eleven distinct images, all pulled on the first `docker compose up -d`.
 <!-- END compose services -->

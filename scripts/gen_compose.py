@@ -132,6 +132,7 @@ REQUIRED_FIELDS = ("version", "image", "kernel")
 KNOWN_PIECES = (
     "postgres", "api", "runner", "orchestrator", "triggers", "engines-minimal",
     "engines-engine-a", "box-diagnostic", "box-ingestion", "box-workflow", "runner-check", "ui",
+    "caddy",
 )
 REQUIRED_PIECES = ("postgres", "api", "ui")
 
@@ -1713,6 +1714,79 @@ def _service_triggers_smtp(image: str, tokens: tuple[str, ...]) -> list[str]:
     ]
 
 
+# The bundled HTTPS front door's profile, and the volume its certificate store lives in. Off by
+# default, exactly as `inbound-email` is: a plain `docker compose up` starts no proxy and publishes
+# neither port, so the default install, the quickstart and the three topology rules are untouched.
+# `check_topology.py` reads resolved `docker compose config` output, which omits a profile that is
+# not enabled, so a profiled publisher never trips rule 1 -- the arrangement `triggers-smtp` has
+# used for host port 25 since oaf-triggers#38.
+TLS_PROFILE = "tls"
+CADDY_DATA_VOLUME = "oaf-caddy"
+# Where the generated Caddyfile is written inside the container, and the api paths the proxy sends
+# to `api` rather than `ui`. Everything else is the UI, so one public name serves both and the
+# browser calls the API same-origin.
+CADDYFILE = "/etc/caddy/Caddyfile"
+CADDY_API_PATHS = ("/v1/*", "/healthz", "/readyz")
+
+
+def _caddyfile_lines(site: str) -> list[str]:
+    """The Caddyfile, one list entry per line of it.
+
+    Single-quoted where a word would otherwise be read by the shell that writes it: the braces and
+    the path glob. The site address is the only substituted value.
+    """
+    return [f"{site} '{{'",
+            *(f"reverse_proxy '{path}' api:8000" for path in CADDY_API_PATHS),
+            "reverse_proxy ui:80",
+            "'}'"]
+
+
+def _service_caddy(image: str) -> list[str]:
+    """`caddy`: the optional HTTPS front door (ADR 0023), under the `tls` profile alone."""
+    site = "${OAF_PUBLIC_DOMAIN:-localhost}"
+    write = "; ".join(
+        f"echo {line} {'>' if n == 0 else '>>'} {CADDYFILE}"
+        for n, line in enumerate(_caddyfile_lines(site))
+    )
+    return [
+        "  # The bundled HTTPS front door (ADR 0023, Oscar's decision of 2026-12-10, which reverses",
+        "  # install.md's bring-your-own-proxy advice): Caddy terminates TLS for the browser-facing",
+        "  # door and reverse-proxies to `api` and `ui`. Started only under the"
+        f" `{TLS_PROFILE}` profile,",
+        f"  # by `docker compose --profile {TLS_PROFILE} up -d`.",
+        "  #",
+        "  # The certificate. With OAF_PUBLIC_DOMAIN set to a publicly resolvable name, Caddy obtains",
+        "  # and renews a Let's Encrypt certificate itself over ACME HTTP-01 -- no timer, no reload",
+        "  # hook -- which needs host port 80 reachable from the internet. With it unset the site is",
+        "  # `localhost` and Caddy signs with its own internal CA, so a local HTTPS install works with",
+        "  # no public name at all. HTTP-01 cannot issue a public certificate on a private network;",
+        "  # DNS-01 would, and needs a provider plugin compiled in, which this image does not carry.",
+        "  #",
+        "  # It publishes 80 and 443 on EVERY address, and deliberately takes no bind variable: it is",
+        "  # the listener the install is reached through, and it is the port the isolation check can",
+        "  # name once the api and the ui are on loopback behind it (OAF_RUNNER_CHECK_HOST_PORTS; see",
+        "  # docs/operations/install.md).",
+        "  #",
+        "  # The Caddyfile is written at start rather than shipped beside compose.yaml, because",
+        "  # compose.yaml is the only file an install needs and this generator emits no multi-line",
+        "  # scalar. Each `echo` below is one line of it.",
+        "  caddy:",
+        f"    image: {image}",
+        f"    profiles: [{TLS_PROFILE}]",
+        '    entrypoint: ["/bin/sh", "-c"]',
+        f'    command: ["{write}; exec caddy run --config {CADDYFILE} --adapter caddyfile"]',
+        "    volumes:",
+        # The certificate store and the account key: lose it and every restart asks the CA again,
+        # which the rate limits notice.
+        f"      - {CADDY_DATA_VOLUME}:/data",
+        "    ports:",
+        '      - "${OAF_HTTP_PORT:-80}:80"',
+        '      - "${OAF_HTTPS_PORT:-443}:443"',
+        "    networks: [edge]",
+        "    restart: unless-stopped",
+    ]
+
+
 def _service_pull_engine(piece: str, image: str) -> list[str]:
     """`pull-<engine piece>`: puts a box image in the local engine and checks it."""
     profile = OPTIONAL_ENGINE_PROFILES.get(piece)
@@ -2410,6 +2484,10 @@ def render(manifest: dict) -> str:
         "    restart: unless-stopped",
         "",
     ])
+    # The optional front door, and the gate is load-bearing: a release that does not pin `caddy`
+    # emits no proxy at all, so the minimal manifest still publishes exactly `api` and `ui`.
+    if "caddy" in p:
+        add([*_service_caddy(img["caddy"]), ""])
     # Split from the block above so the residents are read from EVERY rendered service, `ui`
     # included. While these were one list literal, `ui` was not yet in `out` when the comment was
     # built, so the comment came out right even if the test that picks residents were wrong --
@@ -2454,6 +2532,8 @@ def render(manifest: dict) -> str:
         f"  {FILES_VOLUME}:",
         # The broker's journal, only where the broker is emitted (with the runner).
         *([f"  {BROKER_JOURNAL_VOLUME}:"] if "runner" in p else []),
+        # The front door's certificate store, only where the proxy is emitted.
+        *([f"  {CADDY_DATA_VOLUME}:"] if "caddy" in p else []),
         # One volume per service token, and only for the services this release emits: a token
         # volume for a service that is not here is a secret nothing reads.
         *[f"  {_token_volume(name)}:" for name in tokens_for],

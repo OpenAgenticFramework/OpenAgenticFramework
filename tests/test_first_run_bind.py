@@ -136,7 +136,9 @@ class TheTopologyGatePublishesWhereACleanInstallDoes(TheHarnessPublishesWhereACl
     (`box_reached_host`) and setup stopped at step 6 (release gate run 47283740827)."""
 
     script = ROOT / "tests" / "topology" / "run.sh"
-    layout = ("bind", "bind", "stub", "stub", "bind")  # api, ui, model stub, diag-sink, smtp
+    # api, ui, model stub, diag-sink, smtp, then the front door's 80 and 443: the gate runs with
+    # the `tls` profile, so `caddy` publishes two more host ports and both are picked free here.
+    layout = ("bind", "bind", "stub", "stub", "bind", "bind", "bind")
 
 
 if __name__ == "__main__":

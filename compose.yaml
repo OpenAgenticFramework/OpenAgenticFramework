@@ -268,7 +268,7 @@ services:
       OAF_ALLOWED_ORIGINS: '${OAF_ALLOWED_ORIGINS:-["http://localhost:${OAF_UI_PORT:-8080}"]}'
       OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
       OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
-      OAF_RELEASE_PIECES: '{"release":"2026.12.11","pieces":[{"name":"postgres","version":"0.8.0-pg16","image":"pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9"},{"name":"api","version":"0.8.7+ec5abb6","image":"ghcr.io/openagenticframework/oaf-api@sha256:805e6412a1aa987bc27a33d39bc6af1152a619f71c8b1e87fae112018480cc66"},{"name":"ui","version":"0.2.14+fcb56dd","image":"ghcr.io/openagenticframework/oaf-ui@sha256:83b1d9969530c8e0a6fa7c0e3c32e3287ea2f802e962f84bf76c421f0e567487"},{"name":"runner","version":"0.0.1+885a261","image":"ghcr.io/openagenticframework/oaf-runner@sha256:bc192aac39e5f360369e7874a4634ff5da7713e3393e20bb0c3849b884267985"},{"name":"engines-minimal","version":"0.4.0+d6208ad","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:a13b21bccf21329e4d9c317d85e8ebd9bf13952a2aa18c9c358b4eb6c880b9a7"},{"name":"engines-engine-a","version":"0.4.0+d6208ad","image":"ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:90a53d8fed2246d5bc8bb6a84850ffec4461ceadcf50fae1832661b36c0a2a98"},{"name":"orchestrator","version":"0.0.1+63071c8","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:90da302fc26f97cac72e97a97e856183cdae700a63b040cf710555cfeb031fc4"},{"name":"triggers","version":"0.0.1+7e29045","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:ac143145bc9a768e94167a5e5f0d6efb227c2ab2cc4edcc18d532045986261b0"},{"name":"box-diagnostic","version":"0.1.0+f14ccc1","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5ea1440d4f4b5b25fafc593cb995500992d14e7fa3e03fb62c995a955c2945be"},{"name":"box-ingestion","version":"0.4.0+d6208ad","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:6e5516a7cb83fbb5c98774f059cc3480c19fd6eac1893bd2d57a285062cf47e7"},{"name":"box-workflow","version":"0.7.4+f14ccc1","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:f6814276ed9b732c508bbc2498138ba4a451f3e75656145973ed0ecf176450f1"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"}]}'
+      OAF_RELEASE_PIECES: '{"release":"2026.12.11","pieces":[{"name":"postgres","version":"0.8.0-pg16","image":"pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9"},{"name":"api","version":"0.8.7+ec5abb6","image":"ghcr.io/openagenticframework/oaf-api@sha256:805e6412a1aa987bc27a33d39bc6af1152a619f71c8b1e87fae112018480cc66"},{"name":"ui","version":"0.2.14+fcb56dd","image":"ghcr.io/openagenticframework/oaf-ui@sha256:83b1d9969530c8e0a6fa7c0e3c32e3287ea2f802e962f84bf76c421f0e567487"},{"name":"runner","version":"0.0.1+885a261","image":"ghcr.io/openagenticframework/oaf-runner@sha256:bc192aac39e5f360369e7874a4634ff5da7713e3393e20bb0c3849b884267985"},{"name":"engines-minimal","version":"0.4.0+d6208ad","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:a13b21bccf21329e4d9c317d85e8ebd9bf13952a2aa18c9c358b4eb6c880b9a7"},{"name":"engines-engine-a","version":"0.4.0+d6208ad","image":"ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:90a53d8fed2246d5bc8bb6a84850ffec4461ceadcf50fae1832661b36c0a2a98"},{"name":"orchestrator","version":"0.0.1+63071c8","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:90da302fc26f97cac72e97a97e856183cdae700a63b040cf710555cfeb031fc4"},{"name":"triggers","version":"0.0.1+7e29045","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:ac143145bc9a768e94167a5e5f0d6efb227c2ab2cc4edcc18d532045986261b0"},{"name":"box-diagnostic","version":"0.1.0+f14ccc1","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:5ea1440d4f4b5b25fafc593cb995500992d14e7fa3e03fb62c995a955c2945be"},{"name":"box-ingestion","version":"0.4.0+d6208ad","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:6e5516a7cb83fbb5c98774f059cc3480c19fd6eac1893bd2d57a285062cf47e7"},{"name":"box-workflow","version":"0.7.4+f14ccc1","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:f6814276ed9b732c508bbc2498138ba4a451f3e75656145973ed0ecf176450f1"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.10-alpine","image":"caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"}]}'
       OAF_FILES_DIR: /var/lib/oaf/files
     volumes:
       - type: volume
@@ -1037,6 +1037,39 @@ services:
     networks: [edge]
     restart: unless-stopped
 
+  # The bundled HTTPS front door (ADR 0023, Oscar's decision of 2026-12-10, which reverses
+  # install.md's bring-your-own-proxy advice): Caddy terminates TLS for the browser-facing
+  # door and reverse-proxies to `api` and `ui`. Started only under the `tls` profile,
+  # by `docker compose --profile tls up -d`.
+  #
+  # The certificate. With OAF_PUBLIC_DOMAIN set to a publicly resolvable name, Caddy obtains
+  # and renews a Let's Encrypt certificate itself over ACME HTTP-01 -- no timer, no reload
+  # hook -- which needs host port 80 reachable from the internet. With it unset the site is
+  # `localhost` and Caddy signs with its own internal CA, so a local HTTPS install works with
+  # no public name at all. HTTP-01 cannot issue a public certificate on a private network;
+  # DNS-01 would, and needs a provider plugin compiled in, which this image does not carry.
+  #
+  # It publishes 80 and 443 on EVERY address, and deliberately takes no bind variable: it is
+  # the listener the install is reached through, and it is the port the isolation check can
+  # name once the api and the ui are on loopback behind it (OAF_RUNNER_CHECK_HOST_PORTS; see
+  # docs/operations/install.md).
+  #
+  # The Caddyfile is written at start rather than shipped beside compose.yaml, because
+  # compose.yaml is the only file an install needs and this generator emits no multi-line
+  # scalar. Each `echo` below is one line of it.
+  caddy:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    profiles: [tls]
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["echo ${OAF_PUBLIC_DOMAIN:-localhost} '{' > /etc/caddy/Caddyfile; echo reverse_proxy '/v1/*' api:8000 >> /etc/caddy/Caddyfile; echo reverse_proxy '/healthz' api:8000 >> /etc/caddy/Caddyfile; echo reverse_proxy '/readyz' api:8000 >> /etc/caddy/Caddyfile; echo reverse_proxy ui:80 >> /etc/caddy/Caddyfile; echo '}' >> /etc/caddy/Caddyfile; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]
+    volumes:
+      - oaf-caddy:/data
+    ports:
+      - "${OAF_HTTP_PORT:-80}:80"
+      - "${OAF_HTTPS_PORT:-443}:443"
+    networks: [edge]
+    restart: unless-stopped
+
 networks:
   # `internal: true`: no route out through this network. A service here reaches outward
   # only by being on `edge` too. Here: postgres, bootstrap, migrate-api, migrate-runner, migrate-orchestrator, migrate-triggers, first-boot, api, auth, api-internal, worker, sweeper, files-maintenance, runner, broker, orchestrator, orchestrator-worker, orchestrator-consumers, triggers, triggers-smtp.
@@ -1063,6 +1096,7 @@ volumes:
   oaf-master-keys:
   oaf-files:
   oaf-broker-journal:
+  oaf-caddy:
   oaf-token-api:
   oaf-token-auth:
   oaf-token-worker:

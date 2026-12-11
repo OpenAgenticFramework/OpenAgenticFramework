@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_compose  # noqa: E402
 
 #: Pieces copied from the committed release: public third-party images, pinned there by digest.
-THIRD_PARTY = ("postgres", "runner-check")
+THIRD_PARTY = ("postgres", "runner-check", "caddy")
 #: Fields of the committed release kept for a built piece (everything else is read from source).
 KEPT_FIELDS = ("entry_points",)
 
