@@ -31,7 +31,7 @@ Spanish.
 
 - Labels in bold are copied from the UI's catalogues (`oaf-ui/src/i18n/en.json` and `es.json`). When
   a label changes there, change it here.
-- **Templates** and **Buyers** describe areas that have not landed yet: each says so, and says
-  what the area will hold, because the screen's **Read more** link is the only next step an
-  empty area offers. Revisit both when their screens are built.
+- **Buyers** describes an area that has not landed yet: it says so, and says what the area will
+  hold, because the screen's **Read more** link is the only next step an empty area offers. Revisit
+  it when its screen is built.
 - Workflow pages are added to this folder in phase 4.

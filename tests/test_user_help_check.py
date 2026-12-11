@@ -146,7 +146,7 @@ class Planted(unittest.TestCase):
         # heading of the same page also satisfies "this topic links its Spanish page".
         for line in (
             "- [Plantillas](../user/es/templates.md)\n",
-            "- [Qué lleva una plantilla](../user/es/templates.md#qué-lleva-una-plantilla)\n",
+            "- [Boletín](../user/es/templates.md#boletín)\n",
         ):
             self.edit("docs/help/templates.md", line, "")
         self.assertIn("does not link ../user/es/templates.md", self.expect("topics"))

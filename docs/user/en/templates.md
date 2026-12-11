@@ -1,47 +1,47 @@
 # Templates
 
-A template packages agents and workflows so the same work can be installed again, in this workspace
-or in a workspace you publish to. Installing one creates an **installation**: copies of its agents
-and workflows, tied to the template version, plus the settings you fill in and the connections you
-pick.
+A template is a ready-made workflow with blanks. You fill in a short form and get your own copy to
+check, test and change. Nothing is built from scratch.
 
 Choose **Templates** in the main navigation.
 
 ## What you can do here
 
-Nothing yet: **Templates** is empty for everybody until the area lands, and today it says "No
-templates yet". What it will hold:
+- **Pick a template** and choose **Use this**. You need to be able to edit agents and workflows.
+- **Fill in the form.** A value that cannot be used is explained under its field.
+- **Check what it made.** You get a workflow and the agent it uses, both as drafts. Nothing runs
+  until you publish them.
 
-- **Browse the catalogue** of templates you may install.
-- **Install a template**, after a screen that lists what the app will be able to do — what it will
-  read, what it will send, which hosts it will reach — and a short form for the values it needs,
-  such as your company name or which inbox to watch.
-- **See which version** each installation runs, and whether a newer one is waiting.
-- **Apply an update**, which replaces the template's own parts and keeps your settings and your
-  connections.
-- **Roll an installation back** to the version it ran before, in one action.
+## Newsletter
 
-## What a template carries
+Once a day it reads your RSS feeds, keeps the stories from the last day, groups them by topic and
+emails an issue.
 
-- its agents and workflows, as versioned definitions;
-- the connection kinds it needs, so you can bind them to your own accounts;
-- a settings form, each value marked as yours to manage or the publisher's;
-- the webhooks and entry points it offers, for an app's own website to call;
-- a README and a changelog.
+Before you start you need a default model in **Settings** and an email account in **Connections**:
+Gmail, or any account that gives you IMAP and SMTP details.
+
+1. Choose **Use this** and fill in the feeds, the topics, the time of day, who gets it and the email
+   account. Then choose **Create**.
+2. Open the agent and publish it.
+3. Open the workflow and choose **Test run**. It reads the feeds and writes an issue.
+4. Under **Runs**, **Pending actions**, open the question. It shows the whole issue. Choose
+   **Approve** and it is sent.
+5. Go back to the workflow and publish it. From then on it runs by itself every day.
+
+Each issue waits for your approval. One that nobody answers within 23 hours is not sent. Turn on
+**Send without asking me** if you would rather it went out by itself, and keep in mind that the text
+comes from outside websites.
 
 ## Limits
 
-- The area is not available yet, and nothing in this workspace uses it.
-- Your settings and connections are never part of a template, and an update never overwrites them.
-- An update is all or nothing for an installation. If it clashes with a change you made, or needs a
-  setting or a connection the installation does not have, it stays **pending** with a list of what
-  blocks it, and the installation keeps running the version it has.
-- A rollback restores the previous version and the settings as they were before the update. Changes
-  made after the update are lost, and the screen says so before you confirm.
-- The public catalogue lists only publishers the installation's operator has approved. A signature
-  says who made a template, not that it is safe.
+- A newsletter takes up to 10 feeds, 10 topics and 50 addresses. Everyone on the list can see the
+  other addresses.
+- A day with no new stories sends no email.
+- A feed that cannot be read is left out and the issue says so. If none can be read, the run fails.
+- What you make from a template is yours. A later change to the template does not change it.
+- You cannot publish your own templates yet, or install one in a workspace you publish to.
 
 ## Related
 
-- [Agents](agents.md) and [Connections](connections.md): what an installation is made of.
-- [Runs](runs.md): what an installed agent or workflow does when it runs.
+- [Agents](agents.md) and [Connections](connections.md): what a template's workflow uses.
+- [Runs](runs.md): what happened each day, and what is waiting for your approval.
