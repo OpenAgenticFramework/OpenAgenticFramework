@@ -22,9 +22,9 @@ jobs:
     # was `release-gate-${{ github.ref }}` until #390, which serialised a gate against another gate
     # on the same ref and against nothing else -- so a gate could run beside CI's heavy jobs and
     # beside a chaos run, and the "one install at a time on the heavy host" claim in #289's comments
-    # was never true of the repository, only of two of its files. Chaos has had a lane of its own
-    # (`glue-heavy-chaos`) since 2026-12-10, so a gate no longer waits behind a chaos run, nightly or
-    # not, and a release's gate and its chaos run side by side.
+    # was never true of the repository, only of two of its files. Chaos has had lanes of its own
+    # (`glue-heavy-chaos-<n>`) since 2026-12-10, and the topology gate one since 2026-12-11, so a
+    # release's gate, its topology gate and its chaos run side by side.
     concurrency:
       group: glue-heavy-long
       queue: max
@@ -74,23 +74,22 @@ jobs:
         rm -rf "$RUNNER_TEMP/docker"
 
   # The separate-hosts topology gate (ruling T2, phase 2 Task 12): the same pins on four hosts over
-  # a WireGuard mesh, with the smoke and the isolation checks across them (tests/topology/). After
-  # the release gate rather than beside it, so the heavy host runs one install at a time; it runs
-  # whatever the gate's result, since each answers a different question.
+  # a WireGuard mesh, with the smoke and the isolation checks across them (tests/topology/). Beside
+  # the release gate rather than after it, since 2026-12-11: neither reads anything the other makes,
+  # each picks its own project, ports and subnets, and each answers a different question. In order
+  # it added its three minutes to every release for nothing but the host's install count.
   topology:
     name: Separate-hosts topology gate (T2)
-    needs: gate
-    if: ${{ !cancelled() }}
     runs-on: [self-hosted, heavy]
     timeout-minutes: 60
     permissions:
       contents: read
       packages: read
-    # The long heavy lane; see the `gate` job above. `needs: gate` keeps these two in order within a
-    # run, and until #390 that was the only thing keeping this job off a busy host: it had no
-    # concurrency at all, so it could start beside any of CI's heavy jobs.
+    # A lane of its own, holding this job and nothing else, so it runs beside the gate in the long
+    # lane rather than behind it, and two topology gates still never overlap. Until #390 it had no
+    # concurrency at all, and until 2026-12-11 it shared `glue-heavy-long` with a `needs: gate`.
     concurrency:
-      group: glue-heavy-long
+      group: glue-heavy-topology
       queue: max
       cancel-in-progress: false
     env:

@@ -6,19 +6,19 @@ name: Chaos
 # before a release: the propose-release workflow starts it on its proposal branch.
 #
 # Each scenario runs on a fresh install of its own (scripts/first_run.sh, OAF_FIRSTRUN_SUITE=chaos),
-# so one scenario's wreckage cannot be another's starting point, and each step is bounded on its
-# own. The negative control runs first: an orchestrator that skips the operation ledger must make
-# `chaos_kill_box_mid_step` fail on a duplicated effect, or the job fails before any clean run is
-# believed.
+# so one scenario's wreckage cannot be another's starting point, and each is a job of its own,
+# bounded on its own, so the scenarios run side by side. The negative control runs beside them: an
+# orchestrator that skips the operation ledger must make `chaos_kill_box_mid_step` fail on a
+# duplicated effect, or the run fails, so no clean run is believed without it.
 #
 # The second job is phase 4 Task 11's workflow chaos suite (OpenAgenticFramework#83, exit check E2;
 # tests/chaos/test_workflow_chaos.py): the same kinds of fault on a published workflow's platform
 # steps -- an agent node mid model call, an approval across a whole-platform restart answered from
 # its chat link, a timer that falls due while the platform is down -- each case on its own install
-# (scripts/first_run.sh, OAF_FIRSTRUN_SUITE=workflow_chaos), 20 repetitions by default. Its two
-# artifact cases (OpenAgenticFramework#655) kill the workflow box mid `output.artifact` write and
-# need the image first_run.sh builds for the per-run root; its other box cases skip until a workflow
-# box image is published (oaf-box#35).
+# (scripts/first_run.sh, OAF_FIRSTRUN_SUITE=workflow_chaos), 20 repetitions by default, each case a
+# job of its own like the scenarios above. Its two artifact cases (OpenAgenticFramework#655) kill
+# the workflow box mid `output.artifact` write and need the image first_run.sh builds for the
+# per-run root; its other box cases skip until a workflow box image is published (oaf-box#35).
 on:
   schedule:
     - cron: "17 2 * * *"
@@ -44,10 +44,10 @@ permissions:
   contents: read
 
 jobs:
-  # A release waits for this workflow, and the nightly run on main holds the chaos lane for about
+  # A release waits for this workflow, and the nightly run on main held the chaos lane for about
   # 2.5 hours. On 2026-12-10 a nightly held it while a release's 3-repetition run sat queued behind
   # it, and it was cancelled by hand. Any run that is not the nightly cancels a nightly that is
-  # queued or running, before its own heavy job joins the lane. The nightly is the same suite on
+  # queued or running, before its own heavy jobs join the lanes. The nightly is the same suite on
   # main and runs again the next night; the release is waiting now. If this job fails, the run
   # still goes ahead and simply waits its turn, as it did before.
   preempt-nightly:
@@ -74,36 +74,88 @@ jobs:
           gh run cancel "$id"
         done
 
+  # Each scenario is its own job of a matrix, rather than a step of one long job, so a release's
+  # chaos runs side by side instead of one scenario after another (about 40 minutes at 3
+  # repetitions on 2026-12-11, against about 9 now). The repetitions of a scenario stay together in
+  # its job: they share that scenario's install, which is about a minute of each step's three to six,
+  # so splitting them would buy that minute back once per repetition. Every scenario keeps its own
+  # fresh install, its own bound and its own project name, as when they were steps.
   chaos:
-    name: Chaos (docker compose)
+    name: Chaos (docker compose) ${{ matrix.case }}
     needs: preempt-nightly
     if: ${{ !cancelled() && inputs.suites != 'workflow' && inputs.suites != 'artifact' }}
     runs-on: [self-hosted, heavy]
-    # The control (about 10 min) and four scenarios of 10 repetitions on their own installs.
-    timeout-minutes: 330
+    # The longest scenario's bound (80) plus setup and cleanup.
+    timeout-minutes: 100
     permissions:
       contents: read
       packages: read
-    # The CHAOS heavy lane: both jobs of this workflow and nothing else. A group name is shared
-    # across this repository's workflows, so two chaos runs never overlap, and the workflow-chaos
-    # job below is kept after this one by its `needs:`.
+    strategy:
+      # Each scenario answers its own question; one failing must not cancel the others.
+      fail-fast: false
+      matrix:
+        include:
+          # The negative control: an orchestrator that skips the operation ledger must make
+          # `chaos_kill_box_mid_step` fail on a duplicated effect, or the run fails. It used to run
+          # first so no clean run was believed before it passed; the run's verdict still needs it.
+          - case: "control: a ledger-skipping orchestrator fails chaos_kill_box_mid_step"
+            suffix: control
+            scenarios: chaos_kill_box_mid_step
+            plant: skip_ledger
+            repeat: "2"
+            timeout_s: ""
+            minutes: 30
+            lane: 2
+          - case: chaos_kill_orchestrator_mid_step
+            suffix: orch
+            scenarios: chaos_kill_orchestrator_mid_step
+            plant: ""
+            repeat: ""
+            timeout_s: "3600"
+            minutes: 70
+            lane: 3
+          - case: chaos_kill_box_mid_step
+            suffix: box
+            scenarios: chaos_kill_box_mid_step
+            plant: ""
+            repeat: ""
+            timeout_s: "3600"
+            minutes: 70
+            lane: 4
+          - case: chaos_drop_database_connection_30s
+            suffix: db
+            scenarios: chaos_drop_database_connection_30s
+            plant: ""
+            repeat: ""
+            timeout_s: "3600"
+            minutes: 70
+            lane: 4
+          - case: chaos_restart_whole_platform_mid_run
+            suffix: restart
+            scenarios: chaos_restart_whole_platform_mid_run
+            plant: ""
+            repeat: ""
+            timeout_s: "4200"
+            minutes: 80
+            lane: 5
+    # The CHAOS heavy lanes: six of them, shared by this job and `workflow-chaos` and by nothing
+    # else, so this repository's chaos puts at most six compose installs on the heavy host at once,
+    # whichever runs they belong to. Each matrix entry names its lane, and the lanes are balanced by
+    # the step times measured at 3 repetitions on 2026-12-11. A group name is shared across this
+    # repository's workflows, so two chaos runs interleave in the lanes rather than add to them.
     #
-    # It used to sit in `glue-heavy-long` with the release gate, so a release ran gate, chaos,
-    # topology and workflow chaos one after another (about 65 minutes for 2026.12.6) while five of
-    # six runners sat idle. With a lane of its own a release's gate and its chaos run side by side:
-    # two compose installs on the heavy host at most from this repository, the count the host ran
-    # from #390 until 2026-11-30, when the required Smoke still had a lane of its own there. Every
-    # install already picks its own ports, project name and /24s (scripts/lib/subnets.sh, #421),
-    # which is what lets two coexist. #279's failure needed three. If two turns out to be one too
-    # many, put this group back to `glue-heavy-long`; tests/test_heavy_job_serialisation.py names
-    # both lanes and will say so.
+    # Until 2026-12-11 there was ONE chaos lane, and both jobs ran their scenarios one after another
+    # in it. Every install picks its own ports, project name and /24s (scripts/lib/subnets.sh, #421)
+    # and retries `up` on a clash, which is what lets them coexist; memory is what bounds them, and
+    # the measurement behind six is on the pull request that made it. To go back to fewer, use fewer
+    # distinct `lane` values above; tests/test_heavy_job_serialisation.py names the lanes.
     concurrency:
-      group: glue-heavy-chaos
+      group: glue-heavy-chaos-${{ matrix.lane }}
       queue: max
       cancel-in-progress: false
     env:
-      OAF_CHAOS_REPEAT: ${{ inputs.repeat || '10' }}
-      CHAOS_PREFIX: oaf-firstrun-chaos-${{ github.run_id }}-${{ github.run_attempt }}
+      OAF_CHAOS_REPEAT: ${{ matrix.repeat || inputs.repeat || '10' }}
+      CHAOS_PROJECT: oaf-firstrun-chaos-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.suffix }}
 
     steps:
     - name: Checkout code
@@ -127,59 +179,20 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-    - name: "Negative control: a ledger-skipping orchestrator fails chaos_kill_box_mid_step"
-      timeout-minutes: 30
+    - name: ${{ matrix.case }}
+      timeout-minutes: ${{ matrix.minutes }}
       env:
         OAF_FIRSTRUN_SUITE: chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.CHAOS_PREFIX }}-control
-        OAF_CHAOS_PLANT: skip_ledger
-        OAF_CHAOS_SCENARIOS: chaos_kill_box_mid_step
-        OAF_CHAOS_REPEAT: "2"
-      run: scripts/first_run.sh
-
-    - name: chaos_kill_orchestrator_mid_step
-      timeout-minutes: 70
-      env:
-        OAF_FIRSTRUN_SUITE: chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.CHAOS_PREFIX }}-orch
-        OAF_CHAOS_SCENARIOS: chaos_kill_orchestrator_mid_step
-        OAF_CHAOS_TIMEOUT_S: "3600"
-      run: scripts/first_run.sh
-
-    - name: chaos_kill_box_mid_step
-      if: success() || failure()
-      timeout-minutes: 70
-      env:
-        OAF_FIRSTRUN_SUITE: chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.CHAOS_PREFIX }}-box
-        OAF_CHAOS_SCENARIOS: chaos_kill_box_mid_step
-        OAF_CHAOS_TIMEOUT_S: "3600"
-      run: scripts/first_run.sh
-
-    - name: chaos_drop_database_connection_30s
-      if: success() || failure()
-      timeout-minutes: 70
-      env:
-        OAF_FIRSTRUN_SUITE: chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.CHAOS_PREFIX }}-db
-        OAF_CHAOS_SCENARIOS: chaos_drop_database_connection_30s
-        OAF_CHAOS_TIMEOUT_S: "3600"
-      run: scripts/first_run.sh
-
-    - name: chaos_restart_whole_platform_mid_run
-      if: success() || failure()
-      timeout-minutes: 80
-      env:
-        OAF_FIRSTRUN_SUITE: chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.CHAOS_PREFIX }}-restart
-        OAF_CHAOS_SCENARIOS: chaos_restart_whole_platform_mid_run
-        OAF_CHAOS_TIMEOUT_S: "4200"
+        OAF_FIRSTRUN_PROJECT: ${{ env.CHAOS_PROJECT }}
+        OAF_CHAOS_PLANT: ${{ matrix.plant }}
+        OAF_CHAOS_SCENARIOS: ${{ matrix.scenarios }}
+        OAF_CHAOS_TIMEOUT_S: ${{ matrix.timeout_s }}
       run: scripts/first_run.sh
 
     # Runs when the job is cancelled too, where the script's own trap may never get to run. Only
-    # this run's projects, and of the runner's objects only those labelled with one of them as
-    # their installation.
-    - name: Remove the chaos stacks
+    # this job's project, and of the runner's objects only those labelled with it as their
+    # installation.
+    - name: Remove the chaos stack
       if: always()
       env:
         OAF_FIRSTRUN_STUB_ADDR: 127.0.0.1
@@ -187,45 +200,126 @@ jobs:
         OAF_DIAG_SINK_ADDR: 127.0.0.1
         OAF_DIAG_SINK_PORT: "1"
       run: |
-        for s in control orch box db restart; do
-          p="$CHAOS_PREFIX-$s"
-          docker rm -f "${p}-browser" >/dev/null 2>&1 || true
-          timeout 120 docker compose -p "$p" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
-            -f tests/fixtures/diag-sink/compose.yaml -f tests/chaos/plant.compose.yaml --profile e2e \
-            down -v --remove-orphans >/dev/null 2>&1 || echo "WARN: cleanup of $p failed" >&2
-          ids=$(docker ps -aq --filter label=org.openagenticframework.managed=oaf-runner \
-            --filter "label=org.openagenticframework.install=$p")
-          [ -z "$ids" ] || docker rm -f $ids >/dev/null || true
-          nets=$(docker network ls -q --filter label=org.openagenticframework.managed=oaf-runner \
-            --filter "label=org.openagenticframework.install=$p")
-          [ -z "$nets" ] || docker network rm $nets >/dev/null || true
-        done
+        p="$CHAOS_PROJECT"
+        docker rm -f "${p}-browser" >/dev/null 2>&1 || true
+        timeout 120 docker compose -p "$p" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/diag-sink/compose.yaml -f tests/chaos/plant.compose.yaml --profile e2e \
+          down -v --remove-orphans >/dev/null 2>&1 || echo "WARN: cleanup of $p failed" >&2
+        ids=$(docker ps -aq --filter label=org.openagenticframework.managed=oaf-runner \
+          --filter "label=org.openagenticframework.install=$p")
+        [ -z "$ids" ] || docker rm -f $ids >/dev/null || true
+        nets=$(docker network ls -q --filter label=org.openagenticframework.managed=oaf-runner \
+          --filter "label=org.openagenticframework.install=$p")
+        [ -z "$nets" ] || docker network rm $nets >/dev/null || true
         rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP/oaf-chaos-tmp"
 
   workflow-chaos:
-    name: Workflow chaos (docker compose)
-    # After the phase 2 job rather than beside it: one install at a time on the heavy host. It runs
-    # whatever that job's result, since each answers a different question.
-    needs: chaos
+    name: Workflow chaos (docker compose) ${{ matrix.case }}
+    # Beside the phase 2 job rather than after it: the lanes, not a `needs:`, bound how many
+    # installs the heavy host runs. It runs whatever the other job's result, since each answers a
+    # different question.
+    needs: preempt-nightly
     if: ${{ !cancelled() }}
     runs-on: [self-hosted, heavy]
-    # Six cases of 20 repetitions and one control, each on its own install. The job's bound covers
-    # its steps' own (75 + 75 + 90 + 90 + 60 + 90 + 90 = 570 min) plus 30 for setup and cleanup.
-    timeout-minutes: 600
+    # The longest case's bound (90) plus setup and cleanup.
+    timeout-minutes: 120
     permissions:
       contents: read
       packages: read
-    # The chaos lane; see the `chaos` job above.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: wf_kill_orchestrator_mid_agent_step
+            suffix: orch
+            cases: wf_kill_orchestrator_mid_agent_step
+            artifact: false
+            box: ""
+            plant: ""
+            repeat: ""
+            timeout_s: "3900"
+            minutes: 75
+            lane: 6
+          - case: wf_drop_database_connection_30s_mid_agent_step
+            suffix: db
+            cases: wf_drop_database_connection_30s_mid_agent_step
+            artifact: false
+            box: ""
+            plant: ""
+            repeat: ""
+            timeout_s: "3900"
+            minutes: 75
+            lane: 6
+          - case: wf_restart_platform_while_waiting_for_approval
+            suffix: approval
+            cases: wf_restart_platform_while_waiting_for_approval
+            artifact: false
+            box: ""
+            plant: ""
+            repeat: ""
+            timeout_s: "4800"
+            minutes: 90
+            lane: 2
+          - case: wf_restart_platform_while_timer_due
+            suffix: timer
+            cases: wf_restart_platform_while_timer_due
+            artifact: false
+            box: ""
+            plant: ""
+            repeat: ""
+            timeout_s: "4800"
+            minutes: 90
+            lane: 1
+          # The artifact cases (OpenAgenticFramework#655): their step runs in the workflow box, so
+          # each install builds that image for its own root (OAF_FIRSTRUN_WORKFLOW_BOX=build),
+          # fetching oaf-box and oaf-kernel over https, as a test install on that host does by hand.
+          # The control: with the reserved file's write key forgotten, every repetition must fail on
+          # a second file, or the run fails.
+          - case: "control: a forgotten write key fails the artifact cases"
+            suffix: artctl
+            cases: wf_kill_workflow_box_mid_artifact_reserve,wf_kill_workflow_box_mid_artifact_upload
+            artifact: true
+            box: build
+            plant: forget_write_key
+            repeat: "2"
+            timeout_s: "2400"
+            minutes: 60
+            lane: 5
+          - case: wf_kill_workflow_box_mid_artifact_reserve
+            suffix: artres
+            cases: wf_kill_workflow_box_mid_artifact_reserve
+            artifact: true
+            box: build
+            plant: ""
+            repeat: ""
+            timeout_s: "4800"
+            minutes: 90
+            lane: 1
+          - case: wf_kill_workflow_box_mid_artifact_upload
+            suffix: artupl
+            cases: wf_kill_workflow_box_mid_artifact_upload
+            artifact: true
+            box: build
+            plant: ""
+            repeat: ""
+            timeout_s: "4800"
+            minutes: 90
+            lane: 3
+    # The chaos lanes; see the `chaos` job above.
     concurrency:
-      group: glue-heavy-chaos
+      group: glue-heavy-chaos-${{ matrix.lane }}
       queue: max
       cancel-in-progress: false
     env:
-      OAF_WF_CHAOS_REPEAT: ${{ inputs.workflow_repeat || '20' }}
-      WFC_PREFIX: oaf-firstrun-wfc-${{ github.run_id }}-${{ github.run_attempt }}
+      OAF_WF_CHAOS_REPEAT: ${{ matrix.repeat || inputs.workflow_repeat || '20' }}
+      WFC_PROJECT: oaf-firstrun-wfc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.suffix }}
+      # `suites: artifact` runs the artifact cases and their control only; the other entries start,
+      # skip their case and clean up.
+      WFC_RUN: ${{ inputs.suites != 'artifact' || matrix.artifact }}
 
     steps:
     - name: Checkout code
+      if: env.WFC_RUN == 'true'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
     # The artifact cases build the workflow box image, which needs buildx (BuildKit RUN mounts). A
@@ -233,6 +327,7 @@ jobs:
     # directory in (read-only use; nothing is written to it). first_run.sh checks buildx answers
     # before it builds.
     - name: Use a job-private Docker config
+      if: env.WFC_RUN == 'true'
       run: |
         mkdir -p "$RUNNER_TEMP/docker"
         if [ -d "$HOME/.docker/cli-plugins" ]; then
@@ -243,99 +338,33 @@ jobs:
     # The handoff (an API key) and the browser's env file go under this directory, which the
     # always() step removes even when a step is killed outright.
     - name: Use a job-private temporary directory
+      if: env.WFC_RUN == 'true'
       run: |
         mkdir -m 700 -p "$RUNNER_TEMP/oaf-wfc-tmp"
         echo "TMPDIR=$RUNNER_TEMP/oaf-wfc-tmp" >> "$GITHUB_ENV"
 
     - name: Log in to ghcr.io
+      if: env.WFC_RUN == 'true'
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-    - name: wf_kill_orchestrator_mid_agent_step
-      if: ${{ inputs.suites != 'artifact' }}
-      timeout-minutes: 75
+    - name: ${{ matrix.case }}
+      if: env.WFC_RUN == 'true'
+      timeout-minutes: ${{ matrix.minutes }}
       env:
         OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-orch
-        OAF_WF_CHAOS_CASES: wf_kill_orchestrator_mid_agent_step
-        OAF_WF_CHAOS_TIMEOUT_S: "3900"
+        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PROJECT }}
+        OAF_FIRSTRUN_WORKFLOW_BOX: ${{ matrix.box }}
+        OAF_WF_CHAOS_PLANT: ${{ matrix.plant }}
+        OAF_WF_CHAOS_CASES: ${{ matrix.cases }}
+        OAF_WF_CHAOS_TIMEOUT_S: ${{ matrix.timeout_s }}
       run: scripts/first_run.sh
 
-    - name: wf_drop_database_connection_30s_mid_agent_step
-      if: ${{ (success() || failure()) && inputs.suites != 'artifact' }}
-      timeout-minutes: 75
-      env:
-        OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-db
-        OAF_WF_CHAOS_CASES: wf_drop_database_connection_30s_mid_agent_step
-        OAF_WF_CHAOS_TIMEOUT_S: "3900"
-      run: scripts/first_run.sh
-
-    - name: wf_restart_platform_while_waiting_for_approval
-      if: ${{ (success() || failure()) && inputs.suites != 'artifact' }}
-      timeout-minutes: 90
-      env:
-        OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-approval
-        OAF_WF_CHAOS_CASES: wf_restart_platform_while_waiting_for_approval
-        OAF_WF_CHAOS_TIMEOUT_S: "4800"
-      run: scripts/first_run.sh
-
-    - name: wf_restart_platform_while_timer_due
-      if: ${{ (success() || failure()) && inputs.suites != 'artifact' }}
-      timeout-minutes: 90
-      env:
-        OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-timer
-        OAF_WF_CHAOS_CASES: wf_restart_platform_while_timer_due
-        OAF_WF_CHAOS_TIMEOUT_S: "4800"
-      run: scripts/first_run.sh
-
-    # The artifact cases (OpenAgenticFramework#655): their step runs in the workflow box, so each
-    # install builds that image for its own root (OAF_FIRSTRUN_WORKFLOW_BOX=build), fetching oaf-box
-    # and oaf-kernel over https, as a test install on that host does by hand. The control runs
-    # first: with the reserved file's write key forgotten, every repetition must fail on a second
-    # file, or no clean run below is believed.
-    - name: "Negative control: a forgotten write key fails the artifact cases"
-      if: success() || failure()
-      timeout-minutes: 60
-      env:
-        OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-artctl
-        OAF_FIRSTRUN_WORKFLOW_BOX: build
-        OAF_WF_CHAOS_PLANT: forget_write_key
-        OAF_WF_CHAOS_CASES: wf_kill_workflow_box_mid_artifact_reserve,wf_kill_workflow_box_mid_artifact_upload
-        OAF_WF_CHAOS_REPEAT: "2"
-        OAF_WF_CHAOS_TIMEOUT_S: "2400"
-      run: scripts/first_run.sh
-
-    - name: wf_kill_workflow_box_mid_artifact_reserve
-      if: success() || failure()
-      timeout-minutes: 90
-      env:
-        OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-artres
-        OAF_FIRSTRUN_WORKFLOW_BOX: build
-        OAF_WF_CHAOS_CASES: wf_kill_workflow_box_mid_artifact_reserve
-        OAF_WF_CHAOS_TIMEOUT_S: "4800"
-      run: scripts/first_run.sh
-
-    - name: wf_kill_workflow_box_mid_artifact_upload
-      if: success() || failure()
-      timeout-minutes: 90
-      env:
-        OAF_FIRSTRUN_SUITE: workflow_chaos
-        OAF_FIRSTRUN_PROJECT: ${{ env.WFC_PREFIX }}-artupl
-        OAF_FIRSTRUN_WORKFLOW_BOX: build
-        OAF_WF_CHAOS_CASES: wf_kill_workflow_box_mid_artifact_upload
-        OAF_WF_CHAOS_TIMEOUT_S: "4800"
-      run: scripts/first_run.sh
-
-    # Runs when the job is cancelled too. Only this run's projects, and of the runner's objects only
-    # those labelled with one of them as their installation.
-    - name: Remove the workflow chaos stacks
-      if: always()
+    # Runs when the job is cancelled too. Only this job's project, and of the runner's objects only
+    # those labelled with it as their installation.
+    - name: Remove the workflow chaos stack
+      if: always() && env.WFC_RUN == 'true'
       env:
         OAF_FIRSTRUN_STUB_ADDR: 127.0.0.1
         OAF_FIRSTRUN_STUB_PORT: "1"
@@ -344,19 +373,17 @@ jobs:
         OAF_P4_MM_ADDR: 127.0.0.1
         OAF_P4_MM_TLS_DIR: /nonexistent
       run: |
-        for s in orch db approval timer artctl artres artupl; do
-          p="$WFC_PREFIX-$s"
-          docker rm -f "${p}-browser" >/dev/null 2>&1 || true
-          timeout 120 docker compose -p "$p" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
-            -f tests/fixtures/llm-stub/compose.yaml -f tests/fixtures/mattermost-stub/compose.yaml --profile e2e \
-            down -v --remove-orphans >/dev/null 2>&1 || echo "WARN: cleanup of $p failed" >&2
-          ids=$(docker ps -aq --filter label=org.openagenticframework.managed=oaf-runner \
-            --filter "label=org.openagenticframework.install=$p")
-          [ -z "$ids" ] || docker rm -f $ids >/dev/null || true
-          nets=$(docker network ls -q --filter label=org.openagenticframework.managed=oaf-runner \
-            --filter "label=org.openagenticframework.install=$p")
-          [ -z "$nets" ] || docker network rm $nets >/dev/null || true
-        done
+        p="$WFC_PROJECT"
+        docker rm -f "${p}-browser" >/dev/null 2>&1 || true
+        timeout 120 docker compose -p "$p" -f compose.yaml -f e2e/first_run/compose.stub.yaml \
+          -f tests/fixtures/llm-stub/compose.yaml -f tests/fixtures/mattermost-stub/compose.yaml --profile e2e \
+          down -v --remove-orphans >/dev/null 2>&1 || echo "WARN: cleanup of $p failed" >&2
+        ids=$(docker ps -aq --filter label=org.openagenticframework.managed=oaf-runner \
+          --filter "label=org.openagenticframework.install=$p")
+        [ -z "$ids" ] || docker rm -f $ids >/dev/null || true
+        nets=$(docker network ls -q --filter label=org.openagenticframework.managed=oaf-runner \
+          --filter "label=org.openagenticframework.install=$p")
+        [ -z "$nets" ] || docker network rm $nets >/dev/null || true
         rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP/oaf-wfc-tmp"
 
   # A nightly failure is visible: one open issue labelled ci-nightly, opened or commented on.
