@@ -437,7 +437,8 @@ access.
    those pieces). `getInstallationVersion` asks M10's `running_images` (M10 *Amendments (2026-12-11,
    oaf-api#83)*) with the pin digest of every piece but `api`:
    - a piece with a running service of the same name is `matches` when every container of that
-     service runs the pin's digest, else `differs`;
+     service runs the pin's digest, else `differs`; a container whose image has no digest differs,
+     and the digest shown for a differing service is never the pin's;
    - a piece with no running service (a box or engine image, which runs only during a run, and
      `runner-check`) is `on_host` when the host holds the pin's digest, else `missing`;
    - `not_reported` only when the runner cannot answer (no service token, unreachable, a refusal, no

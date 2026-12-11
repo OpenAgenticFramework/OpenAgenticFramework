@@ -2266,7 +2266,9 @@ hand-swapped image is what runs (M17 *Amendments (2026-12-11, oaf-api#83)*).
    - `RunningImages(services: list[RunningService], images: list[HostImage])`.
      `RunningService(service, digests)` is one per **running** container of the runner's own compose
      project: the compose service name, and every digest its image is known by (the registry digests
-     it was pulled by and its image id; an image built by hand has only its id).
+     it was pulled by and its image id; an image built by hand has only its id). A container whose
+     image the engine names by no digest is still listed, with an empty list: the answer is never
+     silently incomplete.
      `HostImage(digest, present)` is one per asked digest, in the order asked: whether the host holds
      an image known by it.
 2. **The project is the runner's own.** It is the `com.docker.compose.project` label of the runner's
