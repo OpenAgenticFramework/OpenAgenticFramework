@@ -23,7 +23,7 @@ page is the list an operator needs to read logs, plan backups and decide what to
 | `broker` | Adds the provider key to a box's calls on the way out; the box's only route to the API | `oaf_worker` | `internal` :8090 (control), and per run on that run's network |
 | `ui` | The web interface | none | **published**: `${OAF_UI_PORT:-8080}` |
 
-**Only `api` and `ui` publish a port.** Every other listener is on the `internal` network, which has no
+**In the default install only `api` and `ui` publish a port.** Two profiles add a publisher: `tls` adds `caddy` on 80 and 443, and `inbound-email` adds `triggers-smtp`. Every other listener is on the `internal` network, which has no
 route out. `api`, `runner` and `broker` are also on `edge`, the network with a route out: the API to
 send mail and test providers, the runner and the broker to reach upstreams the egress allowlist
 admits.

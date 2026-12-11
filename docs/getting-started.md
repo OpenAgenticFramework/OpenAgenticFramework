@@ -43,6 +43,12 @@ OAF_API_PUBLIC_ORIGIN=http://192.0.2.10:8000
 
 Other settings, such as different ports, are under [Settings](operations/install.md#settings).
 
+**If the server will be on the public internet at a real name over HTTPS**, do not use the lines
+above. Set the `https://` origins and `OAF_PUBLIC_DOMAIN` as
+[Reach it at a real address over HTTPS](operations/public-address.md) shows, and start step 3 with
+`docker compose --profile tls up -d`. The origins are recorded when the first administrator is
+created and cannot be corrected from the environment afterwards.
+
 ## 3. Start it
 
 ```bash

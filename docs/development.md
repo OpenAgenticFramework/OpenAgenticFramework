@@ -105,9 +105,8 @@ Every setting has a default in `compose.yaml` and can be overridden from the she
 | `OAF_INTERNAL_IP_RANGE` | `172.28.0.128/25` | The part of `internal` Docker may hand out to the other services: the upper half, so a container that starts first can never take the runner's or the broker's fixed address. Move it with `OAF_INTERNAL_SUBNET`, and keep both fixed addresses outside it |
 | `OAF_RUNNER_ADDRESS` | `172.28.0.10` | The runner's fixed address on `internal`, which every runner listener binds to. Keep it inside `OAF_INTERNAL_SUBNET` |
 | `OAF_BROKER_ADDRESS` | `172.28.0.11` | The broker's fixed address on `internal`, which its control listener binds to and the runner calls. Keep it inside `OAF_INTERNAL_SUBNET` |
-| `OAF_POSTGRES_USER`, `OAF_POSTGRES_PASSWORD`, `OAF_POSTGRES_DB` | `oaf` | Database credentials |
 | `OAF_BUILD_COMMIT` | `unknown` | Commit id the API reports in `/healthz` |
-| `OAF_DATABASE_URL` | built from the three above | Full connection string, if you bring your own database |
+| `OAF_DATABASE_URL` | — | Full connection string, if you bring your own database |
 
 If you change a port, change both ends: `OAF_UI_PORT=9090 OAF_API_PORT=9000 docker compose up`
 works because the defaults for `OAF_API_BASE_URL` and `OAF_ALLOWED_ORIGINS` follow the ports.

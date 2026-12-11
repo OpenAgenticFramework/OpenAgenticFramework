@@ -407,11 +407,40 @@ docker compose up -d
 The migrate steps find every module at its head, the guard runs again, and the api opens the vault
 with the restored key. Sign in and check that a stored provider key still works.
 
-**If the restored install answers at a different address** than the one the set was taken from (a new
-host, or a new port), set its origins before `docker compose up -d`, or the browser's sign-in is
-refused: `OAF_UI_ORIGIN` and `OAF_ALLOWED_ORIGINS` to the address people open the UI at, and
-`OAF_API_PUBLIC_ORIGIN` (with `OAF_API_BASE_URL`) to the address the api answers at. They are read
-from the environment or an `.env` file beside `compose.yaml`, as at [Install](install.md).
+### Restore onto a different address
+
+**The environment cannot change the origins of a restored install.** The backup is an unfiltered
+whole-database dump, so the restore brings back the **old host's recorded origins**, and the
+database, not the environment, decides from then on. `setup_state.completed_at` also comes back
+non-NULL, so setup cannot be run again to record new ones. Of the origin variables in
+[Install](install.md), only `OAF_API_BASE_URL` still has an effect on a restored install (it is what
+the browser is told). Setting `OAF_UI_ORIGIN`, `OAF_ALLOWED_ORIGINS` or `OAF_API_PUBLIC_ORIGIN`
+before `docker compose up -d` does nothing here. This is filed as
+[#108](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/108).
+
+There are two real recovery paths:
+
+1. **Through the API**, if you can still sign in: `PUT /v1/operator/origins` with the new
+   `api_public_origin` and `ui_origins`. It needs an operator session with a recent second factor,
+   15 minutes by default, so confirm the code again just before the call. The window is the
+   installation's `operator_step_up_window`, which an operator may have shortened. If the old address is
+   the only one the browser can reach, you cannot sign in to do this; use the second path.
+2. **Directly in the database**, as `oaf_maint`, in a maintenance session
+   ([Open a maintenance session](#open-a-maintenance-session)). The role is granted `SELECT`,
+   `INSERT` and `UPDATE` on `m17_setup.install_settings` on purpose, so this is a supported write:
+
+   ```sql
+   UPDATE m17_setup.install_settings
+      SET api_public_origin = 'https://app.example.com',
+          ui_origins = ARRAY['https://app.example.com']
+    WHERE id = 1;
+   ```
+
+   Use the `https://` origin you intend people to type, with no trailing slash and no path. Check
+   with `SELECT * FROM m17_setup.install_settings;`, close the session, and start the install.
+
+To avoid this, bring up the restore host at the address it will keep, and read
+[Reach it at a real address over HTTPS](public-address.md#set-the-https-origin-by-hand-before-setup).
 
 ### Why `oaf_maint` is a member of every owner role
 
@@ -472,7 +501,8 @@ itself, because that text can echo connection details.
 Every run writes one maintenance record. A signed-in operator can read them from the API with
 `GET /v1/operator/maintenance` (filter with `?kind=backup`, `restore` or `restore_drill`), and one
 with `GET /v1/operator/maintenance/{record_id}`; a backup's record id is in its `manifest.json`. Like
-every operator call, they need a second factor no older than 15 minutes (see
+every operator call, they need a second factor no older than the installation's
+`operator_step_up_window`, 15 minutes by default (see
 [signing in to the API](provider-key.md)).
 
 ## Related pages

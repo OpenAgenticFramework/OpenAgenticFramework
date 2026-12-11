@@ -51,6 +51,8 @@ that survives the server.
 
 ## Related pages
 
+- [Reach it at a real address over HTTPS](public-address.md): the bundled proxy, the certificate, the
+  origins that must be set before setup, and `OAF_TRUSTED_PROXIES`.
 - [Production readiness](production-readiness.md): what test installs do differently, and what
   production must do instead.
 - [Getting started](../getting-started.md): the short version of install and first-run setup.
