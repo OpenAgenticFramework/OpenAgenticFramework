@@ -278,7 +278,7 @@ service for it and there will not be one.
 | `OAF_BACKUP_UPLOAD_CMD` | The upload client, an AWS-CLI-compatible one. Default `aws`. |
 | `OAF_BACKUP_ADMIN_CMD` | Default `oaf-admin`. |
 | `OAF_MAINT_URL` | **Required**, in that one command's environment, as above. |
-| `OAF_FILES_DIR` | **Required.** The maintenance session's copy of the object store. Must be an existing directory, not a symlink. |
+| `OAF_FILES_DIR` | **Required.** For a backup, the session's copy of the object store; for a restore, the empty directory the objects are written into. Must be an existing directory, not a symlink. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | The Spaces key, read by the upload client. |
 
 Plus the maintenance session's own variables (`OAF_DATABASE_HOST`, `OAF_MASTER_KEY_DIR`,
@@ -358,16 +358,14 @@ and the restore uses it.
 **2. Open a maintenance session** as above, steps 1, 2 and 4, but with an **empty** key directory in
 place of step 3's copy. Step 3 still has to copy the vault service password:
 
-> **Do not export `OAF_FILES_DIR` for a restore.** A backup needs it to read the object store; a
-> restore *writes* the set's objects into it, and nothing in this procedure then carries that
-> directory onto the install's `oaf-files` volume — closing the session deletes it, leaving rows
-> that point at files which are not there. Restoring the objects is not yet covered here; see
-> [#123](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/123). Leave it unset
-> so the command fails loudly against a store it cannot reach, rather than reporting a success
-> whose objects are about to be deleted.
+`OAF_FILES_DIR` is set for a restore as it is for a backup, and for the same reason: the command
+needs a directory to put the objects in. It must be **empty**, because the restore refuses a store
+that already holds something. Step 5 below carries that directory onto the install's `oaf-files`
+volume; until it has run, the restored objects exist only in the session folder, which closing the
+session deletes.
 
 ```bash
-install -d -m 0700 "$OAF_MAINT_DIR/keys"
+install -d -m 0700 "$OAF_MAINT_DIR/keys" "$OAF_MAINT_DIR/files"
 PG_IMAGE=$(docker inspect "$(docker compose ps -q postgres)" --format '{{.Config.Image}}')
 docker run --rm --network none -v oaf_oaf-secrets:/src/secrets:ro -v "$OAF_MAINT_DIR":/out \
   --entrypoint sh "$PG_IMAGE" -c '
@@ -427,7 +425,35 @@ docker run --rm --network none -v "$OAF_MAINT_DIR/keys":/src:ro -v oaf_oaf-maste
   --entrypoint sh "$PG_IMAGE" -c 'set -eu; cp /src/* /dst/; chown 10001:10001 /dst/*; chmod 0600 /dst/*'
 ```
 
-**5. Close the maintenance session** as above, **then start the install as usual:**
+**5. Put the restored objects on the install's object store volume.** The api reads this store as
+its own user (uid `10001`); the store makes its directories `0700` and its files `0600`
+(`oaf-api/src/oaf_api/m18_files/store_local.py`), so the copy sets the same:
+
+```bash
+docker run --rm --network none -v "$OAF_MAINT_DIR/files":/src:ro -v oaf_oaf-files:/dst \
+  --entrypoint sh "$PG_IMAGE" -c '
+    set -eu
+    cp -a /src/. /dst/
+    chown -R 10001:10001 /dst
+    find /dst -type d -exec chmod 0700 {} +
+    find /dst -type f -exec chmod 0600 {} +'
+```
+
+Then **reconcile the count**, while the session is still open. The number the restore printed is
+what it wrote; this is what the restored database says it should be:
+
+```bash
+psql "host=127.0.0.1 port=55432 dbname=$OAF_DATABASE_NAME user=oaf_maint" -At -c \
+  "SELECT (SELECT count(*) FROM m18_files.files WHERE state = 'stored')
+        + (SELECT count(*) FROM m18_files.installation_objects);"
+```
+
+The two must be equal. A lower figure from the restore means objects are missing from the set, and
+a restore whose count is short is not a restore: go back to the set rather than starting the
+install, because a row pointing at a file that is not there surfaces the first time somebody
+downloads it, long after anybody connects it to this.
+
+**6. Close the maintenance session** as above, **then start the install as usual:**
 
 ```bash
 docker compose up -d
@@ -484,6 +510,10 @@ act as.
 ```bash
 oaf-admin restore-drill --out /srv/oaf-backups/drill-2026-11-14
 ```
+
+The drill restores into a throwaway **database**, so it does not exercise the object store: a drill
+that passes says nothing about whether the objects come back. Only a restore onto a throwaway
+install, through step 5 above, answers that.
 
 A backup nobody has restored is a backup nobody has. The drill proves the whole path on a live
 install **without changing it**: in a maintenance session, it takes a backup into `--out` (which must
