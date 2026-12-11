@@ -76,7 +76,7 @@ jobs:
 
   # Each scenario is its own job of a matrix, rather than a step of one long job, so a release's
   # chaos runs side by side instead of one scenario after another (about 40 minutes at 3
-  # repetitions on 2026-12-11, against about 9 now). The repetitions of a scenario stay together in
+  # repetitions on 2026-12-11, against about 12 in four lanes). The repetitions of a scenario stay together in
   # its job: they share that scenario's install, which is about a minute of each step's three to six,
   # so splitting them would buy that minute back once per repetition. Every scenario keeps its own
   # fresh install, its own bound and its own project name, as when they were steps.
@@ -105,7 +105,7 @@ jobs:
             repeat: "2"
             timeout_s: ""
             minutes: 30
-            lane: 2
+            lane: 4
           - case: chaos_kill_orchestrator_mid_step
             suffix: orch
             scenarios: chaos_kill_orchestrator_mid_step
@@ -121,7 +121,7 @@ jobs:
             repeat: ""
             timeout_s: "3600"
             minutes: 70
-            lane: 4
+            lane: 2
           - case: chaos_drop_database_connection_30s
             suffix: db
             scenarios: chaos_drop_database_connection_30s
@@ -137,18 +137,21 @@ jobs:
             repeat: ""
             timeout_s: "4200"
             minutes: 80
-            lane: 5
-    # The CHAOS heavy lanes: six of them, shared by this job and `workflow-chaos` and by nothing
-    # else, so this repository's chaos puts at most six compose installs on the heavy host at once,
+            lane: 4
+    # The CHAOS heavy lanes: four of them, shared by this job and `workflow-chaos` and by nothing
+    # else, so this repository's chaos puts at most four compose installs on the heavy host at once,
     # whichever runs they belong to. Each matrix entry names its lane, and the lanes are balanced by
     # the step times measured at 3 repetitions on 2026-12-11. A group name is shared across this
     # repository's workflows, so two chaos runs interleave in the lanes rather than add to them.
     #
     # Until 2026-12-11 there was ONE chaos lane, and both jobs ran their scenarios one after another
     # in it. Every install picks its own ports, project name and /24s (scripts/lib/subnets.sh, #421)
-    # and retries `up` on a clash, which is what lets them coexist; memory is what bounds them, and
-    # the measurement behind six is on the pull request that made it. To go back to fewer, use fewer
-    # distinct `lane` values above; tests/test_heavy_job_serialisation.py names the lanes.
+    # and retries `up` on a clash, which is what lets them coexist; the host's CPU and memory are what
+    # bound them. Six lanes were tried on 2026-12-11: with the gate and the topology gate that was
+    # eight installs on the 16-core, 31 GiB host, load reached 67, swap nearly filled and three
+    # installs timed out opening their setup link. Four plus the two gates is the six the host's six
+    # runners already allowed. To change it, change the distinct `lane` values above and
+    # CHAOS_LANE_COUNT in tests/test_heavy_job_serialisation.py together.
     concurrency:
       group: glue-heavy-chaos-${{ matrix.lane }}
       queue: max
@@ -239,7 +242,7 @@ jobs:
             repeat: ""
             timeout_s: "3900"
             minutes: 75
-            lane: 6
+            lane: 2
           - case: wf_drop_database_connection_30s_mid_agent_step
             suffix: db
             cases: wf_drop_database_connection_30s_mid_agent_step
@@ -249,7 +252,7 @@ jobs:
             repeat: ""
             timeout_s: "3900"
             minutes: 75
-            lane: 6
+            lane: 3
           - case: wf_restart_platform_while_waiting_for_approval
             suffix: approval
             cases: wf_restart_platform_while_waiting_for_approval
@@ -284,7 +287,7 @@ jobs:
             repeat: "2"
             timeout_s: "2400"
             minutes: 60
-            lane: 5
+            lane: 1
           - case: wf_kill_workflow_box_mid_artifact_reserve
             suffix: artres
             cases: wf_kill_workflow_box_mid_artifact_reserve

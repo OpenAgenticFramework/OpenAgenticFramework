@@ -510,9 +510,9 @@ jobs:
     #     workflow-level block at the top of this file does not cover that case: it cancels an OLDER
     #     run of a ref when a NEWER one arrives, and a merge produces no newer run.
     #
-    # Since 2026-12-11 there are more: the topology gate has a lane of its own and chaos has six
-    # numbered ones, one per scenario running at once, which puts up to eight of this repository's
-    # installs on the heavy host; the measurement for that is on the pull request that made it, and
+    # Since 2026-12-11 there are more: the topology gate has a lane of its own and chaos has four
+    # numbered ones, one per scenario running at once, which puts up to six of this repository's
+    # installs on the heavy host (eight was measured that day and did not fit), and
     # tests/test_heavy_job_serialisation.py names every lane. What follows is why there were two.
     #
     # WHY TWO AND NOT THREE. A third lane is a third compose install on the one heavy host, which is

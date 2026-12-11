@@ -18,10 +18,10 @@ main held the lane for about 1h35m with two pull requests behind it. So there ar
   upgrade check, the assistant bench and the release proposal.
 * `glue-heavy-chaos-<n>` -- both chaos jobs, and nothing else (2026-12-10). Until then they shared
   the long lane, so a release ran its gate and its chaos one after the other while most runners sat
-  idle. Since 2026-12-11 each chaos scenario is a matrix entry naming one of six numbered lanes
-  (`glue-heavy-chaos-${{ matrix.lane }}`), so a release's chaos runs six installs wide rather than
+  idle. Since 2026-12-11 each chaos scenario is a matrix entry naming one of four numbered lanes
+  (`glue-heavy-chaos-${{ matrix.lane }}`), so a release's chaos runs four installs wide rather than
   one. The group is an expression, which is refused everywhere else; here its values are read from
-  the matrix and must be literal numbers in 1..6, so the set of groups stays finite and repository-
+  the matrix and must be literal numbers in 1..4, so the set of groups stays finite and repository-
   wide rather than per-ref.
 * `glue-heavy-topology` -- the separate-hosts topology gate alone (2026-12-11), so it runs beside
   the release gate rather than after it.
@@ -69,8 +69,9 @@ What it does NOT cover, stated so it is not over-credited:
 - The lanes are scoped to this REPOSITORY, not to the machine. Heavy jobs in the organisation's
   other repositories share the host and are not serialised against these.
 - **The lanes are a bound on this repository's demand, not a measurement that the host survives
-  that many installs.** Since 2026-12-11 the bound is eight (long, topology, six chaos); the memory
-  measured on the heavy host for it is on the pull request that raised it. Before that it was two: The argument for it is on the pull request: #279's exhaustion needed three, and its
+  that many installs.** Since 2026-12-11 the bound is six (long, topology, four chaos). Eight was
+  measured on the heavy host that day and did not fit: load 67 on 16 cores, swap nearly full, three
+  installs timed out in setup. Before that it was two: The argument for it is on the pull request: #279's exhaustion needed three, and its
   named cause -- stub bridges with no explicit subnet taking a whole /16 each from Docker's default
   pool -- was closed afterwards by #421, which pins every stub bridge inside a picked /24. The host
   ran two lanes from #390 until 2026-11-30. If two turns out to be one too many, the fix is to put
@@ -96,7 +97,7 @@ LONG_LANE = "glue-heavy-long"
 CHAOS_LANE = "glue-heavy-chaos-${{ matrix.lane }}"
 #: How many numbered chaos lanes there are: the most chaos installs this repository puts on the
 #: heavy host at once, whatever runs they belong to.
-CHAOS_LANE_COUNT = 6
+CHAOS_LANE_COUNT = 4
 CHAOS_JOBS = {"chaos.yml:chaos", "chaos.yml:workflow-chaos"}
 #: The topology gate's own lane, so it runs beside the release gate rather than behind it.
 TOPOLOGY_LANE = "glue-heavy-topology"
@@ -479,13 +480,13 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
     def test_there_are_exactly_these_lanes(self):
         """Every lane is a compose install the heavy host may be running, so adding one is a
         decision to take on a ticket, not something a workflow edit does quietly. #279 measured
-        three as too many before #421 pinned the stub bridges; the eight allowed since 2026-12-11
-        were measured on the pull request that raised them."""
+        three as too many before #421 pinned the stub bridges; on 2026-12-11 eight was measured as too
+        many for the host's CPU and memory, and six is the bound."""
         self.assertEqual({conc.get("group") for conc in heavy_lanes().values()}, set(LANES))
 
     def test_the_chaos_jobs_use_every_numbered_lane_and_no_other(self):
-        """Six lanes named, six used: a lane no entry names is capacity nobody gets, and the
-        bound written above is only true if no entry names a seventh."""
+        """Every numbered lane used: a lane no entry names is capacity nobody gets, and the bound
+        written above is only true if no entry names one past CHAOS_LANE_COUNT."""
         used = set()
         for ref in CHAOS_JOBS:
             entries, lanes = matrix_lanes(heavy_job_blocks()[ref][1])
@@ -578,15 +579,15 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
         self.assertTrue(any("not one of" in line for line in _lane_problems(third)))
 
     def test_it_reports_a_chaos_lane_out_of_range(self):
-        """A seventh lane is a seventh chaos install; the matrix value is where it would appear."""
+        """One lane too many is one chaos install too many; the matrix value is where it would appear."""
         chaos = (WORKFLOWS / "chaos.yml").read_text(encoding="utf-8")
         self.assertEqual(_lane_problems(chaos), [])
-        seventh = chaos.replace("            lane: 5\n", "            lane: 7\n", 1)
-        self.assertIn("x.yml:chaos: lane '7' is not one of 1..6", _lane_problems(seventh))
+        extra = chaos.replace("            lane: 4\n", "            lane: 5\n", 1)
+        self.assertIn("x.yml:chaos: lane '5' is not one of 1..4", _lane_problems(extra))
 
     def test_it_reports_a_chaos_entry_with_no_lane(self):
         chaos = (WORKFLOWS / "chaos.yml").read_text(encoding="utf-8")
-        missing = chaos.replace("            lane: 5\n", "", 1)
+        missing = chaos.replace("            lane: 4\n", "", 1)
         self.assertTrue(any("name a lane" in line for line in _lane_problems(missing)))
 
     def test_it_reports_the_chaos_group_made_per_ref(self):
