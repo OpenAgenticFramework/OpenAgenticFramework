@@ -15,7 +15,7 @@ install: api
 
 hosts:
   api:
-    services: [secrets-init, postgres, bootstrap, migrate-api, migrate-runner, migrate-orchestrator, migrate-triggers, first-boot, api, auth, api-internal, worker, sweeper, files-maintenance, ui]
+    services: [secrets-init, postgres, bootstrap, migrate-api, migrate-runner, migrate-orchestrator, migrate-triggers, first-boot, api, auth, api-internal, worker, sweeper, files-maintenance, ui, caddy]
   orchestrator:
     services: [orchestrator, orchestrator-worker, orchestrator-consumers]
   triggers:

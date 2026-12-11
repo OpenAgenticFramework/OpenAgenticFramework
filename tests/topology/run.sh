@@ -66,8 +66,11 @@ TOPOLOGY="$WORK/topology.json"
 # The inbound-email listener (`triggers-smtp`, profile `inbound-email`) is a service hosts.yaml
 # places, on the triggers host: started like every other, on a host port picked below. Engine A's
 # pull (`pull-engines-engine-a`, profile `engine-a`, opt-in because its image is private) is placed
-# on the runner host and started the same way; this gate runs with registry access.
-files=(--project-directory . -f "$TOPOLOGY" -f e2e/first_run/compose.stub.yaml -f tests/fixtures/diag-sink/compose.yaml --profile e2e --profile inbound-email --profile engine-a)
+# on the runner host and started the same way; this gate runs with registry access. The HTTPS front
+# door (`caddy`, profile `tls`) is placed on the api host, beside the only two services it dials,
+# and gets its 80 and 443 on host ports picked free below: with no OAF_PUBLIC_DOMAIN it serves
+# `localhost` with Caddy's internal CA, so it needs neither a public name nor port 80 reachable.
+files=(--project-directory . -f "$TOPOLOGY" -f e2e/first_run/compose.stub.yaml -f tests/fixtures/diag-sink/compose.yaml --profile e2e --profile inbound-email --profile engine-a --profile tls)
 dc() { docker compose -p "$PROJECT" "${files[@]}" "$@"; }
 PROBE_PID=""
 results=()
@@ -137,17 +140,18 @@ STUB_ADDR="${OAF_FIRSTRUN_STUB_ADDR:-$(ip -4 route get 1.1.1.1 2>/dev/null | sed
 [ -n "$STUB_ADDR" ] || fail "could not find the host's private address for the stubs; set OAF_FIRSTRUN_STUB_ADDR"
 export OAF_FIRSTRUN_STUB_ADDR="$STUB_ADDR" OAF_DIAG_SINK_ADDR="$STUB_ADDR"
 pick_ports() {
-  read -r OAF_API_PORT OAF_UI_PORT OAF_FIRSTRUN_STUB_PORT OAF_DIAG_SINK_PORT OAF_SMTP_PORT < <(python3 -I -c '
+  read -r OAF_API_PORT OAF_UI_PORT OAF_FIRSTRUN_STUB_PORT OAF_DIAG_SINK_PORT OAF_SMTP_PORT OAF_HTTP_PORT OAF_HTTPS_PORT < <(python3 -I -c '
 import socket, sys
-a, b, c, d, e = (socket.socket() for _ in range(5))
+a, b, c, d, e, f, g = (socket.socket() for _ in range(7))
 a.bind((sys.argv[2], 0)); b.bind((sys.argv[2], 0))
 for s in (c, d):
     s.bind((sys.argv[1], 0))
-e.bind((sys.argv[2], 0))
-print(*(s.getsockname()[1] for s in (a, b, c, d, e)))
+for s in (e, f, g):
+    s.bind((sys.argv[2], 0))
+print(*(s.getsockname()[1] for s in (a, b, c, d, e, f, g)))
 ' "$STUB_ADDR" "$OAF_BIND_ADDR") || fail "could not pick free ports"
-  [ -n "${OAF_SMTP_PORT:-}" ] || fail "could not pick free ports"
-  export OAF_API_PORT OAF_UI_PORT OAF_FIRSTRUN_STUB_PORT OAF_DIAG_SINK_PORT OAF_SMTP_PORT
+  [ -n "${OAF_HTTPS_PORT:-}" ] || fail "could not pick free ports"
+  export OAF_API_PORT OAF_UI_PORT OAF_FIRSTRUN_STUB_PORT OAF_DIAG_SINK_PORT OAF_SMTP_PORT OAF_HTTP_PORT OAF_HTTPS_PORT
 }
 # Publish where a clean install does, the wildcard address (glue#756, as scripts/first_run.sh): the
 # isolation check (setup step 6) probes the host at the runner's gateway on the UI port, and a port

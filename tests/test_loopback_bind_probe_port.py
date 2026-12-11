@@ -58,8 +58,18 @@ def interpolate(text: str, env: dict[str, str]) -> str:
 
 
 def _ui_publish() -> str:
-    m = re.search(r'^\s*- "(\$\{OAF_BIND_ADDR:-[^}]*\}:\$\{OAF_UI_PORT:-\d+\}:80)"\s*$', COMPOSE.read_text(), re.M)
-    assert m, "compose.yaml no longer publishes the UI as ${OAF_BIND_ADDR:-...}:${OAF_UI_PORT:-...}:80"
+    """The UI's publish expression from the committed compose.yaml.
+
+    The address is nested since the bind setting was split per published service:
+    `${OAF_UI_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}`. The pattern has to admit that nesting --
+    the old `[^}]*` could not span the inner `}` and matched nothing at all, which is a failure
+    this module reports loudly (the assert) rather than passing on an empty answer.
+    """
+    m = re.search(
+        r'^\s*- "(\$\{OAF_UI_BIND_ADDR:-\$\{OAF_BIND_ADDR:-[^}]*\}\}:\$\{OAF_UI_PORT:-\d+\}:80)"\s*$',
+        COMPOSE.read_text(), re.M)
+    assert m, ("compose.yaml no longer publishes the UI as "
+               "${OAF_UI_BIND_ADDR:-${OAF_BIND_ADDR:-...}}:${OAF_UI_PORT:-...}:80")
     return m.group(1)
 
 
@@ -151,6 +161,88 @@ class InstallSaysSoWhereItOffersLoopback(unittest.TestCase):
         rows = [l.strip() for l in RUNNER_CHECK.read_text().splitlines() if l.strip().startswith("|") and "loopback" in l]
         self.assertEqual(len(rows), 1, rows)
         self.assertIn("cannot pass", rows[0])
+
+
+class TheBindSettingIsNowOnePerPublishedServiceAndTheProbePortIsStillNamedByHand(unittest.TestCase):
+    """`OAF_BIND_ADDR` split per published service, and what that does to the probe port.
+
+    One setting across three published ports made two reasonable requests mutually exclusive:
+    binding the platform to loopback for a proxy also unbound inbound email's port 25, which
+    production-readiness.md requires on an address the internet reaches. Each published port now
+    takes its own variable and falls back to `OAF_BIND_ADDR`, then `0.0.0.0`, so an install that
+    sets neither is unchanged.
+
+    **The probe port's default is still the UI port, and that is a fact about the file rather than a
+    preference.** compose.yaml is ONE static render and the generator cannot know which profiles
+    `docker compose up` was given, so no expression in it is the UI port in a default install and
+    the proxy's 443 in a `tls` one. Defaulting to 443 unconditionally would leave every default
+    install -- where nothing listens there -- unable to pass setup step 6. So the operator names the
+    port, and what is pinned here is that naming it works and that the proxy publishes a port that
+    is actually reachable: on every address, with no bind variable of its own.
+    """
+
+    def _caddy_ports(self) -> list[str]:
+        block = COMPOSE.read_text().split("\n  caddy:\n")[1].split("\n\n")[0]
+        return re.findall(r'(?m)^      - "(.*)"$', block.split("\n    ports:\n")[1])
+
+    def test_the_specific_setting_wins_and_the_shared_one_is_the_fallback(self) -> None:
+        self.assertEqual(resolved({"OAF_UI_BIND_ADDR": "127.0.0.1"})[0], "127.0.0.1")
+        self.assertEqual(resolved({"OAF_BIND_ADDR": "127.0.0.1"})[0], "127.0.0.1")
+        self.assertEqual(
+            resolved({"OAF_BIND_ADDR": "127.0.0.1", "OAF_UI_BIND_ADDR": "0.0.0.0"})[0], "0.0.0.0")
+        self.assertEqual(resolved({})[0], "0.0.0.0")
+
+    def test_each_published_service_takes_its_own_bind_address(self) -> None:
+        text = COMPOSE.read_text()
+        for want in (
+            '- "${OAF_API_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_API_PORT:-8000}:8000"',
+            '- "${OAF_UI_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_UI_PORT:-8080}:80"',
+            '- "${OAF_SMTP_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_SMTP_PORT:-25}:2525"',
+        ):
+            self.assertIn(want, text, want)
+        # Exactly three, so a fourth published port cannot quietly inherit one of these names.
+        self.assertEqual(len(re.findall(r"\$\{OAF_[A-Z]+_BIND_ADDR:-", text)), 3)
+
+    def test_the_runners_internal_address_setting_is_untouched(self) -> None:
+        # OAF_BIND_ADDRESS is the runner's and the broker's fixed address on the internal network
+        # (ADR 0020 point 8), not a publish address. The near-identical name is the trap.
+        text = COMPOSE.read_text()
+        self.assertEqual(sorted(set(re.findall(r"(?m)^      (OAF_BIND_ADDRESS): (\S+)$", text))),
+                         [("OAF_BIND_ADDRESS", "${OAF_BROKER_ADDRESS:-172.28.0.11}"),
+                          ("OAF_BIND_ADDRESS", "${OAF_RUNNER_ADDRESS:-172.28.0.10}")])
+
+    def test_the_ui_alone_on_loopback_still_leaves_the_default_probe_unreachable(self) -> None:
+        addr, ui_port, probe = resolved({"OAF_UI_BIND_ADDR": "127.0.0.1"})
+        self.assertEqual((addr, probe), ("127.0.0.1", [ui_port]))
+
+    def test_the_proxys_https_port_is_the_one_a_tls_install_names(self) -> None:
+        _addr, _ui, probe = resolved({"OAF_UI_BIND_ADDR": "127.0.0.1",
+                                      "OAF_RUNNER_CHECK_HOST_PORTS": "[443]"})
+        self.assertEqual(probe, [443])
+        # And it is reachable at the runner's gateway because the proxy takes no bind variable:
+        # these are the only two published ports in the file with no address in front of them.
+        self.assertEqual(self._caddy_ports(),
+                         ["${OAF_HTTP_PORT:-80}:80", "${OAF_HTTPS_PORT:-443}:443"])
+        self.assertEqual(interpolate("${OAF_HTTPS_PORT:-443}", {}), str(probe[0]))
+
+    def test_install_names_the_three_bind_settings_without_disturbing_the_old_row(self) -> None:
+        text = INSTALL.read_text()
+        rows = [l for l in text.splitlines() if l.startswith("| `OAF_API_BIND_ADDR`")]
+        self.assertEqual(len(rows), 1, rows)
+        for want in ("`OAF_UI_BIND_ADDR`", "`OAF_SMTP_BIND_ADDR`", "`OAF_BIND_ADDR`", "`0.0.0.0`",
+                     "`OAF_RUNNER_CHECK_HOST_PORTS`", "`OAF_BIND_ADDRESS`"):
+            self.assertIn(want, rows[0], want)
+        # The row #775 wrote is still exactly one row and still complete: the new settings were
+        # added beside it, never by rewording or splitting it.
+        self.assertEqual(row_problems(bind_addr_row(text)), [])
+
+    def test_install_names_the_proxys_settings_and_the_no_domain_fallback(self) -> None:
+        rows = [l for l in INSTALL.read_text().splitlines()
+                if l.startswith("| `OAF_PUBLIC_DOMAIN`")]
+        self.assertEqual(len(rows), 1, rows)
+        for want in ("`OAF_HTTPS_PORT`", "--profile tls", "internal CA", "HTTP-01",
+                     "`OAF_RUNNER_CHECK_HOST_PORTS`"):
+            self.assertIn(want, rows[0], want)
 
 
 if __name__ == "__main__":

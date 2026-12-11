@@ -913,8 +913,11 @@ class RenderEntryPointServices(unittest.TestCase):
         self.assertEqual(profiled_publishing(self.all), {"triggers-smtp": "[inbound-email]"})
         self.assertEqual(profiled_publishing(self.none), {})
         smtp = services(self.all)["triggers-smtp"]
+        # The listener's own bind variable, falling back to the shared one: binding the api and
+        # the ui to loopback for a proxy must not unbind port 25, which production-readiness.md
+        # requires on a public address.
         self.assertEqual(re.findall(r'(?m)^      - "(.*)"$', smtp.split("\n    ports:\n")[1]),
-                         ["${OAF_BIND_ADDR:-0.0.0.0}:${OAF_SMTP_PORT:-25}:2525"])
+                         ["${OAF_SMTP_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_SMTP_PORT:-25}:2525"])
         self.assertIn('    command: ["oaf-triggers", "smtp"]', smtp)
         self.assertIn("    networks: [internal, edge]", smtp)
 
