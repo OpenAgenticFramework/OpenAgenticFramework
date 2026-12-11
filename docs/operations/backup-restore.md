@@ -236,6 +236,82 @@ job opens a maintenance session, runs `backup --no-prompt` with `OAF_MAINT_URL` 
 command's environment, and closes the session. Give each run a new directory name; a run that finds
 its directory already there refuses. A backup needs no passphrase.
 
+#### Taking the set off the host: `scripts/backup_to_spaces.sh`
+
+A backup on the same disk as the install is lost with it, so a scheduled run has to end somewhere
+else. `scripts/backup_to_spaces.sh` is the middle of the job above: it takes one set with
+`oaf-admin backup`, uploads it to S3-compatible object storage (DigitalOcean Spaces), lists the
+objects back to confirm they arrived, and **only then** removes the local copy. Opening and closing
+the maintenance session stays the scheduler's, for the reason this page gives: a session publishes
+Postgres on loopback and copies the master keys out of their volume, which recreates the Postgres
+container, and that is not something a timer should own unattended.
+
+It runs on the host, as the operator, like every other command on this page. There is no Compose
+service for it and there will not be one.
+
+| variable | what it is |
+|---|---|
+| `OAF_BACKUP_SPACES_BUCKET` | **Required.** `s3://bucket`, `s3://bucket/prefix`, or a bare bucket name. |
+| `OAF_BACKUP_SPACES_ENDPOINT` | The region endpoint. Default `https://sfo3.digitaloceanspaces.com`. |
+| `OAF_BACKUP_LOCAL_DIR` | Staging root, one new directory per run. Default `/srv/oaf-backups`. |
+| `OAF_BACKUP_STAMP` | Names this run's directory and its object prefix. Default the UTC start time. |
+| `OAF_BACKUP_UPLOAD_CMD` | The upload client, an AWS-CLI-compatible one. Default `aws`. |
+| `OAF_BACKUP_ADMIN_CMD` | Default `oaf-admin`. |
+| `OAF_MAINT_URL` | **Required**, in that one command's environment, as above. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | The Spaces key, read by the upload client. |
+
+Plus the maintenance session's own variables (`OAF_DATABASE_HOST`, `OAF_MASTER_KEY_DIR`,
+`OAF_VAULT_SERVICE_PASSWORD_FILE` and the rest), which `oaf-admin` names itself if any is missing.
+
+**Every refusal says which check failed**, as a `backup.<reason>` code on one line, because a timer's
+only reader is a log: `backup.bucket_not_configured`, `backup.upload_tool_missing`,
+`backup.maint_url_not_set`, `backup.output_directory_exists`, `backup.command_failed`,
+`backup.set_incomplete`, `backup.upload_failed`, `backup.listing_failed`,
+`backup.upload_not_confirmed`. The first four are checked before anything is created or dumped, so a
+misconfigured timer costs a log line rather than a half-written set. **Nothing local is removed
+except after a confirmed upload**, so every refusal leaves whatever was written on the host. The
+sync's exit status is not the confirmation: the script asks whether every file of the local set has
+a key in the remote listing, so an empty or truncated listing fails rather than passing for want of
+errors.
+
+#### The destination bucket's access policy is load-bearing
+
+As above: the `.sealed` files open with nothing but the master key backup passphrase, but
+`postgres.dump` is **not encrypted** and holds every row on the server. Uploading a set makes the
+bucket exactly as sensitive as the database.
+
+- **Private.** No public read and no public listing. A bucket at an address nobody has guessed is
+  not access control; it is an address nobody has guessed *yet*.
+- **A key scoped to that one bucket**, and to writing. The host that takes backups does not need to
+  read or delete them, and a key that cannot delete is a key ransomware cannot use.
+- **Versioning on**, so a wrong sync or a truncated upload cannot overwrite a good set.
+- **Not on the install's host, and not in the same account as the master key backup.** The master
+  key backup from setup's step 3 is still separate and still matters most: without it or the master
+  key, the sealed files in every set here are gone for good.
+
+#### Retention
+
+The script **deletes nothing in the bucket**. Retention belongs in the bucket's own lifecycle rule,
+where it applies whether or not a run happened:
+
+- **Daily sets: 30 days.** Each set is whole on its own — removing an old one never damages a newer
+  one, because a set carries its own sealed keys and its own `manifest.json`.
+- **Non-current versions: 7 days**, enough to undo a bad sync.
+- Keep the local staging root (`OAF_BACKUP_LOCAL_DIR`) empty between runs. A successful run empties
+  it; a directory still there is a run that failed, and it is evidence, not litter.
+
+A retired master key past its retention period is never in a new set, deliberately — so an old set
+is the only place such a key still exists. That is a reason to let the lifecycle rule expire old
+sets on schedule rather than keeping them indefinitely.
+
+#### Rehearse the restore, on a schedule of its own
+
+A backup nobody has restored is a backup nobody has, and a schedule only multiplies whatever the
+first set got wrong. Run [the restore drill](#the-restore-drill) on the live install on a cadence —
+monthly, and always before a `docker compose down -v` — and fetch one set back out of the bucket and
+restore it onto a throwaway host at least once, so the upload half is proved too. The drill proves
+`oaf-admin`'s half of the path; only a download proves the bucket's.
+
 ## Restore onto a database-only install
 
 `restore` goes onto an install whose database exists and holds **nothing but what bootstrap made**:
