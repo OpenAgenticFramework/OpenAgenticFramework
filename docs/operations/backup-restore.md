@@ -109,20 +109,34 @@ docker compose port postgres 5432        # must print 127.0.0.1:55432
 This recreates the Postgres container, so the services lose their database connections for a few
 seconds. Do it at a quiet time.
 
-**3. Copy the master keys and the vault service password** into the private folder, through a
-one-shot helper container that mounts both volumes read-only and has no network:
+**3. Copy the master keys, the vault service password and the object store** into the private
+folder, through a one-shot helper container that mounts the volumes read-only and has no network.
+Take the helper's image from the running container rather than matching on a name: the Postgres
+image is `pgvector/pgvector`, so a pattern anchored on `postgres:` matches nothing and leaves
+`PG_IMAGE` empty.
 
 ```bash
-PG_IMAGE=$(docker compose config --images | grep '^postgres:' | sort -u)
+PG_IMAGE=$(docker inspect "$(docker compose ps -q postgres)" --format '{{.Config.Image}}')
 docker run --rm --network none \
   -v oaf_oaf-master-keys:/src/keys:ro -v oaf_oaf-secrets:/src/secrets:ro \
+  -v oaf_oaf-files:/src/files:ro \
   -v "$OAF_MAINT_DIR":/out --entrypoint sh "$PG_IMAGE" -c '
     set -eu; umask 077
-    mkdir /out/keys; cp -a /src/keys/. /out/keys/
+    mkdir /out/keys /out/files; cp -a /src/keys/. /out/keys/; cp -a /src/files/. /out/files/
     cat /src/secrets/oaf_vault_service.password > /out/vault-service.password
-    chown -R "$1" /out/keys /out/vault-service.password; chmod 0700 /out/keys' \
+    chown -R "$1" /out/keys /out/files /out/vault-service.password
+    chmod 0700 /out/keys /out/files' \
   sh "$(id -u):$(id -g)"
 ```
+
+Tenant objects stay sealed in the copy, as the store holds them, but the master keys that open
+them are in the same folder — so from here until you close the session `$OAF_MAINT_DIR` is as
+sensitive as the dump itself. That is why step 1 makes it `0700`. Installation objects are signed
+platform code and are stored unencrypted by design.
+
+The copy is a point in time. Re-run this step before each backup, or open and close the session per
+run: an object written after the copy and before the dump is referenced by the dump's rows and
+absent from the copy, which `backup` reports as a missing object rather than as a stale copy.
 
 **4. Point the commands at them:**
 
@@ -130,7 +144,13 @@ docker run --rm --network none \
 export OAF_DATABASE_HOST=127.0.0.1 OAF_DATABASE_PORT="$OAF_MAINT_PORT" OAF_DATABASE_NAME=oaf
 export OAF_MASTER_KEY_DIR="$OAF_MAINT_DIR/keys"
 export OAF_VAULT_SERVICE_PASSWORD_FILE="$OAF_MAINT_DIR/vault-service.password"
+export OAF_FILES_DIR="$OAF_MAINT_DIR/files"
 ```
+
+Without `OAF_FILES_DIR`, `backup` reads an object store that is not there and refuses with
+`ObjectsMissing: N of N object(s) the database snapshot references could not be copied whole from
+the object store`. Every install has objects to copy from its first boot onwards, so this is not a
+case only a busy install meets.
 
 Without the last two, a command refuses with `maintenance.vault_not_configured` and names the one
 that is missing.
@@ -145,7 +165,7 @@ docker compose up -d --no-deps postgres
 docker network rm oaf_oaf-maintenance
 docker compose port postgres 5432        # must print nothing: no port is published
 rm -rf "$OAF_MAINT_DIR"
-unset OAF_DATABASE_HOST OAF_DATABASE_PORT OAF_DATABASE_NAME OAF_MASTER_KEY_DIR OAF_VAULT_SERVICE_PASSWORD_FILE
+unset OAF_DATABASE_HOST OAF_DATABASE_PORT OAF_DATABASE_NAME OAF_MASTER_KEY_DIR OAF_VAULT_SERVICE_PASSWORD_FILE OAF_FILES_DIR
 ```
 
 ## Giving a command the `oaf_maint` password
@@ -258,6 +278,7 @@ service for it and there will not be one.
 | `OAF_BACKUP_UPLOAD_CMD` | The upload client, an AWS-CLI-compatible one. Default `aws`. |
 | `OAF_BACKUP_ADMIN_CMD` | Default `oaf-admin`. |
 | `OAF_MAINT_URL` | **Required**, in that one command's environment, as above. |
+| `OAF_FILES_DIR` | **Required.** The maintenance session's copy of the object store. Must be an existing directory, not a symlink. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | The Spaces key, read by the upload client. |
 
 Plus the maintenance session's own variables (`OAF_DATABASE_HOST`, `OAF_MASTER_KEY_DIR`,
@@ -265,9 +286,9 @@ Plus the maintenance session's own variables (`OAF_DATABASE_HOST`, `OAF_MASTER_K
 
 **Every refusal says which check failed**, as a `backup.<reason>` code on one line, because a timer's
 only reader is a log: `backup.bucket_not_configured`, `backup.upload_tool_missing`,
-`backup.maint_url_not_set`, `backup.output_directory_exists`, `backup.command_failed`,
-`backup.set_incomplete`, `backup.upload_failed`, `backup.listing_failed`,
-`backup.upload_not_confirmed`. The first four are checked before anything is created or dumped, so a
+`backup.maint_url_not_set`, `backup.files_dir_not_set`, `backup.output_directory_exists`,
+`backup.command_failed`, `backup.set_incomplete`, `backup.upload_failed`, `backup.listing_failed`,
+`backup.upload_not_confirmed`. The first five are checked before anything is created or dumped, so a
 misconfigured timer costs a log line rather than a half-written set. **Nothing local is removed
 except after a confirmed upload**, so every refusal leaves whatever was written on the host. The
 sync's exit status is not the confirmation: the script asks whether every file of the local set has
@@ -337,9 +358,17 @@ and the restore uses it.
 **2. Open a maintenance session** as above, steps 1, 2 and 4, but with an **empty** key directory in
 place of step 3's copy. Step 3 still has to copy the vault service password:
 
+> **Do not export `OAF_FILES_DIR` for a restore.** A backup needs it to read the object store; a
+> restore *writes* the set's objects into it, and nothing in this procedure then carries that
+> directory onto the install's `oaf-files` volume — closing the session deletes it, leaving rows
+> that point at files which are not there. Restoring the objects is not yet covered here; see
+> [#123](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/123). Leave it unset
+> so the command fails loudly against a store it cannot reach, rather than reporting a success
+> whose objects are about to be deleted.
+
 ```bash
 install -d -m 0700 "$OAF_MAINT_DIR/keys"
-PG_IMAGE=$(docker compose config --images | grep '^postgres:' | sort -u)
+PG_IMAGE=$(docker inspect "$(docker compose ps -q postgres)" --format '{{.Config.Image}}')
 docker run --rm --network none -v oaf_oaf-secrets:/src/secrets:ro -v "$OAF_MAINT_DIR":/out \
   --entrypoint sh "$PG_IMAGE" -c '
     set -eu; umask 077
