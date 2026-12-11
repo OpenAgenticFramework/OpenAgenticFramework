@@ -3,7 +3,7 @@
     {
       "engine_id": "minimal",
       "version": "0.1.0",
-      "image_digest": "sha256:2f6e3ec847e86de839b7e9af5f64c0d4fb01eb17663fcc35051ed273da0d5543",
+      "image_digest": "sha256:f48023577658b9f2cec22d3bbc7f8a2b5ffce3d32eb367b1c25e87d252e7be79",
       "optional_events": [
         "run.llm_call.completed"
       ],
@@ -20,7 +20,7 @@
     {
       "engine_id": "minimal",
       "version": "0.2.0",
-      "image_digest": "sha256:2f6e3ec847e86de839b7e9af5f64c0d4fb01eb17663fcc35051ed273da0d5543",
+      "image_digest": "sha256:f48023577658b9f2cec22d3bbc7f8a2b5ffce3d32eb367b1c25e87d252e7be79",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -40,7 +40,7 @@
     {
       "engine_id": "minimal",
       "version": "0.3.0",
-      "image_digest": "sha256:2f6e3ec847e86de839b7e9af5f64c0d4fb01eb17663fcc35051ed273da0d5543",
+      "image_digest": "sha256:f48023577658b9f2cec22d3bbc7f8a2b5ffce3d32eb367b1c25e87d252e7be79",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -61,7 +61,7 @@
     {
       "engine_id": "minimal",
       "version": "0.4.0",
-      "image_digest": "sha256:2f6e3ec847e86de839b7e9af5f64c0d4fb01eb17663fcc35051ed273da0d5543",
+      "image_digest": "sha256:f48023577658b9f2cec22d3bbc7f8a2b5ffce3d32eb367b1c25e87d252e7be79",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -82,9 +82,33 @@
       "needs_git_checkout": true
     },
     {
+      "engine_id": "minimal",
+      "version": "0.5.0",
+      "image_digest": "sha256:f48023577658b9f2cec22d3bbc7f8a2b5ffce3d32eb367b1c25e87d252e7be79",
+      "optional_events": [
+        "run.llm_call.completed",
+        "run.progress.reported",
+        "run.tool_call.completed",
+        "run.tool_call.started"
+      ],
+      "can_resume": true,
+      "supported_settings": [
+        "git",
+        "memory.conversation",
+        "reasoning_strategy"
+      ],
+      "supported_provider_protocols": [
+        "anthropic_messages",
+        "gemini",
+        "openai_chat"
+      ],
+      "needs_workspace": true,
+      "needs_git_checkout": true
+    },
+    {
       "engine_id": "engine_a.claude_code",
       "version": "0.1.0",
-      "image_digest": "sha256:f82b8b1984b09ec2a02ab484fd98b89b02809331f7cbc6507279f5f242d55960",
+      "image_digest": "sha256:84099fc367053cdfa53e765e0efacf51e98fffe5e22290d1678ca079f7f5a16a",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",

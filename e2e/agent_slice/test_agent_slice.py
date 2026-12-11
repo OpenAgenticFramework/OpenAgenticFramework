@@ -79,7 +79,9 @@ RUN_TIMEOUT_MS = 60_000
 # seen out of this order, and the last must be succeeded.
 BADGE_ORDER = ["queued", "starting", "running", "succeeded"]
 # The run's own lifecycle events (M09 section 4): the ordered record the badge is only a view of.
-# `run.run.starting` is written between queued and started and is allowed, not required.
+# `run.run.starting` and `run.run.generation_assigned` are written between queued and started and
+# are allowed, not required: the second only when a release generation is assigned to the run.
+LIFECYCLE_OPTIONAL = {"run.run.starting", "run.run.generation_assigned"}
 LIFECYCLE_REQUIRED = ["run.run.queued", "run.run.started", "run.run.succeeded"]
 # How long a succeeded chat run's turns may take to appear in its thread.
 APPEND_TIMEOUT_S = 30
@@ -152,7 +154,7 @@ class AgentSlice(test_first_run.FirstRun):
             self.assertEqual(run.get("status"), "succeeded", run)
         with self.subTest("the stored events are in lifecycle order"):
             lifecycle = [t for t in self._event_types(run_id) if t.startswith("run.run.")]
-            self.assertEqual([t for t in lifecycle if t != "run.run.starting"],
+            self.assertEqual([t for t in lifecycle if t not in LIFECYCLE_OPTIONAL],
                              LIFECYCLE_REQUIRED, lifecycle)
         with self.subTest("the key reached the stub"):
             counts = self._stub_counts()
