@@ -278,7 +278,7 @@ service for it and there will not be one.
 | `OAF_BACKUP_UPLOAD_CMD` | The upload client, an AWS-CLI-compatible one. Default `aws`. |
 | `OAF_BACKUP_ADMIN_CMD` | Default `oaf-admin`. |
 | `OAF_MAINT_URL` | **Required**, in that one command's environment, as above. |
-| `OAF_FILES_DIR` | **Required.** For a backup, the session's copy of the object store; for a restore, the empty directory the objects are written into. Must be an existing directory, not a symlink. |
+| `OAF_FILES_DIR` | **Required.** The session's copy of the object store. Must be an existing directory, not a symlink. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | The Spaces key, read by the upload client. |
 
 Plus the maintenance session's own variables (`OAF_DATABASE_HOST`, `OAF_MASTER_KEY_DIR`,
@@ -425,33 +425,60 @@ docker run --rm --network none -v "$OAF_MAINT_DIR/keys":/src:ro -v oaf_oaf-maste
   --entrypoint sh "$PG_IMAGE" -c 'set -eu; cp /src/* /dst/; chown 10001:10001 /dst/*; chmod 0600 /dst/*'
 ```
 
-**5. Put the restored objects on the install's object store volume.** The api reads this store as
-its own user (uid `10001`); the store makes its directories `0700` and its files `0600`
-(`oaf-api/src/oaf_api/m18_files/store_local.py`), so the copy sets the same:
+**5. Put the restored objects on the install's object store volume.** It reads from
+`$OAF_FILES_DIR`, the directory the restore was told to write into, so that a wrong value fails
+here rather than copying an empty directory that step 2 created. The api reads this store as its own
+user (uid `10001`) and the store makes its directories `0700` and its files `0600`
+(`oaf-api/src/oaf_api/m18_files/store_local.py`), so the copy sets the same. The volume's name
+carries the compose project, which is not always `oaf`, so read it from the install rather than
+typing it:
 
 ```bash
-docker run --rm --network none -v "$OAF_MAINT_DIR/files":/src:ro -v oaf_oaf-files:/dst \
+PROJECT=$(docker inspect "$(docker compose ps -q postgres)" \
+  --format '{{index .Config.Labels "com.docker.compose.project"}}')
+docker run --rm --network none -v "$OAF_FILES_DIR":/src:ro -v "${PROJECT}_oaf-files":/dst \
   --entrypoint sh "$PG_IMAGE" -c '
     set -eu
+    [ -n "$(find /src -type f -print -quit)" ] || {
+      echo "nothing to copy from /src: is OAF_FILES_DIR the directory the restore wrote to?" >&2
+      exit 1; }
+    [ -z "$(find /dst -type f -print -quit)" ] || {
+      echo "the object store volume already holds objects; a restore goes onto an empty one" >&2
+      exit 1; }
     cp -a /src/. /dst/
     chown -R 10001:10001 /dst
     find /dst -type d -exec chmod 0700 {} +
-    find /dst -type f -exec chmod 0600 {} +'
+    find /dst -type f -exec chmod 0600 {} +
+    echo "objects on the volume: $(find /dst -type f ! -name ".*" | wc -l)"'
 ```
 
-Then **reconcile the count**, while the session is still open. The number the restore printed is
-what it wrote; this is what the restored database says it should be:
+Both refusals matter. An empty source is the failure this step exists to prevent, and it would
+otherwise exit `0` having copied nothing. A destination that already holds objects means you are
+restoring onto a store that was not wiped, which the restore's own emptiness check cannot see: it
+inspects `OAF_FILES_DIR`, never the volume.
+
+Then **reconcile what is on the volume** against the restored database, while the session is still
+open:
 
 ```bash
-psql "host=127.0.0.1 port=55432 dbname=$OAF_DATABASE_NAME user=oaf_maint" -At -c \
+psql "host=127.0.0.1 port=$OAF_MAINT_PORT dbname=$OAF_DATABASE_NAME user=oaf_maint" -At -c \
   "SELECT (SELECT count(*) FROM m18_files.files WHERE state = 'stored')
         + (SELECT count(*) FROM m18_files.installation_objects);"
 ```
 
-The two must be equal. A lower figure from the restore means objects are missing from the set, and
-a restore whose count is short is not a restore: go back to the set rather than starting the
-install, because a row pointing at a file that is not there surfaces the first time somebody
-downloads it, long after anybody connects it to this.
+This must equal the `objects on the volume` line above. Compare those two, not the count
+`oaf-admin restore` printed: the restore refuses outright when an object is missing from the set, so
+its own figure always agrees with the database and the comparison cannot fail. The volume is the one
+link in this chain nothing else checks.
+
+If they differ, do not start the install. A row pointing at a file that is not there surfaces the
+first time somebody downloads it, long after anybody would connect it to this.
+
+**Between attempts, empty the session's object directory.** `install -d` in step 2 leaves an
+existing directory alone, so a second run of step 3 after a failed restore refuses with "the object
+store already holds N object(s)". That message names a fresh install; the blocker is the folder from
+your last attempt. `rm -rf "$OAF_FILES_DIR" && install -d -m 0700 "$OAF_FILES_DIR"` clears it, and
+if the failed attempt also left objects on the volume, remove the volume and start from step 1.
 
 **6. Close the maintenance session** as above, **then start the install as usual:**
 
@@ -511,9 +538,19 @@ act as.
 oaf-admin restore-drill --out /srv/oaf-backups/drill-2026-11-14
 ```
 
-The drill restores into a throwaway **database**, so it does not exercise the object store: a drill
-that passes says nothing about whether the objects come back. Only a restore onto a throwaway
-install, through step 5 above, answers that.
+The drill does cover the objects, and it is the strongest evidence on this page that they come
+back. Its check below brings every object back from the set into a store of the run's own, decrypts
+each tenant file under its data key and hashes it against its row's digest and size, naming any file
+that is missing, altered, or decrypts to other bytes. A run on this install printed:
+
+```text
+restore drill passed: 181 table(s) compared, 2 changed during the backup, 1 master key(s) opened, 41 file(s) restored and decrypted, 0 published workflow test(s) passed and 0 not run
+```
+
+What the drill does **not** cover is the hand-off in step 5 above: it restores into its own
+throwaway store and never writes to the install's `oaf-files` volume. So a passing drill says your
+set is whole and every file in it decrypts; it says nothing about whether a real restore put them
+where the api will look.
 
 A backup nobody has restored is a backup nobody has. The drill proves the whole path on a live
 install **without changing it**: in a maintenance session, it takes a backup into `--out` (which must
@@ -539,8 +576,9 @@ restore drill passed: <N> table(s) compared, <M> changed during the backup, <K> 
 
 and it exits `1` with one line per failure otherwise. It does not yet decrypt each stored secret's
 value, which needs every workspace's context: it proves the rows that hold them are identical and
-that the keys they are wrapped under are present and genuine. Stored files join the drill in a later
-phase, and the check that published workflows still run joins it once workflows exist.
+that the keys they are wrapped under are present and genuine. An install with no published
+workflow reports `0 published workflow test(s) passed and 0 not run`, which is the check finding
+nothing to do rather than the check being absent.
 
 The release gate runs the drill against every release before it is published (ADR 0021). That does
 not test your backups: run the drill on your own install from time to time.
