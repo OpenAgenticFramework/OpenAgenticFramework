@@ -95,6 +95,8 @@ Every setting has a default in `compose.yaml` and can be overridden from the she
 | `OAF_API_PORT` | `8000` | Host port for the API |
 | `OAF_UI_PORT` | `8080` | Host port for the UI |
 | `OAF_BIND_ADDR` | `0.0.0.0` | Host address the ports bind to. Use `127.0.0.1` on a shared machine |
+| `OAF_API_BIND_ADDR`, `OAF_UI_BIND_ADDR`, `OAF_SMTP_BIND_ADDR` | `OAF_BIND_ADDR` | One published port's own host address; each falls back to `OAF_BIND_ADDR`, then `0.0.0.0` |
+| `OAF_PUBLIC_DOMAIN`, `OAF_HTTP_PORT`, `OAF_HTTPS_PORT` | unset, `80`, `443` | The bundled HTTPS front door (`--profile tls`): the name it serves and the two ports it publishes |
 | `OAF_API_BASE_URL` | `http://localhost:$OAF_API_PORT` | Where the browser finds the API (written into `config.json`) |
 | `OAF_ALLOWED_ORIGINS` | `["http://localhost:$OAF_UI_PORT"]` | CORS origins the API accepts. A JSON array, never `*` |
 | `OAF_API_PUBLIC_ORIGIN` | `http://localhost:$OAF_API_PORT` | The API's public address, read by the API and the sign-in service for the refresh cookie's name and `Secure` flag. Set it with `OAF_API_BASE_URL` when the API is not on localhost |

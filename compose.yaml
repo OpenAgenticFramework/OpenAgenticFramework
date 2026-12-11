@@ -309,7 +309,7 @@ services:
     labels:
       org.openagenticframework.engines-descriptor-sha256: "f604f18cf51683d3c4f52f1d555db80d752898b5175ebe19420653fc30654845"
     ports:
-      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_API_PORT:-8000}:8000"
+      - "${OAF_API_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_API_PORT:-8000}:8000"
     networks: [internal, edge]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz', timeout=3).status == 200 else 1)"]
@@ -948,7 +948,7 @@ services:
         volume:
           subpath: service.token
     ports:
-      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_SMTP_PORT:-25}:2525"
+      - "${OAF_SMTP_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_SMTP_PORT:-25}:2525"
     networks: [internal, edge]
     restart: unless-stopped
 
@@ -1033,7 +1033,7 @@ services:
     environment:
       OAF_API_BASE_URL: ${OAF_API_BASE_URL:-http://localhost:${OAF_API_PORT:-8000}}
     ports:
-      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_UI_PORT:-8080}:80"
+      - "${OAF_UI_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_UI_PORT:-8080}:80"
     networks: [edge]
     restart: unless-stopped
 

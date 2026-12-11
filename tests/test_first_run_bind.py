@@ -65,8 +65,17 @@ def _bind_assignments(text: str) -> list[str]:
 
 
 def _compose_ui_default() -> str:
-    m = re.search(r'"\$\{OAF_BIND_ADDR:-([^}]+)\}:\$\{OAF_UI_PORT:-8080\}:80"', COMPOSE.read_text())
-    assert m, "compose.yaml no longer publishes the UI as ${OAF_BIND_ADDR:-...}:${OAF_UI_PORT:-8080}:80"
+    """The address a clean install publishes the UI on, from the committed compose.yaml.
+
+    `OAF_UI_BIND_ADDR` was added in front of `OAF_BIND_ADDR`, so the default this reads is the
+    innermost one -- the value an install that sets neither variable gets. The old pattern's
+    `[^}]+` could not span the inner `}`, so it matched nothing.
+    """
+    m = re.search(
+        r'"\$\{OAF_UI_BIND_ADDR:-\$\{OAF_BIND_ADDR:-([^}]+)\}\}:\$\{OAF_UI_PORT:-8080\}:80"',
+        COMPOSE.read_text())
+    assert m, ("compose.yaml no longer publishes the UI as "
+               "${OAF_UI_BIND_ADDR:-${OAF_BIND_ADDR:-...}}:${OAF_UI_PORT:-8080}:80")
     return m.group(1)
 
 

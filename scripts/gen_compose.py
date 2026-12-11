@@ -1059,6 +1059,27 @@ def _db_login(user: str) -> list[str]:
     ]
 
 
+def _publish(addr_var: str, port_var: str, port_default: int, target: int) -> str:
+    """One published port, on that service's own bind address, falling back to OAF_BIND_ADDR.
+
+    Three services publish a host port in the default install and they shared one address setting,
+    `OAF_BIND_ADDR`. That made two reasonable requests mutually exclusive: binding the api and the
+    ui to loopback for a reverse proxy also unbound inbound email's port 25, which
+    `docs/operations/production-readiness.md` requires on a public address. So each gets its own
+    variable and falls back to the shared one:
+
+        ${OAF_API_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}
+
+    compose resolves the inner expression first, so an install that sets only `OAF_BIND_ADDR` keeps
+    today's behaviour exactly, and one that sets neither still publishes on every address.
+
+    **`OAF_BIND_ADDRESS` is a different setting** -- the runner's and the broker's fixed address on
+    the internal network, which comes from the deployment (ADR 0020 point 8). The near-identical
+    name is a trap; nothing here touches it.
+    """
+    return f'      - "${{{addr_var}:-${{OAF_BIND_ADDR:-0.0.0.0}}}}:${{{port_var}:-{port_default}}}:{target}"'
+
+
 def _after_migrate(token: bool = False, after: tuple[str, ...] = ()) -> list[str]:
     """After the migrations, and -- for a service that reads a token -- after the writer.
 
@@ -1708,7 +1729,7 @@ def _service_triggers_smtp(image: str, tokens: tuple[str, ...]) -> list[str]:
         *_secret_file(f"{TRIGGERS_WORKER_LOGIN}.password"),
         *(_token_file("triggers") if token else []),
         "    ports:",
-        f'      - "${{OAF_BIND_ADDR:-0.0.0.0}}:${{OAF_SMTP_PORT:-25}}:{SMTP_PORT}"',
+        _publish("OAF_SMTP_BIND_ADDR", "OAF_SMTP_PORT", 25, SMTP_PORT),
         "    networks: [internal, edge]",
         "    restart: unless-stopped",
     ]
@@ -2440,7 +2461,7 @@ def render(manifest: dict) -> str:
         *(_token_file("api") if "api" in tokens_for else []),
         *(_descriptor_config(descriptor) if descriptor else []),
         "    ports:",
-        '      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_API_PORT:-8000}:8000"',
+        _publish("OAF_API_BIND_ADDR", "OAF_API_PORT", 8000, 8000),
         "    networks: [internal, edge]",
         "    healthcheck:",
         """      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz', timeout=3).status == 200 else 1)"]""",
@@ -2479,7 +2500,7 @@ def render(manifest: dict) -> str:
         "    environment:",
         "      OAF_API_BASE_URL: ${OAF_API_BASE_URL:-http://localhost:${OAF_API_PORT:-8000}}",
         "    ports:",
-        '      - "${OAF_BIND_ADDR:-0.0.0.0}:${OAF_UI_PORT:-8080}:80"',
+        _publish("OAF_UI_BIND_ADDR", "OAF_UI_PORT", 8080, 80),
         "    networks: [edge]",
         "    restart: unless-stopped",
         "",
