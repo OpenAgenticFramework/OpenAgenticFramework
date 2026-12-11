@@ -425,3 +425,35 @@ the install" is answered by shell access or not at all.
 3. **What must be added.** `oaf-api`: the command in `oaf-admin`. Glue: a paragraph in
    `docs/operations/upgrade-rollback.md`, *Disk after several upgrades*. Nothing else in this
    contract changes on this date.
+
+## Amendments (2026-12-11, oaf-api#83)
+
+**Who is affected, and why now.** Every operator, and the beta tester first. Under *Amendments
+(2026-12-10, image versions on Platform health)* only the api reports itself, so every other row of
+Platform health > Versions reads *Not reported*, and "is the fix on the install" still needs shell
+access.
+
+1. **Every piece but the api is compared by image digest** (replacing point 3 of that amendment for
+   those pieces). `getInstallationVersion` asks M10's `running_images` (M10 *Amendments (2026-12-11,
+   oaf-api#83)*) with the pin digest of every piece but `api`:
+   - a piece with a running service of the same name is `matches` when every container of that
+     service runs the pin's digest, else `differs`;
+   - a piece with no running service (a box or engine image, which runs only during a run, and
+     `runner-check`) is `on_host` when the host holds the pin's digest, else `missing`;
+   - `not_reported` only when the runner cannot answer (no service token, unreachable, a refusal, no
+     answer within 5 s, an answer that does not validate) or the pin names no digest. The operation
+     still answers: a stopped runner never fails the page.
+2. **The api's own row is unchanged**: its package version and baked commit, compared as point 4 of
+   that amendment says.
+3. **`VersionPiece` gains `reported_digest: str | None`**, the digest the service runs (`matches`,
+   `differs`) or the pin's digest found on the host (`on_host`); `None` otherwise. `status` gains
+   `on_host` and `missing`. Both additive for this response; the UI is the only client.
+4. **Section 7 gains**, the last a negative control:
+   - `test_version_compares_what_the_runner_sees_running_with_each_pin`;
+   - `test_a_running_service_matches_by_digest_and_a_box_says_whether_it_is_on_the_host`;
+   - `test_a_runner_that_cannot_answer_leaves_the_page_up_with_rows_not_reported`.
+5. **What must be added.** `oaf-api`: the call, the comparison and the section 7 names with 0 skipped.
+   `oaf-runner`: `running_images`. `oaf-ui`: the two new statuses, and the running digest in the
+   *Running* column. Glue: nothing in the compose file.
+6. **Done when**, on a real install: every row shows *Matches* (services) or *On host* (boxes and
+   engines) on a fresh install, and a service whose image is swapped by hand shows *Differs*.
