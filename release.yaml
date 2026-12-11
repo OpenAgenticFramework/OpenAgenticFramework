@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.13
+release: 2026.12.14
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -867,9 +867,9 @@ pieces:
     # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
     # emitted as the service `broker` beside every runner.
   engines-minimal:
-    version: 0.5.0+ae519e3
-    commit: ae519e38a7407ad8dc9b71125a03c7685d1d2072
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:b522e6e8ba264ce5212abdf24c62d391cb0010f006b4d10bedc4e5b13dfee809
+    version: 0.5.0+36224e9
+    commit: 36224e99c37ef5cc382d23289333cf564c214d1a
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:7c77eeac723debdb4b05b48fe166828399d0fa8cca004c0add7f2893b14d8459
     # oaf-engines at d6208ad: kernel 8f3d201, which knows a frozen version's release_generation, so a run spec carrying it loads (OpenAgenticFramework#101, oaf-engines#33). box unchanged at f14ccc1, the code the signed packages were built from. Images run 48655619095; digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
@@ -1282,9 +1282,9 @@ pieces:
     # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
     # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
   engines-engine-a:
-    version: 0.5.0+ae519e3
-    commit: ae519e38a7407ad8dc9b71125a03c7685d1d2072
-    image: ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:7f40397efcf487f499a357929619152356f91792af8b0dc9036e8523e140704b
+    version: 0.5.0+36224e9
+    commit: 36224e99c37ef5cc382d23289333cf564c214d1a
+    image: ghcr.io/openagenticframework/oaf-engines-engine-a@sha256:982c693991e1d293a36a72fbb82e72814c0caef090b243f2d93a56b8210d17f6
     # oaf-engines at d6208ad, the same Images run as engines-minimal (48655619095): kernel 8f3d201 (OpenAgenticFramework#101). Earlier pin:
     kernel: 0.8.0+00a73e284e33898c34d19d7c573a7197c1ab13bc
     # oaf-engines at f136555, the same Images run as engines-minimal (47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
@@ -1840,9 +1840,9 @@ pieces:
     # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
     # image installs.
   box-ingestion:
-    version: 0.5.0+ae519e3
-    commit: ae519e38a7407ad8dc9b71125a03c7685d1d2072
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:f747e88715db4743f650851b2c9108c1bd888365fcaa29e5584b9dfc32f04086
+    version: 0.5.0+36224e9
+    commit: 36224e99c37ef5cc382d23289333cf564c214d1a
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:768749254f1b7a6c4e08c6000a914dee3a8b858f7c73bbd7f2386bf352156de4
     # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
     # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
