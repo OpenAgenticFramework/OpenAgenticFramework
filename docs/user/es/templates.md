@@ -75,7 +75,7 @@ la velocidad de la página.
 Responde preguntas con los archivos que le des y dice cuál usó. Si la respuesta no está ahí, lo dice.
 
 1. Escribe de qué tratan los documentos. Luego abre el agente.
-2. Agrega tus archivos en **Conocimiento** y espera a que estén listos.
+2. Elige **Editar**, agrega tus archivos en **Conocimiento** y espera a que estén listos.
 3. Publica el agente. En **Chat**, abre una **Nueva conversación** y pregunta algo.
 
 Mira [Conocimiento](knowledge.md) para saber qué tipos de archivo acepta.

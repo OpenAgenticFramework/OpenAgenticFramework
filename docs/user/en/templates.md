@@ -73,7 +73,7 @@ Answers questions from the files you give it and says which one it used. When th
 it says so.
 
 1. Say what the documents are about. Then open the agent.
-2. Add your files under **Knowledge** and wait until they are ready.
+2. Choose **Edit**, add your files under **Knowledge** and wait until they are ready.
 3. Publish the agent. Under **Chat**, start a **New chat** and ask something.
 
 See [Knowledge](knowledge.md) for the kinds of file it takes.
