@@ -12,16 +12,24 @@ chaos.yml into ONE group with `queue: max`.
 **#390 is the bill for that.** With one lane the required `Smoke (docker compose)` queued behind
 every non-required heavy job and behind runs of already-merged branches: measured on 2026-11-20, a
 glue pull request waited about three hours for its required check, and on 2026-11-24 a Chaos run on
-main held the lane for about 1h35m with two pull requests behind it. So there are now **two** lanes:
+main held the lane for about 1h35m with two pull requests behind it. So there are now named lanes:
 
-* `glue-heavy-long` -- both E2E slices, the first run, the release gate, the topology gate, the
+* `glue-heavy-long` -- both E2E slices, the first run, the release gate, the
   upgrade check, the assistant bench and the release proposal.
-* `glue-heavy-chaos` -- both chaos jobs, and nothing else (2026-12-10). Until then they shared the
-  long lane, so a release ran its gate and its chaos one after the other while most runners sat
-  idle. `glue-heavy-smoke` held the required Smoke alone until 2026-11-30, when Smoke moved to a
-  GitHub-hosted runner and stopped sharing anything; see its comment in ci.yml.
+* `glue-heavy-chaos-<n>` -- both chaos jobs, and nothing else (2026-12-10). Until then they shared
+  the long lane, so a release ran its gate and its chaos one after the other while most runners sat
+  idle. Since 2026-12-11 each chaos scenario is a matrix entry naming one of four numbered lanes
+  (`glue-heavy-chaos-${{ matrix.lane }}`), so a release's chaos runs four installs wide rather than
+  one. The group is an expression, which is refused everywhere else; here its values are read from
+  the matrix and must be literal numbers in 1..4, so the set of groups stays finite and repository-
+  wide rather than per-ref.
+* `glue-heavy-topology` -- the separate-hosts topology gate alone (2026-12-11), so it runs beside
+  the release gate rather than after it.
 
-Two lanes means **at most two compose installs on the heavy host**, where #289 bounded it at one
+`glue-heavy-smoke` held the required Smoke alone until 2026-11-30, when Smoke moved to a
+GitHub-hosted runner and stopped sharing anything; see its comment in ci.yml.
+
+Two lanes meant **at most two compose installs on the heavy host**, where #289 bounded it at one
 *for two of the four workflows* and left the release gate, the topology gate and the release
 proposal with no shared group at all -- so the real ceiling before this change was five, not one.
 Every heavy job in the repository is now in a lane, which is why the rule below can be stated over
@@ -60,8 +68,10 @@ What it does NOT cover, stated so it is not over-credited:
   that is about the linter. The behaviour is asserted by the controls on the pull request.
 - The lanes are scoped to this REPOSITORY, not to the machine. Heavy jobs in the organisation's
   other repositories share the host and are not serialised against these.
-- **Two lanes is a bound on this repository's demand, not a measurement that the host survives two
-  installs.** The argument for it is on the pull request: #279's exhaustion needed three, and its
+- **The lanes are a bound on this repository's demand, not a measurement that the host survives
+  that many installs.** Since 2026-12-11 the bound is six (long, topology, four chaos). Eight was
+  measured on the heavy host that day and did not fit: load 67 on 16 cores, swap nearly full, three
+  installs timed out in setup. Before that it was two: The argument for it is on the pull request: #279's exhaustion needed three, and its
   named cause -- stub bridges with no explicit subnet taking a whole /16 each from Docker's default
   pool -- was closed afterwards by #421, which pins every stub bridge inside a picked /24. The host
   ran two lanes from #390 until 2026-11-30. If two turns out to be one too many, the fix is to put
@@ -83,9 +93,16 @@ LONG_LANE = "glue-heavy-long"
 #: The chaos jobs' own lane, so a release's gate and its chaos run side by side rather than one
 #: after the other. `glue-heavy-smoke` existed while the required Smoke also ran on the runner host;
 #: Smoke is GitHub-hosted now, shares nothing and holds no group -- see its comment in ci.yml.
-CHAOS_LANE = "glue-heavy-chaos"
+#: Each chaos job is a matrix whose entries name a lane by number; the group is this exact text.
+CHAOS_LANE = "glue-heavy-chaos-${{ matrix.lane }}"
+#: How many numbered chaos lanes there are: the most chaos installs this repository puts on the
+#: heavy host at once, whatever runs they belong to.
+CHAOS_LANE_COUNT = 4
 CHAOS_JOBS = {"chaos.yml:chaos", "chaos.yml:workflow-chaos"}
-LANES = (LONG_LANE, CHAOS_LANE)
+#: The topology gate's own lane, so it runs beside the release gate rather than behind it.
+TOPOLOGY_LANE = "glue-heavy-topology"
+TOPOLOGY_JOBS = {"release-gate.yml:topology"}
+LANES = (LONG_LANE, TOPOLOGY_LANE, CHAOS_LANE)
 
 # The job id of the one required heavy check, and the context name branch protection carries. Named
 # because "which lane is the privileged one" is not derivable from the workflow: GitHub does not
@@ -255,15 +272,41 @@ def heavy_lanes() -> dict[str, dict[str, str]]:
     return out
 
 
-def heavy_jobs_outside_a_lane() -> list[str]:
-    """Heavy jobs that are not in one of the two named lanes, with the reason."""
+# A matrix entry's `lane:`, at the indent `include:` items take in these files.
+_MATRIX_ENTRY = re.compile(r"^          - ")
+_MATRIX_LANE = re.compile(r"^ {10}(?:- | {2})lane: *(.*?)\s*(?:#.*)?$")
+
+
+def matrix_lanes(block: list[str]) -> tuple[int, list[str]]:
+    """A job's matrix: how many `include:` entries it has, and the `lane:` value of each that names one."""
+    entries = sum(1 for line in block if _MATRIX_ENTRY.match(line))
+    lanes = [m.group(1).strip("'\"") for line in block if (m := _MATRIX_LANE.match(line))]
+    return entries, lanes
+
+
+def lane_problems(jobs: dict[str, tuple[dict[str, str], list[str]]]) -> list[str]:
+    """Heavy jobs that are not in one of the named lanes, with the reason.
+
+    `jobs` maps `<file>:<job>` to the job's concurrency mapping and its lines.
+    """
     bad = []
-    for ref, conc in sorted(heavy_lanes().items()):
+    wanted = {str(n) for n in range(1, CHAOS_LANE_COUNT + 1)}
+    for ref, (conc, block) in sorted(jobs.items()):
         if not conc:
             bad.append(f"{ref}: no concurrency at all")
             continue
         group = conc.get("group", "")
-        if "${{" in group:
+        if group == CHAOS_LANE:
+            # The one expression allowed, because its values are read here: a finite set of
+            # literal numbers, each a repository-wide group, never a ref or a run.
+            entries, lanes = matrix_lanes(block)
+            if not entries or len(lanes) != entries:
+                bad.append(f"{ref}: {entries} matrix entries but {len(lanes)} name a lane; an entry "
+                           "with no `lane:` lands in the group `glue-heavy-chaos-`")
+            for value in lanes:
+                if value not in wanted:
+                    bad.append(f"{ref}: lane {value!r} is not one of 1..{CHAOS_LANE_COUNT}")
+        elif "${{" in group:
             bad.append(f"{ref}: group {group!r} is an expression, so it serialises a branch "
                        "against itself only and not against the host's other heavy jobs")
         elif group not in LANES:
@@ -274,6 +317,20 @@ def heavy_jobs_outside_a_lane() -> list[str]:
         if conc.get("cancel-in-progress") == "true":
             bad.append(f"{ref}: cancel-in-progress is true, which GitHub refuses beside queue: max")
     return bad
+
+
+def heavy_job_blocks() -> dict[str, tuple[dict[str, str], list[str]]]:
+    """Every heavy job in the repository with its concurrency mapping and its lines."""
+    out = {}
+    for path in workflow_files():
+        for name, block in heavy_jobs(path.read_text(encoding="utf-8")).items():
+            out[f"{path.name}:{name}"] = (job_concurrency(block) or {}, block)
+    return out
+
+
+def heavy_jobs_outside_a_lane() -> list[str]:
+    """Heavy jobs that are not in one of the named lanes, with the reason."""
+    return lane_problems(heavy_job_blocks())
 
 
 def jobs_in_lane(lane: str) -> set[str]:
@@ -420,11 +477,23 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
     def test_no_heavy_job_is_outside_a_lane(self):
         self.assertEqual(heavy_jobs_outside_a_lane(), [])
 
-    def test_there_are_exactly_two_lanes(self):
-        """Not three. A third lane is a third compose install on the one heavy host, which is the
-        count #279 measured as too many -- so adding one is a decision to take on a ticket, not
-        something a workflow edit does quietly."""
+    def test_there_are_exactly_these_lanes(self):
+        """Every lane is a compose install the heavy host may be running, so adding one is a
+        decision to take on a ticket, not something a workflow edit does quietly. #279 measured
+        three as too many before #421 pinned the stub bridges; on 2026-12-11 eight was measured as too
+        many for the host's CPU and memory, and six is the bound."""
         self.assertEqual({conc.get("group") for conc in heavy_lanes().values()}, set(LANES))
+
+    def test_the_chaos_jobs_use_every_numbered_lane_and_no_other(self):
+        """Every numbered lane used: a lane no entry names is capacity nobody gets, and the bound
+        written above is only true if no entry names one past CHAOS_LANE_COUNT."""
+        used = set()
+        for ref in CHAOS_JOBS:
+            entries, lanes = matrix_lanes(heavy_job_blocks()[ref][1])
+            self.assertGreater(entries, 1, f"{ref} is no longer a matrix the reader can see")
+            self.assertEqual(len(lanes), entries, ref)
+            used |= set(lanes)
+        self.assertEqual(used, {str(n) for n in range(1, CHAOS_LANE_COUNT + 1)})
 
     def test_the_required_check_is_not_heavy_and_holds_no_lane(self):
         """#390 gave the required check a lane of its own so it never waited behind a long job.
@@ -439,7 +508,17 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
                          "Smoke is hosted: a group can only make it wait for another pull request")
 
     def test_every_heavy_job_but_chaos_is_in_the_long_lane(self):
-        self.assertEqual(jobs_in_lane(LONG_LANE), set(heavy_lanes()) - CHAOS_JOBS)
+        self.assertEqual(jobs_in_lane(LONG_LANE), set(heavy_lanes()) - CHAOS_JOBS - TOPOLOGY_JOBS)
+
+    def test_the_topology_lane_holds_the_topology_gate_and_nothing_else(self):
+        """Any other job joining it would make it a second long lane by another name."""
+        self.assertEqual(jobs_in_lane(TOPOLOGY_LANE), TOPOLOGY_JOBS)
+
+    def test_the_topology_gate_does_not_wait_for_the_release_gate(self):
+        """The point of its lane: in order, a release waited for the gate and then three more
+        minutes for this, for nothing but the host's install count."""
+        block = job_blocks((WORKFLOWS / "release-gate.yml").read_text(encoding="utf-8"))["topology"]
+        self.assertFalse(any(line.startswith("    needs:") for line in block))
 
     def test_the_chaos_lane_holds_the_chaos_jobs_and_nothing_else(self):
         """A release waits for its gate and for chaos. In one lane they ran one after the other
@@ -457,16 +536,17 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
         self.assertIn("    if: ${{ github.event_name != 'schedule' }}", pre)
         self.assertIn("      actions: write", pre)
         self.assertTrue(any("--event schedule" in line for line in pre))
-        self.assertIn("    needs: preempt-nightly", blocks["chaos"])
-        self.assertTrue(any(line.startswith("    if: ${{ !cancelled()") for line in blocks["chaos"]),
-                        "a skipped or failed preempt must not skip the chaos job")
+        for job in ("chaos", "workflow-chaos"):
+            self.assertIn("    needs: preempt-nightly", blocks[job])
+            self.assertTrue(any(line.startswith("    if: ${{ !cancelled()") for line in blocks[job]),
+                            f"a skipped or failed preempt must not skip the {job} job")
 
     def test_the_release_machinery_is_in_a_lane_too(self):
         """These three were heavy with no shared group at all, so the "one install at a time"
         claim in #289's comments was never true of the repository -- only of two of its files."""
-        for ref in ("release-gate.yml:gate", "release-gate.yml:topology",
-                    "propose-release.yml:propose"):
+        for ref in ("release-gate.yml:gate", "propose-release.yml:propose"):
             self.assertEqual(heavy_lanes()[ref].get("group"), LONG_LANE)
+        self.assertEqual(heavy_lanes()["release-gate.yml:topology"].get("group"), TOPOLOGY_LANE)
 
     # ------------------------------------------------------------------ the controls
 
@@ -497,6 +577,24 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
         third = CI.read_text(encoding="utf-8").replace(
             f"      group: {LONG_LANE}", "      group: glue-heavy-extra", 1)
         self.assertTrue(any("not one of" in line for line in _lane_problems(third)))
+
+    def test_it_reports_a_chaos_lane_out_of_range(self):
+        """One lane too many is one chaos install too many; the matrix value is where it would appear."""
+        chaos = (WORKFLOWS / "chaos.yml").read_text(encoding="utf-8")
+        self.assertEqual(_lane_problems(chaos), [])
+        extra = chaos.replace("            lane: 4\n", "            lane: 5\n", 1)
+        self.assertIn("x.yml:chaos: lane '5' is not one of 1..4", _lane_problems(extra))
+
+    def test_it_reports_a_chaos_entry_with_no_lane(self):
+        chaos = (WORKFLOWS / "chaos.yml").read_text(encoding="utf-8")
+        missing = chaos.replace("            lane: 4\n", "", 1)
+        self.assertTrue(any("name a lane" in line for line in _lane_problems(missing)))
+
+    def test_it_reports_the_chaos_group_made_per_ref(self):
+        """The matrix expression is allowed in exactly its own text; any other is the #279 shape."""
+        chaos = (WORKFLOWS / "chaos.yml").read_text(encoding="utf-8")
+        per_ref = chaos.replace(CHAOS_LANE, "glue-heavy-chaos-${{ github.ref }}-${{ matrix.lane }}", 1)
+        self.assertTrue(any("is an expression" in line for line in _lane_problems(per_ref)))
 
     def test_it_reports_queue_max_removed(self):
         """Without `queue: max` a displaced run is cancelled rather than queued -- #278."""
@@ -535,23 +633,7 @@ def _lanes_of(text: str) -> dict[str, dict[str, str]]:
 
 def _lane_problems(text: str) -> list[str]:
     """`heavy_jobs_outside_a_lane()` over one piece of workflow text."""
-    bad = []
-    for ref, conc in sorted(_lanes_of(text).items()):
-        if not conc:
-            bad.append(f"{ref}: no concurrency at all")
-            continue
-        group = conc.get("group", "")
-        if "${{" in group:
-            bad.append(f"{ref}: group {group!r} is an expression, so it serialises a branch "
-                       "against itself only and not against the host's other heavy jobs")
-        elif group not in LANES:
-            bad.append(f"{ref}: group is {group!r}, not one of {LANES}")
-        if conc.get("queue") != "max":
-            bad.append(f"{ref}: queue is {conc.get('queue')!r}; without `max` a pending run is "
-                       "CANCELLED when a newer one arrives, which is how an E2E never ran")
-        if conc.get("cancel-in-progress") == "true":
-            bad.append(f"{ref}: cancel-in-progress is true, which GitHub refuses beside queue: max")
-    return bad
+    return lane_problems({f"x.yml:{n}": (job_concurrency(b) or {}, b) for n, b in heavy_jobs(text).items()})
 
 
 # The workflow-level block, asserted by exact text rather than by substring. A round showed why:
