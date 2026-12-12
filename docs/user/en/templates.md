@@ -18,7 +18,8 @@ Once a day it reads your RSS feeds, keeps the stories from the last day, groups 
 emails an issue.
 
 Before you start you need a default model in **Settings** and an email account in **Connections**:
-Gmail, or any account that gives you IMAP and SMTP details.
+Gmail, an account with IMAP and SMTP, or a service that only sends, such as SendGrid. See
+[Connections](connections.md#email).
 
 1. Choose **Use this** and fill in the feeds, the topics, the time of day, who gets it and the email
    account. Then choose **Create**.
