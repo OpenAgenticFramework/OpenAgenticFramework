@@ -49,6 +49,22 @@ clave**, **Editar** o **Eliminar**.
 El **Estado** de una conexión es **Funciona**, **Necesita atención** o **Sin probar**. Si necesita
 atención, ábrela y elige **Volver a conectar** o **Reemplazar la clave**.
 
+### Correo
+
+**Correo (IMAP y SMTP)** necesita los servidores de correo de tu proveedor, un usuario y una
+contraseña. El correo se envía por el puerto 465.
+
+Algunos servicios solo envían, como SendGrid. Para esos, activa **Solo enviar correo** y no hace falta
+el servidor IMAP. Si el usuario no es una dirección de correo, completa **Enviar desde** con una
+dirección que el servicio te deje usar. Para SendGrid es:
+
+- **Servidor SMTP:** `smtp.sendgrid.net`
+- **Enviar desde:** el remitente que verificaste en SendGrid
+- **Usuario:** `apikey`
+- **Contraseña:** tu clave de API de SendGrid
+
+Una cuenta de correo no se puede probar aquí. El primer mensaje que envía muestra si funciona.
+
 ## Elegir adónde se puede enviar una clave
 
 Abre una conexión. **Adónde se puede enviar su clave** lista las únicas direcciones a las que se
@@ -95,6 +111,7 @@ disponibles.
 ## Límites
 
 - Una clave es solo de escritura. Para cambiarla, reemplázala; nunca puedes volver a leerla.
+- Una conexión que solo envía no puede leer correo. Un paso que lee correo con ella falla.
 - El tipo de un proveedor no se puede cambiar. Agrega otro en su lugar.
 - Al quitar una conexión o un proveedor se destruye su clave guardada, y los agentes y flujos de
   trabajo que la usan dejan de funcionar.

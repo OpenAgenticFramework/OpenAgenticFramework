@@ -142,13 +142,13 @@ class Planted(unittest.TestCase):
         self.assertIn("es/buyers.md is missing", self.expect("pages"))
 
     def test_templates_help_page_misses_a_language(self):
-        # Both Spanish links have to go: the check reads a link's path, so the deep link to a
+        # Every Spanish link has to go: the check reads a link's path, so a deep link to a
         # heading of the same page also satisfies "this topic links its Spanish page".
-        for line in (
-            "- [Plantillas](../user/es/templates.md)\n",
-            "- [Boletín](../user/es/templates.md#boletín)\n",
-        ):
-            self.edit("docs/help/templates.md", line, "")
+        page = self.p("docs/help/templates.md")
+        lines = page.read_text().splitlines(keepends=True)
+        left = [line for line in lines if "(../user/es/templates.md" not in line]
+        self.assertLess(len(left), len(lines))
+        page.write_text("".join(left))
         self.assertIn("does not link ../user/es/templates.md", self.expect("topics"))
 
     def test_unknown_help_page(self):

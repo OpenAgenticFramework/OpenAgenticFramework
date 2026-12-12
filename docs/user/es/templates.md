@@ -19,7 +19,8 @@ Todas las plantillas necesitan un modelo predeterminado en **Configuración**.
 Una vez al día lee tus fuentes RSS, deja las noticias del último día, las agrupa por tema y envía un
 boletín por correo.
 
-Antes de empezar necesitas una cuenta de correo en **Conexiones**: Gmail, o cualquier cuenta que te dé datos de IMAP y SMTP.
+Antes de empezar necesitas una cuenta de correo en **Conexiones**: Gmail, una cuenta con IMAP y SMTP,
+o un servicio que solo envía, como SendGrid. Mira [Conexiones](connections.md#correo).
 
 1. Elige **Usar** y completa las fuentes, los temas, la hora del día, quién lo recibe y la cuenta de
    correo. Luego elige **Crear**.
