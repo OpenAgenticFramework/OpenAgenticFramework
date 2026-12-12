@@ -373,7 +373,7 @@ entries as exact `AllowedRequest`s with `{number}` left in the path.
 
 | Operation | Callers (service identity) | Credential kinds |
 |---|---|---|
-| `find_tools`, `describe_tool` | `oaf-api` (M06, M08, M15), `oaf-orchestrator` (`describe_tool` only, for M09's approval gate and untrusted marking: internal `ToolsInternalV1.describe_tool`, amended 2026-11-20, oaf-engines#30; until then the orchestrator could describe no tool, so every write/act call waited for a person whatever `approval_off` said) | session, api_key, run |
+| `find_tools`, `describe_tool` | `oaf-api` (M06, M08, M15), `oaf-orchestrator` (`describe_tool` only, for M09's approval gate and untrusted marking: internal `ToolsInternalV1.describe_tool`, amended 2026-11-20, oaf-engines#30; until then the orchestrator could describe no tool, so every write/act call waited for a person whatever `approval_off` said; and its batch form `describe_tools`, amended 2026-12-11, oaf-kernel#41) | session, api_key, run |
 | `pin_tools`, `newer_versions` | `oaf-api` (M06, M08, M14; `pin_tools` also M15, in process, for `oaf/assistant`'s tools only, amended 2026-11-20, oaf-orchestrator#6) | session, api_key, delegation; for M15's call, run (that assistant run's own credential, at its first `get_assistant_definition`) |
 | `package_mounts` | `oaf-orchestrator`, `oaf-runner` (internal `ToolsInternalV1.package_mounts`, amended 2026-11-19, oaf-kernel#185: takes the run's `PackagePin`s, not tool pins; `package.not_found` for any package the caller's own run does not pin, digest included) | run |
 | `get_connection` | `oaf-api`, `oaf-triggers` (connector watchers, phase 4) | session, api_key, delegation, run, job (a watcher poll is a job, ruling R6) |
@@ -2036,3 +2036,38 @@ become unused, and an operator needs a safe way to drop it. Ruling **U6-12**.
      migration target again afterwards.
 5. **What must be added.** `oaf-api`: the operation, the three calls and the section 7 names with 0
    skipped. `oaf-kernel`: `GenerationCollection` and `KeptGeneration`.
+
+## Amendments (2026-12-11, oaf-kernel#41)
+
+**Who is affected, and why now.** Every assistant run, at every tool call. M09's gate describes each
+of a run's pins at every `begin_operation` and every untrusted marking. On the hosted install that was
+about 36 `describe_tool` calls, eight at a time, taking 1.35 s of a 1.5 to 1.7 s gap before each
+tool call, with `oaf-api`'s internal listener as the bottleneck.
+
+1. **`describe_tools`** (section 2, internal `ToolsInternalV1`):
+
+   ```python
+   async def describe_tools(self, request: DescribeToolsRequest) -> DescribedTools:
+       """describe_tool for each ref, in one call: one DescribedTool per ref, in the order asked."""
+   ```
+
+   `DescribeToolsRequest(refs: list[ToolRef])` takes 1 to `MAX_DESCRIBE_TOOLS` (128) refs. A caller
+   with more asks in parts. `DescribedTools(results: list[DescribedTool])`, where
+   `DescribedTool(descriptor: ToolDescriptor | None, error: str | None)` carries exactly one of the
+   two, and `error` is a catalogued code.
+2. **Per ref, exactly what `describe_tool` answers.** A ref that `describe_tool` would refuse gets
+   that refusal's code in its own entry (`tool.not_found`, `tool.version_not_found`, or any other
+   refusal), and the other refs are still answered. A refusal never becomes a descriptor, and one
+   ref's refusal never refuses the list. A failure that is not a refusal of one ref fails the
+   whole call.
+3. **Same callers, same kinds, same fail-closed reading.** Caller `oaf-orchestrator`, kind `run`,
+   as `describe_tool`. Not mutating, and it returns no secret. M09 checks each descriptor against
+   its own pin, as before. A pin with an `error` entry is unknown. So is every pin of a call that
+   fails, or of an answer that does not carry exactly one entry per ref. Every write/act call of an
+   unknown tool waits for a person.
+4. **Nothing is cached.** Every call reads the catalogue as it stands, and M09 asks again at every
+   pass, so a tool setting turned off reaches the very next call. M15's `get_assistant_definition`
+   is read once per pass, as it already was.
+5. **What must be added.** `oaf-kernel`: the operation and its three models. `oaf-api`: the
+   handler, one `describe_tool` per ref. `oaf-orchestrator`: the gate's one call per pass.
+   `describe_tool` is unchanged and stays for the workflow step's single read.
