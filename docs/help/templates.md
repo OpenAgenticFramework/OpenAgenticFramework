@@ -6,10 +6,18 @@ Help for this screen, in your language. / Ayuda para esta pantalla, en tu idioma
 
 - [Templates](../user/en/templates.md)
 - [Newsletter](../user/en/templates.md#newsletter)
+- [Website to CSV](../user/en/templates.md#website-to-csv)
+- [Lead research](../user/en/templates.md#lead-research)
+- [SEO check](../user/en/templates.md#seo-check)
+- [Answers from my documents](../user/en/templates.md#answers-from-my-documents)
 
 ## Español
 
 - [Plantillas](../user/es/templates.md)
 - [Boletín](../user/es/templates.md#boletín)
+- [Sitio web a CSV](../user/es/templates.md#sitio-web-a-csv)
+- [Investigación de clientes](../user/es/templates.md#investigación-de-clientes)
+- [Revisión SEO](../user/es/templates.md#revisión-seo)
+- [Respuestas de mis documentos](../user/es/templates.md#respuestas-de-mis-documentos)
 
 All user help / Toda la ayuda: [docs/user](../user/README.md)
