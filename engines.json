@@ -3,7 +3,7 @@
     {
       "engine_id": "minimal",
       "version": "0.1.0",
-      "image_digest": "sha256:6f5ec4a336e23805ce39139533a2ebee5e849070c378b83fa3fa1d734b392b5a",
+      "image_digest": "sha256:76dbde4fca5cddfba684b43ffc8a16d0d182dc494aff353371c3aad22a8167e4",
       "optional_events": [
         "run.llm_call.completed"
       ],
@@ -20,7 +20,7 @@
     {
       "engine_id": "minimal",
       "version": "0.2.0",
-      "image_digest": "sha256:6f5ec4a336e23805ce39139533a2ebee5e849070c378b83fa3fa1d734b392b5a",
+      "image_digest": "sha256:76dbde4fca5cddfba684b43ffc8a16d0d182dc494aff353371c3aad22a8167e4",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -40,7 +40,7 @@
     {
       "engine_id": "minimal",
       "version": "0.3.0",
-      "image_digest": "sha256:6f5ec4a336e23805ce39139533a2ebee5e849070c378b83fa3fa1d734b392b5a",
+      "image_digest": "sha256:76dbde4fca5cddfba684b43ffc8a16d0d182dc494aff353371c3aad22a8167e4",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -61,7 +61,7 @@
     {
       "engine_id": "minimal",
       "version": "0.4.0",
-      "image_digest": "sha256:6f5ec4a336e23805ce39139533a2ebee5e849070c378b83fa3fa1d734b392b5a",
+      "image_digest": "sha256:76dbde4fca5cddfba684b43ffc8a16d0d182dc494aff353371c3aad22a8167e4",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -84,7 +84,7 @@
     {
       "engine_id": "minimal",
       "version": "0.5.0",
-      "image_digest": "sha256:6f5ec4a336e23805ce39139533a2ebee5e849070c378b83fa3fa1d734b392b5a",
+      "image_digest": "sha256:76dbde4fca5cddfba684b43ffc8a16d0d182dc494aff353371c3aad22a8167e4",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -108,7 +108,7 @@
     {
       "engine_id": "engine_a.claude_code",
       "version": "0.1.0",
-      "image_digest": "sha256:1e5bb9b506ada769377277625519e5a0bb5d55f748ebed82563cd2213c3ef5a8",
+      "image_digest": "sha256:81da9e8653334f1fb015fdac1c6e2bbc6f81639a305f247c1f868e63591326fd",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
