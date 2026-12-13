@@ -9,23 +9,30 @@ Elige **Plantillas** en la navegación principal.
 
 - **Elegir una plantilla** con **Usar**. Debes poder editar agentes y flujos de trabajo.
 - **Completar el formulario.** Si un valor no sirve, se explica debajo de su campo.
-- **Revisar lo que creó.** Recibes un agente, y a menudo un flujo de trabajo que lo usa, como
-  borradores. Nada se ejecuta hasta que los publiques. Publica primero el agente.
+- **Revisar lo que creó.** Recibes un flujo de trabajo, a menudo con un agente que usa, como
+  borradores. Nada se ejecuta hasta que los publiques.
+- **Publicar el agente ahí mismo.** Un flujo de trabajo funciona solo cuando su agente está publicado.
+  Elige **Publicar el agente y abrir el flujo de trabajo** y luego pruébalo.
+
+Si ya tienes el mismo agente, creado con la misma plantilla y los mismos valores, se usa de nuevo en vez
+de crear otro. La página lo dice, y también si está publicado. Un agente creado para otras direcciones
+web no es el mismo, porque un agente solo puede abrir los sitios para los que se creó.
 
 Todas las plantillas necesitan un modelo predeterminado en **Configuración**.
 
 ## Boletín
 
-Una vez al día lee tus fuentes RSS, deja las noticias del último día, las agrupa por tema y envía un
-boletín por correo.
+Una vez al día lee tus fuentes RSS, deja las noticias nuevas, las agrupa por tema y envía un boletín por
+correo. El primer boletín trae tus cinco noticias más recientes, aunque sean antiguas. Después, cada
+boletín trae solo lo nuevo desde el último que se envió.
 
 Antes de empezar necesitas una cuenta de correo en **Conexiones**: Gmail, una cuenta con IMAP y SMTP,
 o un servicio que solo envía, como SendGrid. Mira [Conexiones](connections.md#correo).
 
 1. Elige **Usar** y completa las fuentes, los temas, la hora del día, quién lo recibe y la cuenta de
    correo. Luego elige **Crear**.
-2. Abre el agente y publícalo.
-3. Abre el flujo de trabajo y elige **Ejecución de prueba**. Lee las fuentes y escribe un boletín.
+2. Elige **Publicar el agente y abrir el flujo de trabajo**.
+3. Elige **Ejecución de prueba**. Lee las fuentes y escribe un boletín.
 4. En **Ejecuciones**, **Acciones pendientes**, abre la pregunta. Muestra el boletín completo. Elige
    **Aprobar** y se envía.
 5. Vuelve al flujo de trabajo y publícalo. Desde entonces se ejecuta solo todos los días.
@@ -33,13 +40,17 @@ o un servicio que solo envía, como SendGrid. Mira [Conexiones](connections.md#c
 Cada boletín espera tu aprobación. El que nadie responde en 23 horas no se envía. Activa **Enviar sin
 preguntarme** si prefieres que salga solo, y ten en cuenta que el texto viene de sitios externos.
 
+Un boletín que rechazas, o que no se pudo enviar, no se pierde: sus noticias vuelven en el siguiente.
+Cuando no hay nada nuevo, los pasos después de leer se omiten y no se envía correo. Para probar otra vez
+con las mismas noticias, abre el flujo de trabajo y elige **Borrar todo** en **Lo que recuerda**.
+
 ## Sitio web a CSV
 
 Lee las páginas que indiques y guarda lo que muestran en una tabla.
 
 1. Completa las páginas y las columnas que quieres, como producto, precio y disponible.
-2. Abre el agente y publícalo.
-3. Abre el flujo de trabajo y elige **Ejecución de prueba**. Abre la ejecución y, en **Archivos**,
+2. Elige **Publicar el agente y abrir el flujo de trabajo**.
+3. Elige **Ejecución de prueba**. Abre la ejecución y, en **Archivos**,
    elige **Descargar**.
 4. Publica el flujo de trabajo. Desde entonces **Ejecutar ahora** lee las páginas otra vez y crea un
    archivo nuevo.
@@ -109,8 +120,8 @@ Necesitas una cuenta de correo en **Conexiones**, como para el boletín.
 
 1. Completa las páginas, la hora del día, quién recibe el correo y la cuenta de correo. Usa la página
    exacta, como la de sus precios: no sigue enlaces.
-2. Abre el agente y publícalo.
-3. Abre el flujo de trabajo y elige **Ejecución de prueba**. La primera vez no hay con qué comparar, así
+2. Elige **Publicar el agente y abrir el flujo de trabajo**.
+3. Elige **Ejecución de prueba**. La primera vez no hay con qué comparar, así
    que el correo solo dice qué páginas vigila.
 4. Publica el flujo de trabajo. Desde entonces se ejecuta solo todos los días.
 
@@ -135,7 +146,7 @@ ejecución empieza como si fuera la primera.
 Lee hasta cinco de tus páginas y escribe un informe: qué perjudica a cada una en los buscadores y el
 texto que conviene usar.
 
-1. Completa las páginas. Luego abre el agente y publícalo.
+1. Completa las páginas y elige **Crear**. Luego elige **Publicar el agente**.
 2. En **Chat**, abre una **Nueva conversación** y escribe "Empieza".
 3. Elige **Abrir la ejecución**. El informe está en **Archivos**. También puedes preguntar sobre él en
    el mismo chat.
