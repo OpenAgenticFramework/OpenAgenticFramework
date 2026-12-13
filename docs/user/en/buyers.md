@@ -25,5 +25,5 @@ yet". What it will hold:
 
 ## Related
 
-- [Templates](templates.md): the ready-made workflows you can use today.
+- [Templates](templates.md): the ready-made agents and workflows you can use today.
 - [Runs](runs.md): the runs of your own workspace.

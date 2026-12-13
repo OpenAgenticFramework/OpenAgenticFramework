@@ -27,5 +27,5 @@ Todavía nada: **Compradores** está vacío para todo el mundo hasta que llegue 
 
 ## Relacionado
 
-- [Plantillas](templates.md): los flujos de trabajo listos que puedes usar hoy.
+- [Plantillas](templates.md): los agentes y flujos de trabajo listos que puedes usar hoy.
 - [Ejecuciones](runs.md): las ejecuciones de tu propio espacio de trabajo.

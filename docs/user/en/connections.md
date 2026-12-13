@@ -48,6 +48,22 @@ provider's actions you can **Test the key**, **Replace the key**, **Edit** or **
 A connection's **Status** is **Working**, **Needs attention** or **Not tested**. If it needs
 attention, open it and choose **Reconnect** or **Replace the key**.
 
+### Email
+
+**Email (IMAP and SMTP)** needs the mail servers of your provider, a user name and a password. Mail
+is sent on port 465.
+
+Some services only send, such as SendGrid. For those, turn on **Only send email**, and no IMAP
+server is asked for. If the user name is not an email address, fill in **Send from** with an address the
+service lets you use. For SendGrid that is:
+
+- **SMTP server:** `smtp.sendgrid.net`
+- **Send from:** the sender you verified in SendGrid
+- **User name:** `apikey`
+- **Password:** your SendGrid API key
+
+An email account cannot be tested here. The first message it sends shows whether it works.
+
 ## Choose where a key may be sent
 
 Open a connection. **Where its key may be sent** lists the only addresses that key is ever sent to.
@@ -92,6 +108,7 @@ what is installed, its version and who signed it. The built-in tools are always 
 ## Limits
 
 - A key is write-only. To change it, replace it; you can never read it back.
+- A connection that only sends cannot read mail. A step that reads mail through it fails.
 - A provider's kind cannot be changed. Add another one instead.
 - Removing a connection or a provider destroys its stored key, and agents and workflows that use it
   stop working.
