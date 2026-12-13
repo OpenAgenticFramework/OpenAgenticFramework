@@ -51,6 +51,14 @@ pregunta antes aunque hayas desactivado la pregunta, salvo que esa herramienta e
 **Segura después de contenido no confiable**. Ese ajuste queda en el registro de auditoría y lo ve
 cualquiera que pueda ver el agente.
 
+### Recordar entre ejecuciones
+
+Dale a un agente las herramientas **memory.read** y **memory.save** y podrá guardar texto de una
+ejecución a la siguiente, con un nombre que elige. Di en sus instrucciones qué debe guardar. Solo
+accede a su propio texto. Un paso de un flujo de trabajo puede usar las mismas herramientas, y entonces
+el texto es del flujo. Caben hasta 200 nombres, con 100.000 caracteres en cada uno. Nunca hagas que
+guarde contraseñas ni claves.
+
 ## Publicar y ejecutar
 
 Elige **Publicar**. Cada publicación crea una versión nueva y fija, que aparece en **Versiones**. Todo

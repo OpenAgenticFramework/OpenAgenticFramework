@@ -49,6 +49,13 @@ something asks first even if you turned asking off, unless that tool is marked *
 untrusted input**. That setting is recorded in the audit log and shown to everyone who can see the
 agent.
 
+### Remember between runs
+
+Give an agent the tools **memory.read** and **memory.save** and it can keep text from one run to the
+next, under a name it chooses. Say in its instructions what to keep. It reaches only its own text. A
+step in a workflow can use the same tools, and then the text belongs to the workflow. It holds up to
+200 names, with 100,000 characters in each. Never have it keep passwords or keys.
+
 ## Publish and run
 
 Choose **Publish**. Each publish makes a new, fixed version, listed under **Versions**. Everything

@@ -485,6 +485,24 @@ A `run` credential is accepted on `searchKnowledge` only for the set its frozen 
 
 Thread visibility (6.6): the user who owns a UI thread, the API key that created an API thread, and tenant admins. Notes are visible to whoever can see the agent. A `run` credential reaches only its own run's thread and its agent's notes.
 
+**Memory under a key** (amended 2026-12-13, oaf-api#112). A run keeps one text under each key for the
+later runs of the same workflow or agent:
+
+| Method, path | operationId | Request | Response | Errors | Kinds |
+|---|---|---|---|---|---|
+| GET `/v1/memory` | `readMemory` | `key` | `key`, `found`, `text`, `saved_at` | `request.validation` | run |
+| PUT `/v1/memory` | `saveMemory` | `key`, `text` | `key`, `saved_at` | `request.validation` | run |
+| GET `/v1/workflows/{workflow_id}/memory` | `listWorkflowMemory` | none | `items[]`: `key`, `preview`, `characters`, `run_id`, `saved_at` | `workflow.not_found` | session, api_key |
+| DELETE `/v1/workflows/{workflow_id}/memory` | `clearWorkflowMemory` | `key?` | 204 | `workflow.not_found` | session, api_key |
+
+The owner is what the run runs, read from its scope and never an argument: a workflow, whose quick-agent
+steps share it, or an agent. A save replaces what the key held. A key has at most 200 characters, a text
+100,000, and an owner 200 keys; one more key is refused with `request.validation` and reason
+`memory_full`. A workflow's memory is read by whoever can see the workflow, cleared by whoever can edit
+it, and deleted with it. An agent's is listed and deleted with its notes, and is never handed to the
+model unasked. It does not follow the notes setting: having the tools `memory.read` and `memory.save` is
+what turns it on.
+
 **Memory in slices 3 and 4** (amended 2026-11-12, S30-1). Only the two reads are served:
 
 - `listThreads(agent_id)`: `Page[Thread]`, newest first (`created_at` descending, then `id`); a
