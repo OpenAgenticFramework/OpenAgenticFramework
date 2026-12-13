@@ -56,6 +56,55 @@ follow the same steps as Website to CSV. The score comes from what the site says
 few points from one run to the next: use it to decide whom to read about first. Check each email before
 you send it.
 
+## Lead finder
+
+Finds businesses of one kind in up to five cities and saves them as one table, with phone, email and
+website when they are known. The businesses come from OpenStreetMap, through a service called Geoapify.
+
+You need your own Geoapify key. It is free to get:
+
+1. Choose **Use this**. Next to the key, choose **Get a key from Geoapify**.
+2. Make a free account there, create a project and copy its API key.
+3. Back in the form, paste the key and choose **Save key**. It is stored encrypted and is yours: next
+   time you only pick it.
+
+Then fill in the kind of business, such as dentists, and the cities. Write each city with its country:
+"Austin, Texas, USA". Open the workflow and choose **Test run**. The table is in the run, under
+**Files**.
+
+It finds at most 250 businesses in one run, shared between the cities. Some places have few phones or
+websites in OpenStreetMap, above all outside the United States and Europe. Geoapify sets how much a
+free key can search in a day. Keep the **Source** column when you share the table: OpenStreetMap asks
+to be named.
+
+## Competitor watch
+
+Reads the web pages you pick once a day and emails you only when something on them changed: a price, a
+plan or product, an offer, a piece of news, or a place that opened or closed.
+
+You need an email account in **Connections**, as for the newsletter.
+
+1. Fill in the pages, the time of day, who gets the email and the email account. Use the exact page,
+   such as their prices page: it does not follow links.
+2. Open the agent and publish it.
+3. Open the workflow and choose **Test run**. The first run has nothing to compare with, so its email
+   only says which pages it watches.
+4. Publish the workflow. From then on it runs by itself every day.
+
+Each email waits for your approval, unless you turn on **Send without asking me**. An email you refuse,
+or that could not be sent, is not lost: the same changes come back in the next one.
+
+You are told once when a page cannot be read, and again when it can. When no page can be read, the
+workflow tells you by email once, and after that its runs may show as failed.
+
+An AI model compares the pages, so it can miss a small change. Look at the page before you act on one.
+
+### What it remembers
+
+A workflow can keep text from one run to the next. This one keeps the facts of each page, to compare
+them the next day. On the workflow's page, **What it remembers** shows what is kept. **Clear** removes
+one page's notes, and **Clear all** removes everything: the next run starts as if it were the first.
+
 ## SEO check
 
 Reads up to five of your pages and writes a report: what hurts each page in search, and the text to use
@@ -81,7 +130,7 @@ See [Knowledge](knowledge.md) for the kinds of file it takes.
 
 ## Limits
 
-- Website to CSV and Lead research take up to 20 pages, and SEO check up to 5.
+- Website to CSV and Lead research take up to 20 pages, and SEO check up to 5. Competitor watch takes up to 10.
 - A page that shows its text only after running code in the browser may come back empty. So may a site
   that blocks automatic readers.
 

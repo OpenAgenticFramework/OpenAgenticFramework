@@ -58,6 +58,57 @@ los mismos pasos que en Sitio web a CSV. El puntaje sale de lo que dice el sitio
 puntos de una ejecución a otra: úsalo para decidir sobre quién leer primero. Revisa cada correo antes de
 enviarlo.
 
+## Buscador de clientes
+
+Encuentra negocios de un tipo en hasta cinco ciudades y los guarda en una tabla, con teléfono, correo y
+sitio web cuando se conocen. Los negocios vienen de OpenStreetMap, por un servicio llamado Geoapify.
+
+Necesitas tu propia clave de Geoapify. Obtenerla es gratis:
+
+1. Elige **Usar**. Junto a la clave, elige **Obtén una clave de Geoapify**.
+2. Crea allí una cuenta gratis, crea un proyecto y copia su clave de API.
+3. De vuelta en el formulario, pega la clave y elige **Guardar clave**. Se guarda cifrada y es tuya: la
+   próxima vez solo la eliges.
+
+Luego completa el tipo de negocio, como dentistas, y las ciudades. Escribe cada ciudad con su país:
+"Valparaíso, Chile". Abre el flujo de trabajo y elige **Ejecución de prueba**. La tabla está en la
+ejecución, en **Archivos**.
+
+Encuentra como máximo 250 negocios por ejecución, repartidos entre las ciudades. Algunos lugares tienen
+pocos teléfonos o sitios web en OpenStreetMap, sobre todo fuera de Estados Unidos y Europa. Geoapify
+fija cuánto puede buscar al día una clave gratis. Conserva la columna **Fuente** cuando compartas la
+tabla: OpenStreetMap pide que se le nombre.
+
+## Vigilar competidores
+
+Lee una vez al día las páginas web que elijas y te escribe solo cuando algo cambió en ellas: un precio,
+un plan o producto, una oferta, una noticia, o un local que abrió o cerró.
+
+Necesitas una cuenta de correo en **Conexiones**, como para el boletín.
+
+1. Completa las páginas, la hora del día, quién recibe el correo y la cuenta de correo. Usa la página
+   exacta, como la de sus precios: no sigue enlaces.
+2. Abre el agente y publícalo.
+3. Abre el flujo de trabajo y elige **Ejecución de prueba**. La primera vez no hay con qué comparar, así
+   que el correo solo dice qué páginas vigila.
+4. Publica el flujo de trabajo. Desde entonces se ejecuta solo todos los días.
+
+Cada correo espera tu aprobación, salvo que actives **Enviar sin preguntarme**. Un correo que rechazas,
+o que no se pudo enviar, no se pierde: los mismos cambios vuelven en el siguiente.
+
+Te avisa una vez cuando una página no se puede leer, y otra cuando vuelve. Cuando no se puede leer
+ninguna, te avisa una vez por correo y después sus ejecuciones pueden aparecer como fallidas.
+
+Un modelo de IA compara las páginas, así que puede pasar por alto un cambio pequeño. Mira la página
+antes de actuar.
+
+### Lo que recuerda
+
+Un flujo de trabajo puede guardar texto de una ejecución a la siguiente. Este guarda los datos de cada
+página para compararlos al día siguiente. En la página del flujo de trabajo, **Lo que recuerda** muestra
+lo guardado. **Borrar** quita las notas de una página y **Borrar todo** lo quita todo: la próxima
+ejecución empieza como si fuera la primera.
+
 ## Revisión SEO
 
 Lee hasta cinco de tus páginas y escribe un informe: qué perjudica a cada una en los buscadores y el
@@ -84,6 +135,7 @@ Mira [Conocimiento](knowledge.md) para saber qué tipos de archivo acepta.
 ## Límites
 
 - Sitio web a CSV e Investigación de clientes aceptan hasta 20 páginas, y Revisión SEO hasta 5.
+  Vigilar competidores acepta hasta 10.
 - Una página que muestra su texto solo después de ejecutar código en el navegador puede llegar vacía.
   También un sitio que bloquea a los lectores automáticos.
 
