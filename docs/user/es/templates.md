@@ -48,6 +48,27 @@ Lee solo las páginas que indiques, no las que ellas enlazan. Una fila repetida 
 última columna dice de qué página viene cada fila, y una página que no se pudo leer recibe una fila que
 lo dice.
 
+## Investigación de mercado
+
+Busca en Google el mercado que indiques y envía un informe corto: quién vende, qué ofrece, precios y qué
+está cambiando. Cada dato va con su enlace.
+
+Necesitas una cuenta de correo en **Conexiones**, como para el boletín, y tu propia clave de SerpApi:
+
+1. Elige **Usar**. Junto a la clave, elige **Obtén una clave de SerpApi**, crea allí una cuenta y copia
+   la clave.
+2. De vuelta en el formulario, pega la clave y elige **Guardar clave**. La próxima vez solo la eliges.
+3. Completa el mercado, como "comida para perros a domicilio", y el país o la ciudad. Di quién recibe
+   el correo y elige **Crear**.
+4. Abre el flujo de trabajo y elige **Ejecución de prueba**. Tarda uno o dos minutos.
+5. Publica el flujo de trabajo. Desde entonces **Ejecutar ahora** hace un informe nuevo.
+
+Cada informe espera tu aprobación, salvo que actives **Enviar sin preguntarme**. Un informe usa hasta 8
+de tus búsquedas de SerpApi.
+
+Los datos salen de lo que Google muestra de cada página, no de la página entera. Un dato sin fuente, o
+con un número que su fuente no muestra, se deja fuera. Abre el enlace antes de decidir con uno.
+
 ## Investigación de clientes
 
 Lee el sitio de cada empresa, puntúa si encaja con lo que vendes y redacta un primer correo. Recibes una

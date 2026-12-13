@@ -36,7 +36,8 @@ provider's actions you can **Test the key**, **Replace the key**, **Edit** or **
 
 1. Open **Connections → Services** and choose **Add a connection**.
 2. Pick the **Service**, for example GitHub (token), Web API (API key), Gmail, Google Calendar,
-   GitHub (sign in) or Email (IMAP and SMTP).
+   GitHub (sign in), Email (IMAP and SMTP),
+   SerpApi (Google search) or yt2txt (YouTube transcripts).
 3. Then, depending on the service:
    - **With a key:** paste it (it is never shown again) and choose **Save and continue**, then
      **Test**. A test makes one small call to the service.
@@ -63,6 +64,16 @@ service lets you use. For SendGrid that is:
 - **Password:** your SendGrid API key
 
 An email account cannot be tested here. The first message it sends shows whether it works.
+
+### Google search and YouTube videos
+
+Both need only your own key. The form has a link to the page where you get it.
+
+- **SerpApi (Google search)** lets an agent search the web and the news. Give the agent the tool
+  `serpapi.search`. Each search counts against your SerpApi plan.
+- **yt2txt (YouTube transcripts)** lets an agent read what is said in a YouTube video. Give the agent
+  `yt2txt.transcribe`, and `yt2txt.get_transcript` for long videos. yt2txt charges your account for a
+  new video; one you transcribed recently is used again.
 
 ## Choose where a key may be sent
 

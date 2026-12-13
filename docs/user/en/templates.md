@@ -46,6 +46,27 @@ Reads the pages you list and saves what they show as one table.
 It reads only the pages you list, not the ones they link to. A row that repeats is kept once. The last
 column says which page a row came from, and a page that could not be read gets a row that says so.
 
+## Market research
+
+Searches Google for a market you name and emails a short report: who sells, what they offer, prices and
+what is changing. Every fact comes with its link.
+
+You need an email account in **Connections**, as for the newsletter, and your own SerpApi key:
+
+1. Choose **Use this**. Next to the key, choose **Get a key from SerpApi**, make an account there and
+   copy the key.
+2. Back in the form, paste the key and choose **Save key**. Next time you only pick it.
+3. Fill in the market, such as "dog food delivered to homes", and the country or city. Say who gets
+   the email and choose **Create**.
+4. Open the workflow and choose **Test run**. It takes one or two minutes.
+5. Publish the workflow. From then on **Run now** makes a new report.
+
+Each report waits for your approval, unless you turn on **Send without asking me**. A report uses up to
+8 of your SerpApi searches.
+
+The facts come from what Google shows of each page, not from the whole page. A fact with no source, or
+with a number its source does not show, is left out. Open the link before you decide on one.
+
 ## Lead research
 
 Reads each company's website, scores how well it fits what you sell and drafts a first email. You get

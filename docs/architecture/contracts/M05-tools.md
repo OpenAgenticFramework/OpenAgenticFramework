@@ -2071,3 +2071,17 @@ tool call, with `oaf-api`'s internal listener as the bottleneck.
 5. **What must be added.** `oaf-kernel`: the operation and its three models. `oaf-api`: the
    handler, one `describe_tool` per ref. `oaf-orchestrator`: the gate's one call per pass.
    `describe_tool` is unchanged and stays for the workflow step's single read.
+
+## Amendments (2026-12-13, oaf-kernel#42)
+
+Two services that need only a key: SerpApi for Google search and yt2txt for YouTube transcripts.
+
+1. **Connection kinds `serpapi` and `yt2txt`.** Auth method `api_key`, one secret field `api_key`, no
+   settings, brokered only. Each has one route template of the same name, with an exact allowlist.
+2. **`serpapi` sends its key in the query** (`api_key`), because the service takes it nowhere else. Its
+   route uses `inject_encoding` `query` (M10 section 8). A kind that does this cannot be used for an
+   MCP server, and an OpenAPI import never sends its key.
+3. **`yt2txt` sends its key in the `X-API-Key` header.**
+4. **The tests** are `GET /account.json` and `GET /v1/account`. Neither uses a search or a video.
+5. **Tools**, in `oaf/builtin` 0.1.7, all `read`: `serpapi.search`, `yt2txt.transcribe` and
+   `yt2txt.get_transcript`. What they return comes from outside, so it marks a run as untrusted.

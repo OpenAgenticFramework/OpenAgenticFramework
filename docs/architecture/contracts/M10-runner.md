@@ -859,7 +859,7 @@ machine; mutual TLS or an encrypting CNI where the hop leaves a machine.
 
   UpstreamRoute(kind, base_url, inject_header: str | None, inject_scheme: str | None, secret_field: str,
                 auth: Literal["oauth", "api_key"],          # required, no default; amended 2026-11-20, oaf-runner#5
-                inject_encoding: Literal["raw", "basic_x_access_token"] = "raw",
+                inject_encoding: Literal["raw", "basic_x_access_token", "query"] = "raw",  # query: amended 2026-12-13
                 allowed: tuple[AllowedRequest, ...] | None)
   AllowedRequest(method: str, path: str, query_keys: frozenset[str] = frozenset(),
                  query_fixed: tuple[tuple[str, str], ...] = ())
@@ -889,7 +889,10 @@ machine; mutual TLS or an encrypting CNI where the hop leaves a machine.
     segment, the request-form refusal that comes first).
   - **`inject_encoding`**: `raw` sets `"<scheme> <secret>"` as today; `basic_x_access_token` sets
     `Basic base64("x-access-token:<secret>")`. Either way the incoming header is stripped first and
-    injection replaces it.
+    injection replaces it. `query` (amended 2026-12-13, oaf-kernel#42) is for a service that takes its
+    key only in the address: `inject_header` then names the query key, and the broker adds
+    `<key>=<secret>` to the request it forwards. The box never sees the key. A request that already
+    carries that query key is refused, and the percent-encoded secret is redacted like the raw one.
   - **Push limits (`git-receive-pack`).** A `POST …/git-receive-pack` carrying any `Content-Encoding`
     is refused 403 `broker.request_form_refused` (compressed commands cannot be inspected; git does not
     compress push requests). Otherwise the broker reads the pkt-line command list at the head of the

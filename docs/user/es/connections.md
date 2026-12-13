@@ -37,7 +37,8 @@ clave**, **Editar** o **Eliminar**.
 
 1. Abre **Conexiones → Servicios** y elige **Añadir una conexión**.
 2. Elige el **Servicio**, por ejemplo GitHub (token), API web (clave de API), Gmail, Google Calendar,
-   GitHub (inicio de sesión) o Correo (IMAP y SMTP).
+   GitHub (inicio de sesión), Correo (IMAP y SMTP), SerpApi (búsqueda en Google) o yt2txt
+   (transcripciones de YouTube).
 3. Luego, según el servicio:
    - **Con una clave:** pégala (no se vuelve a mostrar) y elige **Guardar y seguir**, y después
      **Probar**. Una prueba hace una llamada pequeña al servicio.
@@ -64,6 +65,16 @@ dirección que el servicio te deje usar. Para SendGrid es:
 - **Contraseña:** tu clave de API de SendGrid
 
 Una cuenta de correo no se puede probar aquí. El primer mensaje que envía muestra si funciona.
+
+### Búsqueda en Google y videos de YouTube
+
+Los dos necesitan solo tu propia clave. El formulario tiene un enlace a la página donde la obtienes.
+
+- **SerpApi (búsqueda en Google)** deja que un agente busque en la web y en las noticias. Dale al
+  agente la herramienta `serpapi.search`. Cada búsqueda cuenta en tu plan de SerpApi.
+- **yt2txt (transcripciones de YouTube)** deja que un agente lea lo que se dice en un video de YouTube.
+  Dale al agente `yt2txt.transcribe`, y `yt2txt.get_transcript` para videos largos. yt2txt cobra a tu
+  cuenta por un video nuevo; uno que transcribiste hace poco se usa otra vez.
 
 ## Elegir adónde se puede enviar una clave
 
