@@ -2,8 +2,8 @@ name: Upgrade
 
 # The in-place upgrade test (OpenAgenticFramework#607's Done-when): release N installed and used,
 # then `docker compose up -d` with this checkout's compose file, and the assistant must still answer
-# (scripts/upgrade_e2e.py). N is the 30 Nov 2026 release unless the dispatch names another ref; the
-# pair must cross the `box` piece and an engine image, or the run is NOT RUN, which fails.
+# (scripts/upgrade_e2e.py). N is v2026.12.4, the first public release, unless the dispatch names
+# another ref; the pair must cross the `box` piece and an engine image, or the run is NOT RUN, which fails.
 # Nightly and by hand. One install at a time on the heavy host, like the release gate.
 on:
   schedule:
@@ -13,7 +13,7 @@ on:
       old_ref:
         description: "The release to upgrade from (a commit on main whose release.yaml is N)"
         required: false
-        default: "349a1f4"
+        default: "d95de54"
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
       cancel-in-progress: false
     env:
       OAF_UPGRADE_PROJECT: oaf-smoke-upg-${{ github.run_id }}-${{ github.run_attempt }}
-      OAF_UPGRADE_OLD_REF: ${{ inputs.old_ref || '349a1f4' }}
+      OAF_UPGRADE_OLD_REF: ${{ inputs.old_ref || 'd95de54' }}
       # The script's private directory (the root key among it) is $OAF_UPGRADE_TMP/oaf-upg-<project>,
       # so the backstop below can remove it by name.
 
