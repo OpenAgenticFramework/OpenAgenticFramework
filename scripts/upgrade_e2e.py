@@ -7,8 +7,8 @@ upgrade to N+1 with the next release's compose file, and prove the assistant sti
 
     python3 -I scripts/upgrade_e2e.py            # heavy: the runner host/the build host or the self-hosted runner
 
-N is the release.yaml at ``OAF_UPGRADE_OLD_REF`` (default: the 30 Nov 2026 release, the first one
-oaf-box#106's record of shipped platform packages covers); N+1 is this checkout's. The pair must
+N is the release.yaml at ``OAF_UPGRADE_OLD_REF`` (default: v2026.12.4, the first public
+release, whose images anyone can pull); N+1 is this checkout's. The pair must
 cross both the ``box`` piece and an engine image (``scripts/check_upgrade_pins.py``), or the run is
 NOT RUN: an upgrade that crossed neither proves nothing about #607.
 
@@ -62,8 +62,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from gate_admin import Api, GateError, project_objects, read_admin, read_stack_env, scrubbed_tail  # noqa: E402
 
-#: The 30 Nov 2026 release: box 69e08b9, where oaf-box#106's record starts (upgrade-rollback.md).
-OLD_REF = "349a1f4"
+#: v2026.12.4, the first public release: its images stay in the public registry. An earlier one (349a1f4)
+#: pinned an image that is not there, and every nightly stopped before the install.
+OLD_REF = "d95de54"
 PROJECT = re.compile(r"oaf-smoke-upg-[0-9]+(-[0-9]+)?")
 PATCH = ROOT / "tests" / "upgrade" / "first_run-root-key.patch"
 KEY_OPTION = "OAF_FIRSTRUN_PLATFORM_ROOT_KEY_FILE"
