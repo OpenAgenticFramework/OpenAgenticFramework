@@ -2110,4 +2110,4 @@ M08 amendments of this date, P4S-40). M1's part:
    invitation has one, so a code handed out before email was turned on keeps working. An invitation
    without a code gets the same refusal as a wrong code, and the five tries are unchanged.
 3. **A link cannot be shown again**, since only its hash is stored. For somebody already waiting, the
-   screen revokes the invitation and makes a new one.
+   screen makes a new invitation and then revokes the old one.
