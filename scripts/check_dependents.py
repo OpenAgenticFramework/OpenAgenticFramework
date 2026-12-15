@@ -50,7 +50,7 @@ ORG_IMAGE = re.compile(
 # image per line: a pattern would also rename an image nobody has decided about.
 IMAGE_REPOSITORY = {
     "oaf-engines-minimal": "oaf-engines",
-    "oaf-engines-engine-a": "oaf-engines",
+    "oaf-engines-opencode": "oaf-engines",
     "oaf-box-diagnostic": "oaf-box",
     # oaf-box's workflow box image, published by its release workflow (box-workflow piece).
     "oaf-workflow": "oaf-box",

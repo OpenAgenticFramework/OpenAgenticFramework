@@ -82,7 +82,7 @@ Nothing is built locally and nothing needs configuring. Then:
 
 Stop it, and delete the database volume, with `docker compose down -v`.
 
-`up` pulls the minimal engine's image and runs its `--self-test` (`pull-engines-minimal`). Engine A is opt-in, because its image is in a private registry: `docker compose --profile engine-a up -d` pulls it and runs its self-test (`pull-engines-engine-a`), and nothing depends on that one-shot, so a plain `up` works without registry access. The runner admits both engine images and the diagnostic image; without the profile, a run that names Engine A fails because its image is absent. The broker keeps its spend reservation journal in its own volume, `oaf-broker-journal`, mounted at `/var/lib/oaf-broker`, so a recreated broker keeps its in-flight reservations. `down -v` deletes it with the rest.
+`up` pulls both engine images, the minimal engine and the opencode coding engine, and runs each one's `--self-test` (`pull-engines-minimal`, `pull-engines-opencode`). The runner admits both engine images and the diagnostic image. The broker keeps its spend reservation journal in its own volume, `oaf-broker-journal`, mounted at `/var/lib/oaf-broker`, so a recreated broker keeps its in-flight reservations. `down -v` deletes it with the rest.
 
 The signed platform packages, `oaf/builtin` and `oaf/assistant`, are verified against `platform_root_fingerprint` in `release.yaml`; [What a plain install lacks](operations/install.md#what-a-plain-install-lacks) says how to confirm they installed.
 

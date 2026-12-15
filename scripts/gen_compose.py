@@ -125,13 +125,13 @@ REQUIRED_FIELDS = ("version", "image", "kernel")
 # release.yaml pins it, so `runner` adds no service until there is an image to pin, and neither
 # does `orchestrator`.
 #
-# The engine pieces (`engines-minimal`, `engines-engine-a`) are not long-running services. Each is
+# The engine pieces (`engines-minimal`, `engines-opencode`) are not long-running services. Each is
 # the image a run's BOX runs (M07 section 1, the thin slice's S7), started per run by the runner
 # and never by compose; what compose does with it is pull it, check it, and tell the two services
 # that need to know its reference (see `ENGINE_PIECES`).
 KNOWN_PIECES = (
     "postgres", "api", "runner", "orchestrator", "triggers", "engines-minimal",
-    "engines-engine-a", "box-diagnostic", "box-ingestion", "box-workflow", "runner-check", "ui",
+    "engines-opencode", "box-diagnostic", "box-ingestion", "box-workflow", "runner-check", "ui",
     "caddy",
 )
 REQUIRED_PIECES = ("postgres", "api", "ui")
@@ -195,20 +195,14 @@ RUNNER_CHECK_PIECE = "runner-check"
 
 # Engine piece -> the `engine_id` its image runs, in the release's descriptor file. The name is the
 # image's own (`oaf-engines-<name>`), because the piece regex admits no dot: `engines.minimal` is
-# how the plans spell the first, and Engine A (P3-5a, oaf-engines#24) is the coding CLI engine whose
-# descriptor id oaf-engines publishes as below.
-ENGINE_PIECES = {"engines-minimal": "minimal", "engines-engine-a": "engine_a.claude_code"}
-# Engine pieces whose pull is opt-in: piece -> the compose profile that pulls it. Engine A's image
-# stays in a private registry (it bundles a third-party coding CLI), so a default pull would make a
-# plain `docker compose up` fail for anybody without access to that registry, and with it every
-# service that waits on the runner. Its `pull-*` one-shot is emitted under this profile and NOTHING
-# depends on it, so `docker compose up` never names the image and
-# `docker compose --profile engine-a up -d` pulls and checks it. Engine A is not the default engine
-# (`minimal` is) and no screen offers it. The runner's allowlist and the engine descriptor still list
-# it, so a run that names Engine A on an install started without the profile fails on an absent
-# image rather than being refused up front.
-ENGINE_A_PROFILE = "engine-a"
-OPTIONAL_ENGINE_PROFILES = {"engines-engine-a": ENGINE_A_PROFILE}
+# how the plans spell the first. `engines-opencode` is the coding engine (Engine A, oaf-engines#21):
+# opencode in a public image, `oaf-engines-opencode`.
+ENGINE_PIECES = {"engines-minimal": "minimal", "engines-opencode": "engine_a.opencode"}
+# Engine pieces whose pull is opt-in: piece -> the compose profile that pulls it. An opt-in pull is
+# emitted under its profile and nothing depends on it, so a plain `docker compose up` never names
+# its image. None today: every engine image is public, so every install pulls and offers every
+# engine (glue#116, where a private engine was listed by an install that could not pull it).
+OPTIONAL_ENGINE_PROFILES: dict[str, str] = {}
 # The release's engine descriptor (M07 section 1; slice amendment S0-7): the `engines.json` the
 # publishing run of oaf-engines writes into an artifact, committed beside release.yaml unchanged.
 # Read by `load`, checked against the engine pins, and handed to the services that read it.

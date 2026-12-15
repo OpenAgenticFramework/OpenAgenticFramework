@@ -44,8 +44,7 @@ Later: [Upgrade and rollback](upgrade-rollback.md), [Backup and restore](backup-
   PostgreSQL and BusyBox images), and to the AI provider you will use.
 - **No account or credential to download anything.** The repository is public: `git clone` works
   without signing in to GitHub, and no SSH key or registry login is used.
-  The platform images in `ghcr.io/openagenticframework` are public and need no login. Engine A's
-  image is the exception: it is opt-in and not public (see [Start it](#start-it)).
+  The platform images in `ghcr.io/openagenticframework` are public and need no login.
 - **Two free ports** for the web UI and the API: 8080 and 8000 unless you choose others.
 - **Free address ranges.** Compose creates its two networks inside `172.28.0.0/16`
   (`172.28.0.0/24` and `172.28.1.0/24`), and the runner gives each agent run a network of its own
@@ -147,31 +146,23 @@ and the setup link) and the image pulls, and each service once the jobs it depen
 This is everything a plain `docker compose up -d` creates, read from `compose.yaml`:
 
 <!-- BEGIN compose services: generated from compose.yaml by scripts/gen_install_services.py; do not edit by hand -->
-- **Twelve one-shot jobs**, which run once and exit (`docker compose ps -a` shows each `Exited (0)`):
+- **Thirteen one-shot jobs**, which run once and exit (`docker compose ps -a` shows each `Exited (0)`):
   - setup: `secrets-init`, `bootstrap`, `first-boot`;
   - four migrations: `migrate-api`, `migrate-runner`, `migrate-orchestrator`, `migrate-triggers`;
-  - five image pulls, each fetching an image the runner starts boxes from and checking that it starts: `pull-engines-minimal`, `pull-box-diagnostic`, `pull-box-ingestion`, `pull-box-workflow`, `pull-runner-check`.
+  - six image pulls, each fetching an image the runner starts boxes from and checking that it starts: `pull-engines-minimal`, `pull-engines-opencode`, `pull-box-diagnostic`, `pull-box-ingestion`, `pull-box-workflow`, `pull-runner-check`.
 - **Fourteen services**, which keep running: `postgres`, `api`, `auth`, `api-internal`, `worker`, `sweeper`, `files-maintenance`, `runner`, `broker`, `orchestrator`, `orchestrator-worker`, `orchestrator-consumers`, `triggers`, `ui`.
-- **Not started by a plain `docker compose up -d`**, only when you enable one of its profiles: `triggers-smtp` (`--profile inbound-email`), `pull-engines-engine-a` (`--profile engine-a`), `caddy` (`--profile tls`).
+- **Not started by a plain `docker compose up -d`**, only when you enable one of its profiles: `triggers-smtp` (`--profile inbound-email`), `caddy` (`--profile tls`).
 
-Between them they use eleven distinct images, all pulled on the first `docker compose up -d`.
+Between them they use twelve distinct images, all pulled on the first `docker compose up -d`.
 <!-- END compose services -->
 
 The first start includes downloading the release images. Startup time depends on your network
 and whether Docker already has those images.
 
-Engine A is opt-in. Its image is in a private registry, so a plain `docker compose up -d` neither
-pulls it nor waits for it, and the install works without access to that registry. Engine A is not
-the default engine (`minimal` is) and no screen offers it. If you have read access to
-`ghcr.io/openagenticframework/oaf-engines-engine-a`, turn it on with:
-
-```bash
-docker compose --profile engine-a up -d
-```
-
-That runs `pull-engines-engine-a` once, which pulls the image and runs its self-test. Use `up -d`
-here rather than `up --wait`: nothing waits on that one-shot, so `--wait` reports its exit as a
-failure. Without the profile, a run that names Engine A fails because its image is absent.
+Two engines come with every install: `minimal`, the default, and the coding engine, which runs
+[opencode](https://opencode.ai) (MIT licence) in its own box. Both images are public and pulled
+on the first start. The coding engine uses the workspace's own model key, through the platform,
+and works with providers that speak the OpenAI chat format, such as OpenAI and OpenRouter.
 
 ## What a plain install lacks
 
@@ -241,8 +232,8 @@ It needs what [What the host needs](#what-the-host-needs) lists, plus `docker bu
    so no layer is reused from an earlier build on the machine) and pushes it there as `localhost:5000/<image>`, so
    every image has a digest: `oaf-api`, `oaf-ui`, `oaf-runner`, `oaf-orchestrator`, `oaf-triggers`,
    `oaf-engines-minimal` (and its `ingestion` target), `oaf-box-diagnostic`, `oaf-workflow` and
-   `oaf-box`. Engine A is left out, because it installs a third-party CLI; `OAF_SRC_ENGINE_A=1`
-   builds it too. PostgreSQL and BusyBox stay the public images `release.yaml` pins by digest;
+   `oaf-box`, plus `oaf-engines-opencode`, which installs opencode from the npm registry at the
+   version its Dockerfile pins. PostgreSQL and BusyBox stay the public images `release.yaml` pins by digest;
 4. makes a **platform root of your own**, signs `oaf/builtin` and `oaf/assistant` with it, and
    builds them into the api and workflow box images. The key exists only inside the one container
    that signs and is gone when it exits;
@@ -387,7 +378,7 @@ that shows anything but `Exited (0)` stopped everything after it; its log says w
 | `Pool overlaps` (when Compose creates its networks) | Another Docker network uses the platform's address ranges. Choose other subnets ([Settings](#settings), the `OAF_INTERNAL_SUBNET` row). |
 | An error about a volume `subpath`, or an unknown Compose key | Docker or Compose is older than the versions under [What the host needs](#what-the-host-needs). Upgrade Docker. |
 | `no matching manifest for linux/arm64` | The machine is ARM. The images are amd64 only; use an x86 machine. |
-| `denied`, `unauthorized` or `not found` when pulling an image | Engine A's image is not public: start without `--profile engine-a`. For any other image, check the address and your network, or [build everything from source](#build-everything-from-source). |
+| `denied`, `unauthorized` or `not found` when pulling an image | Check the address and your network, or [build everything from source](#build-everything-from-source). |
 | The UI loads on the server itself but not from your laptop, or sign-in fails with an origin or network error | The defaults assume you browse on the server at `localhost`. From another machine, set the four addresses to the one you browse to (below). |
 | The setup link does not open, or names `localhost` when you browse from another machine | Same cause. Fix the addresses, then get a new link with `oaf-admin setup-link` ([First sign-in](first-run.md#lost-or-expired-setup-link)). |
 | Setup's step 4 says `provider.unreachable` | A provider on a private address, or a host with IPv6 addresses only, needs an egress allowlist entry first: [Add an AI provider key](provider-key.md). Otherwise check the address and the host's outbound network. |

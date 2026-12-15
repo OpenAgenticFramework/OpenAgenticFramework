@@ -4,7 +4,7 @@
 
 # Phase 3 exit check 4, E4 (glue#79, plan Task 15): an engine A agent edits a file in its box and
 # returns it as an artifact. Runs oaf-engines' `test_engine_a_edits_file_and_saves_artifact` at the
-# commit release.yaml pins for `engines-engine-a`, with the coding CLI copied out of that piece's
+# commit release.yaml pins for `engines-opencode`, with the coding CLI copied out of that piece's
 # pinned image, and prints one line:
 #
 #   EXIT-LINE engine_a_edits_file_and_saves_artifact: PASS | FAIL -- <why> | NOT RUN -- <why>
@@ -18,7 +18,7 @@
 # is OAF_LIVE_PROVIDER, default openrouter like every other live gate here. Without the key the line
 # is NOT RUN. On demand only, never in CI. A run costs well under a cent on the low-cost test model.
 #
-# Needs git, uv, docker with ghcr.io read access, python3.
+# Needs git, uv, docker, python3. The image is public.
 # Everything it makes (a temporary directory, a stopped container) is removed on every exit path.
 set -u
 set -o pipefail
@@ -38,16 +38,16 @@ done
 [ -n "${OAF_LIVE_KEY:-}" ] || { out "NOT RUN -- no OAF_LIVE_KEY (the tenant test key)"; exit 1; }
 [ -n "${OAF_LIVE_MODEL:-}" ] || { out "NOT RUN -- no OAF_LIVE_MODEL"; exit 1; }
 case "${OAF_LIVE_PROVIDER:-openrouter}" in
-  openrouter) upstream=https://openrouter.ai/api ;;
-  anthropic) upstream=https://api.anthropic.com ;;
-  *) out "NOT RUN -- OAF_LIVE_PROVIDER ${OAF_LIVE_PROVIDER} has no Anthropic-protocol route"; exit 1 ;;
+  openrouter) upstream=https://openrouter.ai/api/v1 ;;
+  openai) upstream=https://api.openai.com/v1 ;;
+  *) out "NOT RUN -- OAF_LIVE_PROVIDER ${OAF_LIVE_PROVIDER} has no OpenAI chat route"; exit 1 ;;
 esac
 
 # The piece's commit and image, from release.yaml's own block for it.
 pin=$(python3 -I - release.yaml <<'EOF'
 import re, sys
 text = open(sys.argv[1]).read()
-block = re.search(r"^  engines-engine-a:\n((?:    .*\n|\s*\n)+)", text, re.M)
+block = re.search(r"^  engines-opencode:\n((?:    .*\n|\s*\n)+)", text, re.M)
 if not block:
     sys.exit(1)
 fields = dict(re.findall(r"^    (commit|image): (\S+)$", block.group(1), re.M))
@@ -56,7 +56,7 @@ if set(fields) != {"commit", "image"}:
 print(fields["commit"])
 print(fields["image"])
 EOF
-) || { out "NOT RUN -- release.yaml has no engines-engine-a commit and image"; exit 1; }
+) || { out "NOT RUN -- release.yaml has no engines-opencode commit and image"; exit 1; }
 commit=$(sed -n 1p <<<"$pin"); image=$(sed -n 2p <<<"$pin")
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/oaf-exit3-e4.XXXXXX") || { out "NOT RUN -- mktemp"; exit 1; }
@@ -80,7 +80,7 @@ cd "$work/src" || exit 1
 
 # The CLI the pinned image runs, and the version the adapter at this commit names.
 docker image inspect "$image" >/dev/null 2>&1 || "$TO" 600 docker pull -q "$image" >/dev/null \
-  || { out "NOT RUN -- could not pull $image (ghcr.io read access)"; exit 1; }
+  || { out "NOT RUN -- could not pull $image "; exit 1; }
 container=$(docker create "$image") || { out "NOT RUN -- could not create a container of $image"; exit 1; }
 # The program name and version come from the adapter at this commit, never from this script.
 names=$(uv run --no-sync python -c \

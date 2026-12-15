@@ -33,9 +33,6 @@
 #   OAF_SRC_REGISTRY_PORT  its port on 127.0.0.1 (default: 5000)
 #   OAF_SRC_NO_CACHE=1  build with --no-cache --pull, so no layer comes from an earlier build on
 #                       this host (one made with credentials, for instance)
-#   OAF_SRC_ENGINE_A=1  also build Engine A (oaf-engines images/engine-a). It installs a
-#                       third-party CLI under that vendor's licence, so it is off by default and
-#                       the release written leaves Engine A out.
 #   COMPOSE_PROJECT_NAME, OAF_UI_PORT, OAF_API_PORT and every other install setting are read by
 #   `docker compose` as on a normal install (install.md, Settings).
 #
@@ -131,11 +128,9 @@ build oaf-engines-minimal src "$SRC/oaf-engines" images/minimal/Dockerfile --tar
 ENGINES_MINIMAL=$DIGEST
 build oaf-engines-minimal ingestion "$SRC/oaf-engines" images/minimal/Dockerfile --target ingestion
 INGESTION=$DIGEST
-ENGINE_A=""
-if [ "${OAF_SRC_ENGINE_A:-0}" = 1 ]; then
-  build oaf-engines-engine-a src "$SRC/oaf-engines" images/engine-a/Dockerfile
-  ENGINE_A=$DIGEST
-fi
+# The coding engine: opencode (MIT) from the npm registry, at the version its Dockerfile pins.
+build oaf-engines-opencode src "$SRC/oaf-engines" images/engine-a/Dockerfile
+OPENCODE=$DIGEST
 build oaf-box-diagnostic src "$SRC/oaf-box" images/diagnostic/Dockerfile
 DIAGNOSTIC=$DIGEST
 
@@ -201,9 +196,9 @@ built=(
   "api=$API@$SRC/oaf-api" "ui=$UI@$SRC/oaf-ui" "runner=$IMG_runner@$SRC/oaf-runner"
   "orchestrator=$IMG_orchestrator@$SRC/oaf-orchestrator" "triggers=$IMG_triggers@$SRC/oaf-triggers"
   "engines-minimal=$ENGINES_MINIMAL@$SRC/oaf-engines" "box-ingestion=$INGESTION@$SRC/oaf-engines"
+  "engines-opencode=$OPENCODE@$SRC/oaf-engines"
   "box=@$SRC/oaf-box" "box-diagnostic=$DIAGNOSTIC@$SRC/oaf-box" "box-workflow=$WORKFLOW@$SRC/oaf-box"
 )
-[ -n "$ENGINE_A" ] && built+=("engines-engine-a=$ENGINE_A@$SRC/oaf-engines")
 python3 -I scripts/source_release.py --release release.yaml --out "$OUT" --root "$FP" \
   --engines-descriptor "$SRC/oaf-engines/src/oaf_engines/descriptors/engines.json" "${built[@]}" >/dev/null \
   || fail "writing the release file"

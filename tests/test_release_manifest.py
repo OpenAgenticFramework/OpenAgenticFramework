@@ -3105,7 +3105,7 @@ class KernelFloor(unittest.TestCase):
         # glue#77: Engine A beside the minimal engine. Each pinned engine image is pulled and
         # self-tested by its own one-shot, admitted by the runner, and named by the descriptor the
         # api reads, with the same digest in all three places. The runner waits on every engine
-        # pull except Engine A's, which is opt-in (see EngineAIsOptIn).
+        # pull (see OpencodeIsPulledByDefault).
         m = gen.load(str(ROOT / "release.yaml"))
         text = gen.render(m)
         s = services(text)
@@ -3117,12 +3117,7 @@ class KernelFloor(unittest.TestCase):
                 self.assertIn(f"    image: {image}\n", s[f"pull-{piece}"])
                 self.assertIn('    command: ["--self-test"]\n', s[f"pull-{piece}"])
                 waits = f"      pull-{piece}:\n        condition: service_completed_successfully\n"
-                # Engine A's pull is opt-in (profile `engine-a`, private image), so the runner must
-                # NOT wait on it; written out here rather than read from the generator.
-                if piece == "engines-engine-a":
-                    self.assertNotIn(waits, s["runner"])
-                else:
-                    self.assertIn(waits, s["runner"])
+                self.assertIn(waits, s["runner"])
                 self.assertIn(image, allowed)
                 entries = [e for e in m["engines"] if e["engine_id"] == engine_id]
                 self.assertTrue(entries)
@@ -4315,8 +4310,7 @@ def one_shots_and_waited_for(text: str) -> tuple[set[str], set[str]]:
     for name, block in services(text).items():
         lines = block.splitlines()
         # A one-shot under a profile is left out: a plain `up --wait` does not start it, so it is
-        # not the #259 shape. `pull-engines-engine-a` is the one today (opt-in, private image), and
-        # nothing may depend on it -- see EngineAIsOptIn.
+        # not the #259 shape. No engine pull is under a profile today (OpencodeIsPulledByDefault).
         if (any(_strip_c(line).rstrip() == ONE_SHOT for line in lines)
                 and not any(_strip_c(line).startswith("    profiles:") for line in lines)):
             one_shots.add(name)
@@ -4517,59 +4511,56 @@ class OneShotsAreWaitedFor(unittest.TestCase):
         self.assertEqual(one_shots_nobody_waits_for(rendered), set())
 
 
-class EngineAIsOptIn(unittest.TestCase):
-    """Engine A's image stays private, so a plain `docker compose up` must never pull it.
+class OpencodeIsPulledByDefault(unittest.TestCase):
+    """The coding engine's image is public, so every install pulls it and offers it (glue#116).
 
-    Who this is for: somebody installing from the public repositories with no access to the
-    private registry. Before this, `pull-engines-engine-a` was a default one-shot the runner
-    waited on, so that install's `up` failed at the pull and nothing that depends on the runner
-    started. The one-shot now sits under the `engine-a` profile and nothing depends on it.
+    Before this, Engine A's image was private and its pull sat under the `engine-a` profile, while
+    the api still listed the engine: an install without registry access offered an engine whose
+    image it could not pull. The piece is now `engines-opencode`, its image is public, and its pull
+    is a default one-shot the runner waits on, like the minimal engine's.
 
-    Read from the real release (`release.yaml` through `gen.load`), because the synthetic releases
-    in this file pin no Engine A at all and so could not fail this; and from the committed
-    compose.yaml, the file an operator actually runs.
+    Read from the real release and from the committed compose.yaml, the file an operator runs.
     """
 
-    PULL = "pull-engines-engine-a"
-    IMAGE = "ghcr.io/openagenticframework/oaf-engines-engine-a@"
+    PULL = "pull-engines-opencode"
+    IMAGE = "ghcr.io/openagenticframework/oaf-engines-opencode@"
+    OLD_IMAGE = "oaf-engines-engine-a"
 
     def texts(self):
         return (("generated from release.yaml", gen.render(gen.load(str(ROOT / "release.yaml")))),
                 ("committed compose.yaml", (ROOT / "compose.yaml").read_text(encoding="utf-8")))
 
-    def test_the_real_release_pins_engine_a(self):
-        # The floor: without the pin every assertion below would hold over nothing.
-        self.assertIn("engines-engine-a", gen.load(str(ROOT / "release.yaml"))["pieces"])
+    def test_the_real_release_pins_opencode(self):
+        m = gen.load(str(ROOT / "release.yaml"))
+        self.assertIn("engines-opencode", m["pieces"])
+        self.assertTrue(m["pieces"]["engines-opencode"]["image"].startswith(self.IMAGE))
+        self.assertEqual(gen.ENGINE_PIECES["engines-opencode"], "engine_a.opencode")
 
-    def test_no_default_service_pulls_the_engine_a_image(self):
-        for label, text in self.texts():
-            with self.subTest(source=label):
-                s = services(text)
-                default = {n: b for n, b in s.items() if "\n    profiles:" not in b}
-                self.assertIn("runner", default)
-                pulling = sorted(n for n, b in default.items()
-                                 if any(_strip_c(line).strip().startswith(f"image: {self.IMAGE}")
-                                        for line in b.splitlines()))
-                self.assertEqual(pulling, [])
-
-    def test_nothing_depends_on_the_engine_a_pull(self):
-        for label, text in self.texts():
-            with self.subTest(source=label):
-                dependants = sorted(n for n, b in services(text).items()
-                                    if any(_strip_c(line).rstrip() == f"      {self.PULL}:"
-                                           for line in b.splitlines()))
-                self.assertEqual(dependants, [])
-
-    def test_the_pull_exists_under_the_engine_a_profile(self):
+    def test_the_pull_has_no_profile(self):
         for label, text in self.texts():
             with self.subTest(source=label):
                 block = services(text)[self.PULL]
-                self.assertEqual(re.findall(r"(?m)^    profiles: (.*)$", block), ["[engine-a]"])
+                self.assertNotIn("\n    profiles:", block)
                 self.assertIn(f"    image: {self.IMAGE}", block)
                 self.assertIn('    command: ["--self-test"]', block)
 
+    def test_the_runner_waits_for_the_opencode_pull(self):
+        for label, text in self.texts():
+            with self.subTest(source=label):
+                self.assertIn(self.PULL, one_shots_and_waited_for(text)[1])
+                self.assertIn(f"      {self.PULL}:\n        condition: service_completed_successfully\n",
+                              services(text)["runner"])
+
+    def test_no_service_names_the_old_private_image(self):
+        self.assertEqual(gen.OPTIONAL_ENGINE_PROFILES, {})
+        m = gen.load(str(ROOT / "release.yaml"))
+        self.assertNotIn("engines-engine-a", m["pieces"])
+        for label, text in self.texts():
+            with self.subTest(source=label):
+                self.assertNotIn(self.OLD_IMAGE, text)
+                self.assertNotIn("profiles: [engine-a]", text)
+
     def test_the_minimal_engine_pull_is_still_default_and_waited_for(self):
-        # The control: the change is to Engine A alone, not to every engine pull.
         for label, text in self.texts():
             with self.subTest(source=label):
                 self.assertNotIn("\n    profiles:", services(text)["pull-engines-minimal"])

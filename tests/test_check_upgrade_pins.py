@@ -43,7 +43,7 @@ def commit(seed: str) -> str:
     return _hex(seed)[:40]
 
 
-def release(*, box: str = "a", minimal: str = "b", engine_a: str = "c", api: str = "d",
+def release(*, box: str = "a", minimal: str = "b", opencode: str = "c", api: str = "d",
             workflow: str | None = "e", diagnostic: str = "f") -> str:
     """A manifest in the shape release.yaml has, with each pin driven by one seed character."""
     text = (
@@ -58,8 +58,8 @@ def release(*, box: str = "a", minimal: str = "b", engine_a: str = "c", api: str
         f"    image: ghcr.io/openagenticframework/oaf-ui@{digest('1')}\n    kernel: none\n"
         f"  engines-minimal:\n    version: 0.4.0+{commit(minimal)[:7]}\n    commit: {commit(minimal)}\n"
         f"    image: ghcr.io/openagenticframework/oaf-engines-minimal@{digest(minimal)}\n    kernel: 0.8.0\n"
-        f"  engines-engine-a:\n    version: 0.1.0+{commit(engine_a)[:7]}\n    commit: {commit(engine_a)}\n"
-        f"    image: ghcr.io/openagenticframework/oaf-engines-engine-a@{digest(engine_a)}\n    kernel: 0.8.0\n"
+        f"  engines-opencode:\n    version: 0.1.0+{commit(opencode)[:7]}\n    commit: {commit(opencode)}\n"
+        f"    image: ghcr.io/openagenticframework/oaf-engines-opencode@{digest(opencode)}\n    kernel: 0.8.0\n"
         f"  box-diagnostic:\n    version: 0.1.0\n"
         f"    image: ghcr.io/openagenticframework/oaf-box-diagnostic@{digest(diagnostic)}\n    kernel: 0.8.0\n"
         f"  box:\n    version: 0.1.0+{commit(box)[:7]}\n    commit: {commit(box)}\n    kernel: 0.8.0\n"
@@ -87,8 +87,8 @@ class Changes(unittest.TestCase):
         found = up.changes(up.read(release(minimal="b")), up.read(release(minimal="z")))
         self.assertEqual(up.covers(found), {"engines"})
 
-    def test_engine_a_counts_as_an_engines_change_too(self):
-        found = up.changes(up.read(release(engine_a="c")), up.read(release(engine_a="z")))
+    def test_opencode_counts_as_an_engines_change_too(self):
+        found = up.changes(up.read(release(opencode="c")), up.read(release(opencode="z")))
         self.assertEqual(up.covers(found), {"engines"})
 
     def test_a_new_workflow_box_image_is_a_box_image_change(self):
@@ -235,7 +235,7 @@ def without(text: str, piece: str, field: str | None = None) -> str:
 class CannotCompare(unittest.TestCase):
     """What a manifest does not say is unknown: never "unchanged", never "changed"."""
 
-    OTHERS = ("engines-engine-a", "box-diagnostic", "box-workflow")
+    OTHERS = ("engines-opencode", "box-diagnostic", "box-workflow")
 
     def run_cli(self, frm: str, to: str, *args: str) -> subprocess.CompletedProcess:
         return Require.run_cli(self, frm, to, *args)

@@ -64,13 +64,11 @@ chmod 700 "$WORK"
 mkdir -p "$WORK/keys" "$WORK/xchg"
 TOPOLOGY="$WORK/topology.json"
 # The inbound-email listener (`triggers-smtp`, profile `inbound-email`) is a service hosts.yaml
-# places, on the triggers host: started like every other, on a host port picked below. Engine A's
-# pull (`pull-engines-engine-a`, profile `engine-a`, opt-in because its image is private) is placed
-# on the runner host and started the same way; this gate runs with registry access. The HTTPS front
+# places, on the triggers host: started like every other, on a host port picked below. The HTTPS front
 # door (`caddy`, profile `tls`) is placed on the api host, beside the only two services it dials,
 # and gets its 80 and 443 on host ports picked free below: with no OAF_PUBLIC_DOMAIN it serves
 # `localhost` with Caddy's internal CA, so it needs neither a public name nor port 80 reachable.
-files=(--project-directory . -f "$TOPOLOGY" -f e2e/first_run/compose.stub.yaml -f tests/fixtures/diag-sink/compose.yaml --profile e2e --profile inbound-email --profile engine-a --profile tls)
+files=(--project-directory . -f "$TOPOLOGY" -f e2e/first_run/compose.stub.yaml -f tests/fixtures/diag-sink/compose.yaml --profile e2e --profile inbound-email --profile tls)
 dc() { docker compose -p "$PROJECT" "${files[@]}" "$@"; }
 PROBE_PID=""
 results=()

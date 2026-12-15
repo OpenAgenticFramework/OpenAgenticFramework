@@ -249,7 +249,7 @@ class Bump(unittest.TestCase):
         # descriptor moves with it; this proposer does not move it yet, which is a follow-up.
         bumped = parse_manifest(new)
         descriptor = (ROOT / "engines.json").read_text()
-        for piece in ("engines-minimal", "engines-engine-a"):  # every engine pin moved
+        for piece in ("engines-minimal", "engines-opencode"):  # every engine pin moved
             descriptor = descriptor.replace(
                 parse_manifest(text)["pieces"][piece]["image"].rsplit("@", 1)[1], "sha256:" + "e" * 64)
         bumped["engines"] = read_descriptor(bumped, descriptor)
