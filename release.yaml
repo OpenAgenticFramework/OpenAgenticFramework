@@ -1291,9 +1291,9 @@ pieces:
     # speaks openai_chat only. Every install pulls it (glue#116). Replaces the private
     # `engines-engine-a` piece, which no install offered.
   orchestrator:
-    version: 0.0.1+672b5e0
-    commit: 672b5e09008098692b48118e93c784b9df2e3f55
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:4c47bd54574e6b07d822675295d3556dfebb5b52c748e0bd707781a91de41938
+    version: 0.0.1+bed2b11
+    commit: bed2b11a42684d6c09f50ecea7aa48abbe400231
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:5960c1965c51c5ce23f484c647e4961e9f4eb90e26544b27c5fe9b43d7962b97
     # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
     # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
     # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
