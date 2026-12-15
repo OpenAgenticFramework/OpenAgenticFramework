@@ -33,7 +33,7 @@ source = {{ git = "https://github.com/OpenAgenticFramework/oaf-kernel.git?rev={K
 """
 DESCRIPTOR = json.dumps({"engines": [
     {"engine_id": "minimal", "version": "0.4.0", "image_digest": "sha256:unset"},
-    {"engine_id": gen_compose.ENGINE_PIECES["engines-engine-a"], "version": "0.1.0",
+    {"engine_id": gen_compose.ENGINE_PIECES["engines-opencode"], "version": "0.1.0",
      "image_digest": "sha256:unset"},
 ]})
 
@@ -99,7 +99,7 @@ class SourceReleaseTest(unittest.TestCase):
         self.assertNotIn("image", m["pieces"]["box"])
         # Third-party pins kept; organization images this build did not make are absent.
         self.assertEqual(m["pieces"]["postgres"], committed["pieces"]["postgres"])
-        self.assertNotIn("engines-engine-a", m["pieces"])
+        self.assertNotIn("engines-opencode", m["pieces"])
         self.assertNotIn("runner", m["pieces"])
         for fields in m["pieces"].values():
             self.assertNotIn("ghcr.io/", fields.get("image", ""))

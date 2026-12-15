@@ -96,7 +96,7 @@ def classify(services: list[dict]) -> dict[str, list[dict]]:
         restart = s["restart"]
         if restart in ('"no"', "'no'"):
             if s["profiles"]:
-                # Not run by a plain `up -d` (Engine A's pull, whose image is private), so it is
+                # Not run by a plain `up -d` (an opt-in pull, see gen_compose.OPTIONAL_ENGINE_PROFILES), so it is
                 # listed with the other profiled services rather than counted as a job.
                 groups["profile"].append(s)
             elif s["name"].startswith("migrate-"):

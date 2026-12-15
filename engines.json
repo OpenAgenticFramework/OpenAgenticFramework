@@ -3,7 +3,7 @@
     {
       "engine_id": "minimal",
       "version": "0.1.0",
-      "image_digest": "sha256:38b7bd46fabc78d054ac00cecd59ead1a63b2983387eb4c60da89262a1c9635d",
+      "image_digest": "sha256:403052b50ca5b4f3ceedcc4ad240dd71a0f2ab907ea95e32c0b22176c62bc677",
       "optional_events": [
         "run.llm_call.completed"
       ],
@@ -20,7 +20,7 @@
     {
       "engine_id": "minimal",
       "version": "0.2.0",
-      "image_digest": "sha256:38b7bd46fabc78d054ac00cecd59ead1a63b2983387eb4c60da89262a1c9635d",
+      "image_digest": "sha256:403052b50ca5b4f3ceedcc4ad240dd71a0f2ab907ea95e32c0b22176c62bc677",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -40,7 +40,7 @@
     {
       "engine_id": "minimal",
       "version": "0.3.0",
-      "image_digest": "sha256:38b7bd46fabc78d054ac00cecd59ead1a63b2983387eb4c60da89262a1c9635d",
+      "image_digest": "sha256:403052b50ca5b4f3ceedcc4ad240dd71a0f2ab907ea95e32c0b22176c62bc677",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -61,7 +61,7 @@
     {
       "engine_id": "minimal",
       "version": "0.4.0",
-      "image_digest": "sha256:38b7bd46fabc78d054ac00cecd59ead1a63b2983387eb4c60da89262a1c9635d",
+      "image_digest": "sha256:403052b50ca5b4f3ceedcc4ad240dd71a0f2ab907ea95e32c0b22176c62bc677",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -84,7 +84,7 @@
     {
       "engine_id": "minimal",
       "version": "0.5.0",
-      "image_digest": "sha256:38b7bd46fabc78d054ac00cecd59ead1a63b2983387eb4c60da89262a1c9635d",
+      "image_digest": "sha256:403052b50ca5b4f3ceedcc4ad240dd71a0f2ab907ea95e32c0b22176c62bc677",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -106,9 +106,9 @@
       "needs_git_checkout": true
     },
     {
-      "engine_id": "engine_a.claude_code",
+      "engine_id": "engine_a.opencode",
       "version": "0.1.0",
-      "image_digest": "sha256:f77863b18539c3b2b31019a64ccf5e4b513ebe35b8aabdc197324f6d059018ea",
+      "image_digest": "sha256:0eeeee469f0325564525cf31874f676d3be5cfe95f44afd6bef23ae613681ebe",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -118,7 +118,7 @@
       "can_resume": false,
       "supported_settings": [],
       "supported_provider_protocols": [
-        "anthropic_messages"
+        "openai_chat"
       ],
       "needs_workspace": true,
       "needs_git_checkout": false

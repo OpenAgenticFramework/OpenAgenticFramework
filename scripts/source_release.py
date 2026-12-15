@@ -22,7 +22,7 @@ checkout and never from the committed release:
 
 Pieces this build does not make are copied from ``--release`` only when they are third-party
 images (``postgres``, ``runner-check``, pinned there by digest); any other piece of that release
-that was not built (Engine A by default) is left out, so nothing in the result points at an image
+that was not built is left out, so nothing in the result points at an image
 this host did not build. ``api`` keeps that release's ``entry_points``.
 
 ``DIR`` receives ``release.yaml`` and ``engines.json`` (the oaf-engines descriptor with the built

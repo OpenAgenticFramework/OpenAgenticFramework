@@ -350,14 +350,12 @@ WHOLE_VOLUME = {
 # Services that may hold no secret volume at all. A service in none of these three tables fails,
 # which is the point: the next one added is accounted for here or the check refuses it.
 # `pull-engines-minimal` is the one-shot that pulls the minimal engine's box image and runs its
-# self-test, with no network and no volume; it reads nothing. `pull-engines-engine-a` is the same
-# for Engine A's image (glue#77); it is under the `engine-a` profile (opt-in, the image is
-# private), so the resolved default document does not carry it, and its row is kept with its
-# sibling pulls. And `pull-box-diagnostic`, `pull-box-ingestion` and `pull-runner-check` for the diagnostic box image, the knowledge ingestion box image and the
+# self-test, with no network and no volume; it reads nothing. `pull-engines-opencode` is the same
+# for the coding engine's image. And `pull-box-diagnostic`, `pull-box-ingestion` and `pull-runner-check` for the diagnostic box image, the knowledge ingestion box image and the
 # runner check's test box (phase 2 Task 11). `pull-box-workflow` is the same for the workflow box
 # image (glue#506); its tmpfs carries nothing into the container.
 NO_SECRETS = (
-    "ui", "pull-engines-minimal", "pull-engines-engine-a", "pull-box-diagnostic",
+    "ui", "pull-engines-minimal", "pull-engines-opencode", "pull-box-diagnostic",
     "pull-box-ingestion", "pull-box-workflow", "pull-runner-check",
 )
 

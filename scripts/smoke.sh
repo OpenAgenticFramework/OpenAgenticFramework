@@ -106,9 +106,7 @@ if bad:
 # release.yaml is the source of image pins; compose.yaml is generated from it and must agree.
 # Read from compose.yaml alone: an override file (a test device) may swap images for local builds.
 # With every profile the file declares enabled: `config --images` leaves out a service under a
-# profile that is not enabled, and Engine A's image is named only by `pull-engines-engine-a`, which
-# is under the `engine-a` profile (opt-in, the image is private). The `up` below still runs without
-# it, which is the install a person without registry access gets.
+# profile that is not enabled, and an opt-in image may be named only by such a service.
 want=$(python3 -I scripts/gen_compose.py --images release.yaml 2>&1) || fail "release.yaml: $want"
 all_profiles=()
 for prof in $(sed -n 's/^    profiles: \[\(.*\)\]$/\1/p' compose.yaml | tr ',' '\n' | tr -d ' ' | sort -u); do

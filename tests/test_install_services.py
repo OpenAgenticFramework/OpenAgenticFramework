@@ -138,14 +138,14 @@ class TheGenerator(unittest.TestCase):
         self.assertNotIn("inbound-email, mail", out)
 
     def test_a_one_shot_under_a_profile_is_listed_apart_and_not_counted(self):
-        # Engine A's pull is opt-in (its image is private): a plain `up -d` neither runs it nor
-        # pulls its image, so it is not a job, not an image pull and not one of the images.
+        # A one-shot under a profile: a plain `up -d` neither runs it nor pulls its image, so it
+        # is not a job, not an image pull and not one of the images.
         opt = SMALL.replace("\nnetworks:", "  pull-y:\n    image: e@sha256:5\n"
-                                           "    profiles: [engine-a]\n    restart: \"no\"\n\nnetworks:")
+                                           "    profiles: [extra]\n    restart: \"no\"\n\nnetworks:")
         out = gen.render(opt)
         self.assertIn("- **Three one-shot jobs**", out)
         self.assertIn("  - one image pull, each fetching", out)
-        self.assertIn("`smtp` (`--profile inbound-email`), `pull-y` (`--profile engine-a`)", out)
+        self.assertIn("`smtp` (`--profile inbound-email`), `pull-y` (`--profile extra`)", out)
         self.assertIn("use four distinct images", out)
         self.assertNotIn("e@sha256:5", out)
 

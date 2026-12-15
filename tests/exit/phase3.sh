@@ -17,7 +17,7 @@
 #
 # Check 4, E4 (an engine A agent edits a file in its box and returns it as an artifact), runs after
 # the install, outside it: tests/exit/engine_a_live.sh runs oaf-engines' live test at the pinned
-# engines-engine-a commit with the CLI from that pinned image, and prints its own EXIT-LINE. It
+# engines-opencode commit with the CLI from that pinned image, and prints its own EXIT-LINE. It
 # needs the same OAF_LIVE_KEY and OAF_LIVE_MODEL; without them it is NOT RUN, which fails the run.
 # A selection (OAF_P3_CASES, exit 75) is not the gate, so E4 is not run after one.
 #

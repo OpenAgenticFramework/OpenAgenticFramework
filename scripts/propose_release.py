@@ -130,7 +130,7 @@ COMMIT_TAG = {
     "orchestrator": "sha-{}",
     "triggers": "sha-{}",
     "engines-minimal": "{}",
-    "engines-engine-a": "{}",
+    "engines-opencode": "{}",
     "box-diagnostic": "{}",
     "box-ingestion": "ingestion-{}",
 }
@@ -144,7 +144,7 @@ OWN_DISTRIBUTION = {
     "orchestrator": "oaf-orchestrator",
     "triggers": "oaf-triggers",
     "engines-minimal": "oaf-engines",
-    "engines-engine-a": "oaf-engines",
+    "engines-opencode": "oaf-engines",
     "box-ingestion": "oaf-engines",
     "box-diagnostic": "oaf-box",
 }

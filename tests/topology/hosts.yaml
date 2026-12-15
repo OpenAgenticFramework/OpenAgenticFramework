@@ -21,7 +21,7 @@ hosts:
   triggers:
     services: [triggers, triggers-smtp]
   runner:
-    services: [runner, broker, pull-engines-minimal, pull-engines-engine-a, pull-box-diagnostic, pull-box-ingestion, pull-box-workflow, pull-runner-check]
+    services: [runner, broker, pull-engines-minimal, pull-engines-opencode, pull-box-diagnostic, pull-box-ingestion, pull-box-workflow, pull-runner-check]
 
 # The address variables compose.yaml writes a service's fixed address with, and whose address each
 # is (ADR 0020 point 8: addresses come from the deployment).
