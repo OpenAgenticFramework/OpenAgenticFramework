@@ -26,6 +26,15 @@ die() { say "$*"; exit 1; }
 [ -f compose.yaml ] && [ -f release.yaml ] && [ -f scripts/gen_compose.py ] \
   || die "run this from the install folder (the one holding compose.yaml and release.yaml)"
 
+# A COMPOSE_FILE set by hand (an upgrade's compose.<ver>.yaml, an override list) is the operator's,
+# and add and remove would replace it, so they refuse until it is back to compose.local.yaml or gone.
+own_compose_file() {
+  local set
+  set=$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -1)
+  [ -z "$set" ] || [ "$set" = "$LOCAL" ] \
+    || die ".env sets COMPOSE_FILE=$set; ./oaf only manages COMPOSE_FILE=$LOCAL. Fold your file into the release or remove that line first"
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -49,21 +58,31 @@ commit() {
   local name
   for name in "$TOOLS" "$LOCAL" .env; do
     rm -f "$name.prev" "$name.absent"
-    if [ -e "$name" ]; then cp -p "$name" "$name.prev"; else : > "$name.absent"; fi
+    if [ -e "$name" ]; then cp -p "$name" "$name.prev" || return 1
+    else : > "$name.absent" || return 1; fi
   done
   for name in "$TOOLS" "$LOCAL" .env; do
-    if [ -e "$tmp/new-$name" ]; then mv "$tmp/new-$name" "$name"; else rm -f "$name"; fi
+    if [ -e "$tmp/new-$name" ]; then mv "$tmp/new-$name" "$name" || { restore; return 1; }
+    else rm -f "$name" || { restore; return 1; }; fi
   done
   if docker compose up -d "$@"; then
     rm -f "$TOOLS.prev" "$LOCAL.prev" .env.prev "$TOOLS.absent" "$LOCAL.absent" .env.absent
     return 0
   fi
-  for name in "$TOOLS" "$LOCAL" .env; do
-    if [ -e "$name.absent" ]; then rm -f "$name" "$name.absent"; else mv "$name.prev" "$name"; fi
-  done
+  restore
   say "docker compose up failed: the old files are put back; bringing the stack up on them"
   docker compose up -d "$@" || say "and that failed too: run docker compose up -d and read why"
   return 1
+}
+
+# Put back the files commit saved (*.prev), and remove the ones that did not exist (*.absent).
+restore() {
+  local name
+  for name in "$TOOLS" "$LOCAL" .env; do
+    if [ -e "$name.absent" ]; then rm -f "$name" "$name.absent"
+    elif [ -e "$name.prev" ]; then mv "$name.prev" "$name" || say "could not put back $name: $name.prev holds it"
+    fi
+  done
 }
 
 # .env with COMPOSE_FILE set to compose.local.yaml ($1 = yes) or removed ($1 = no).
@@ -128,6 +147,7 @@ build_tool() {
 
 add() {
   local arg=$1 settings=$tmp/coding-tool.yaml
+  own_compose_file
   engine_a
   if [ -f "$arg" ]; then cp "$arg" "$settings"
   else docker run --rm "$ENGINE_A" --print-coding-tool "$arg" > "$settings" \
@@ -153,12 +173,17 @@ add() {
 
 remove() {
   local name=${1%@*} version=
-  [ "$1" != "$name" ] && version=${1#*@}
+  if [ "$1" != "$name" ]; then
+    version=${1#*@}
+    [ -n "$version" ] || die "$1 names no version; give name or name@version"
+  fi
+  own_compose_file
   engine_a
   [ -e "$TOOLS" ] || die "$1 is not added"
   local code=0
   py scripts/coding_tool.py remove "$TOOLS" "$name" ${version:+"$version"} > "$tmp/new-$TOOLS" || code=$?
-  [ "$code" = 0 ] || die "$1 is not added"
+  [ "$code" = 4 ] && die "$1 is not added"
+  [ "$code" = 0 ] || die "could not read $TOOLS (exit $code); nothing was changed"
   new_compose
   commit --remove-orphans || die "$1 was not removed"
   echo "removed $1"
@@ -204,7 +229,8 @@ upgrade() {
   local live=compose.yaml
   [ -e "$LOCAL" ] && live=$LOCAL
   echo "  oaf-admin upgrade --compose $live --to-compose compose.$ver.yaml"
-  echo "and once it is done: mv coding-tools.$ver.json $TOOLS and set COMPOSE_FILE=compose.$ver.yaml"
+  echo "and once it is done: git checkout $tag; mv coding-tools.$ver.json $TOOLS;"
+  echo "  mv compose.$ver.yaml $LOCAL (.env keeps COMPOSE_FILE=$LOCAL)"
 }
 
 usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }

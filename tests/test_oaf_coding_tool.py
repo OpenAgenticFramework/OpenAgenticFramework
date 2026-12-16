@@ -210,6 +210,22 @@ class OafCodingToolTest(unittest.TestCase):
         self.assertIn("not added", done.stderr)
         self.assertEqual(self.install.ups(), [])
 
+    def test_a_compose_file_set_by_hand_is_refused_not_overwritten(self) -> None:
+        (self.install.dir / ".env").write_text("COMPOSE_FILE=compose.2026.12.22.yaml\n")
+        before = self.install.files()
+        done = self.add()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("COMPOSE_FILE", done.stderr)
+        self.assertEqual(self.install.files(), before)
+        self.assertEqual(self.install.ups(), [])
+
+    def test_remove_with_an_empty_version_is_refused(self) -> None:
+        self.assertEqual(self.add().returncode, 0)
+        before = self.install.files()
+        done = self.install.oaf("coding-tool", "remove", "qwen-code@")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.install.files(), before)
+
     def test_refuses_outside_the_install_folder(self) -> None:
         elsewhere = Path(self._tmp.name) / "elsewhere"
         elsewhere.mkdir()

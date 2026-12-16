@@ -44,5 +44,7 @@ another. So before an upgrade, run `./oaf coding-tool upgrade --to <tag>`. It re
 every added tool on the new release and writes `compose.<version>.yaml` and
 `coding-tools.<version>.json`. It changes nothing that is running. Then follow
 [Upgrade and rollback](upgrade-rollback.md) with that compose file, and when the upgrade is done,
-check out the tag, move `coding-tools.<version>.json` to `coding-tools.json`, and set
-`COMPOSE_FILE=compose.<version>.yaml` in `.env`.
+check out the tag, move `coding-tools.<version>.json` to `coding-tools.json` and
+`compose.<version>.yaml` to `compose.local.yaml`. `.env` keeps `COMPOSE_FILE=compose.local.yaml`.
+`./oaf` manages only that value of `COMPOSE_FILE`: if `.env` names another file, `add` and
+`remove` refuse rather than replace it.
