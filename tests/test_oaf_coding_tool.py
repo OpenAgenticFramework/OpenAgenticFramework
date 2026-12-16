@@ -41,7 +41,7 @@ if args[:1] == ["run"]:
         elif a == "--entrypoint":
             entry = args[i + 1]
             i += 2
-        elif a in ("--network", "--tmpfs", "-e", "--name", "-p", "--restart"):
+        elif a in ("--network", "--tmpfs", "-e", "--name", "-p", "--restart", "--user"):
             i += 2
         elif a.startswith("-"):
             i += 1
@@ -153,6 +153,11 @@ class OafCodingToolTest(unittest.TestCase):
         self.assertIn(b"OAF_HTTP_PORT=8080\n", files[".env"])
         calls = self.install.calls()
         self.assertEqual(calls[-1][:3], ["compose", "up", "-d"])
+        # The helper runs as this user: the scratch folder is 0700 and its files 0600.
+        pythons = [c for c in calls if "--entrypoint" in c and c[c.index("--entrypoint") + 1].endswith("python3")]
+        self.assertTrue(pythons)
+        for c in pythons:
+            self.assertEqual(c[c.index("--user") + 1], f"{os.getuid()}:{os.getgid()}")
         check = next(c for c in calls if "--check-coding-tool" in c)
         self.assertNotIn("none", check)
         self.assertIn("--read-only", check)

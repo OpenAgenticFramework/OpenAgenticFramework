@@ -40,7 +40,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Python, in a throwaway container: the install folder at /w (read-only), the scratch folder at /t.
 py() {
-  docker run --rm -v "$PWD:/w:ro" -v "$tmp:/t:ro" -w /w \
+  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/w:ro" -v "$tmp:/t:ro" -w /w \
     --entrypoint /usr/local/bin/python3 "$ENGINE_A" -I "$@"
 }
 
@@ -125,6 +125,13 @@ build_tool() {
     docker run -d --name "$REGISTRY" --restart unless-stopped \
       -v oaf-coding-tools-registry:/var/lib/registry -p "127.0.0.1:$PORT:5000" "$REGISTRY_IMAGE" >/dev/null \
       || die "the local registry did not start; nothing was added"
+    # A registry just started takes a moment before it answers; a push before then is reset.
+    local i
+    for i in $(seq 1 30); do
+      curl -fsS -o /dev/null "http://127.0.0.1:$PORT/v2/" && break
+      [ "$i" = 30 ] && die "the local registry did not answer on 127.0.0.1:$PORT; nothing was added"
+      sleep 1
+    done
   fi
   local ref="localhost:$PORT/oaf-coding-tool-$name:$version"
   docker tag "$local_tag" "$ref"
