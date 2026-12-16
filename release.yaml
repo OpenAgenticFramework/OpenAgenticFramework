@@ -1823,9 +1823,9 @@ pieces:
     # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
     # image installs.
   box-ingestion:
-    version: 0.5.0+5990ec4
-    commit: 5990ec430311521a6f350cf5be0ca7dfbd665642
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:29e1c5bb2c4e0b22a05a68e1377cb53725fac09404e9a80b4a641c0514c95e63
+    version: 0.5.0+cce067f
+    commit: cce067f085bbf5479b273c42ea182cf5d1cb0d47
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:d31069b2d008d7078c09a5390aaeab5b6a4f026e35b92a70192eaeffe7c80a30
     # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
     # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
