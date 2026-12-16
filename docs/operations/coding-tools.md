@@ -29,10 +29,12 @@ The check runs the real tool against a scripted model, with no key, on a private
 
 In a run the tool gets only the run's own short-lived token for the step gate. It never sees a
 provider key. Pick the provider when you make the agent; the picker offers only providers that
-speak the tool's protocol.
+speak the tool's protocol. OpenRouter speaks only the OpenAI format, so Claude Code needs an
+Anthropic key.
 
-Removing a tool keeps its image in the registry, so adding it back is quick. Agents still set to
-a removed tool fail with `engine.not_found` until you move them to another engine.
+Removing a tool keeps its image in the registry, so adding it back is quick. A version already
+published keeps running on the release it was published with, the tool included. Publishing an
+agent still set to a removed tool fails with `engine.not_found` until you move it to another engine.
 
 Limits: tool images live in the registry on 127.0.0.1, so a runner on another machine cannot pull
 them. Added tools work with release installs, not from-source ones.
