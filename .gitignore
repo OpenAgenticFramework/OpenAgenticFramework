@@ -87,3 +87,10 @@ __pycache__/
 
 # Brainstorming mockups
 .superpowers/
+
+# ./oaf coding-tool: an install's added tools and the files it keeps while it swaps them in
+coding-tools.json
+compose.local.yaml
+compose.*.yaml
+*.prev
+*.absent

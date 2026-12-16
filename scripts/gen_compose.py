@@ -602,12 +602,99 @@ def _descriptor_json(engines: list[dict]) -> str:
     return json.dumps({"engines": engines}, separators=(", ", ": "), ensure_ascii=True)
 
 
-def load(path: str) -> dict:
+# An install's added coding tools (`./oaf coding-tool`): the operator file beside compose.yaml,
+# untracked, read only with `--coding-tools`. Each tool is one more engine piece, pulled, checked
+# and allowed like the release's own, with its image in the install's own registry on 127.0.0.1.
+# Its image was built FROM the release's engine-a image (`engines-opencode`): a tool built on
+# another release runs that release's engine code, so it is refused until it is rebuilt.
+CODING_TOOLS_FILE = "coding-tools.json"
+ENGINE_A_PIECE = "engines-opencode"
+CODING_TOOL_IMAGE = re.compile(
+    r"localhost:[0-9]{1,5}/oaf-coding-tool-[a-z0-9-]+@sha256:[0-9a-f]{64}"
+)
+CODING_TOOL_NAME = re.compile(r"[a-z][a-z0-9-]{1,40}")
+
+
+def _coding_tool_piece(name: str, version: str) -> str:
+    return f"coding-tool-{name}-{version.replace('.', '-')}"
+
+
+def read_coding_tools(manifest: dict, text: str) -> list[dict]:
+    """The added tools of ``text`` (``CODING_TOOLS_FILE``), each as ``{piece, image, entry}``
+    with ``entry`` its descriptor pointing at its image, or ``ManifestError``."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ManifestError(f"{CODING_TOOLS_FILE}: not JSON ({exc})") from None
+    tools = data.get("tools") if isinstance(data, dict) else None
+    if not isinstance(tools, list) or not all(isinstance(t, dict) for t in tools):
+        raise ManifestError(f'{CODING_TOOLS_FILE}: expected {{"tools": [{{...}}, ...]}}')
+    engine_a = manifest["pieces"].get(ENGINE_A_PIECE, {}).get("image")
+    if tools and not engine_a:
+        raise ManifestError(f"{CODING_TOOLS_FILE}: this release pins no {ENGINE_A_PIECE} to build on")
+    built_in = set(ENGINE_PIECES.values())
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for tool in tools:
+        name = tool.get("name")
+        entry = tool.get("descriptor")
+        if not isinstance(name, str) or not CODING_TOOL_NAME.fullmatch(name):
+            raise ManifestError(f"{CODING_TOOLS_FILE}: a tool has no valid name: {name!r}")
+        if not isinstance(entry, dict):
+            raise ManifestError(f"{CODING_TOOLS_FILE}: {name} has no descriptor")
+        engine_id, version = entry.get("engine_id"), entry.get("version")
+        if engine_id in built_in:
+            raise ManifestError(
+                f"{CODING_TOOLS_FILE}: {name} names {engine_id!r}, which is a built-in engine"
+            )
+        if engine_id != "engine_a." + name.replace("-", "_"):
+            raise ManifestError(f"{CODING_TOOLS_FILE}: {name} names engine {engine_id!r}")
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise ManifestError(f"{CODING_TOOLS_FILE}: {name} has no valid version: {version!r}")
+        if (engine_id, version) in seen:
+            raise ManifestError(f"{CODING_TOOLS_FILE}: {name} {version} is listed twice")
+        seen.add((engine_id, version))
+        piece = _coding_tool_piece(name, version)
+        if tool.get("piece") != piece:
+            raise ManifestError(f"{CODING_TOOLS_FILE}: {name} {version} must be piece {piece}")
+        image = tool.get("image")
+        if not isinstance(image, str) or not CODING_TOOL_IMAGE.fullmatch(image):
+            raise ManifestError(
+                f"{CODING_TOOLS_FILE}: {name}'s image {image!r} is not in the local registry "
+                "(localhost:PORT/oaf-coding-tool-NAME@sha256:...)"
+            )
+        if entry.get("image_digest") != _digest_of(image):
+            raise ManifestError(
+                f"{CODING_TOOLS_FILE}: {name}'s descriptor has image_digest "
+                f"{entry.get('image_digest')!r} and its image is {_digest_of(image)}"
+            )
+        if tool.get("built_on") != engine_a:
+            built = str(tool.get("built_on"))
+            raise ManifestError(
+                f"{CODING_TOOLS_FILE}: {name} {version} was built on {built.rsplit('@', 1)[-1]} "
+                f"and this release's engine-a is {_digest_of(engine_a)}; run "
+                "`./oaf coding-tool upgrade --to <tag>` to rebuild it"
+            )
+        out.append({"piece": piece, "image": image, "entry": {**entry, "image_digest": image}})
+    if out:
+        rendered = _descriptor_json([t["entry"] for t in out])
+        bad = sorted({c for c in rendered if c in "'\\$" or not c.isprintable()})
+        if bad:
+            raise ManifestError(f"{CODING_TOOLS_FILE}: holds {bad!r}, which compose cannot carry")
+    return out
+
+
+def load(path: str, coding_tools: str | None = None) -> dict:
     manifest = parse_manifest(Path(path).read_text())
     check_pieces(manifest)
     if any(name in manifest["pieces"] for name in ENGINE_PIECES):
         descriptor = Path(path).parent / ENGINES_FILE
         manifest["engines"] = read_descriptor(manifest, descriptor.read_text())
+    if coding_tools is not None:
+        tools = read_coding_tools(manifest, Path(coding_tools).read_text())
+        if tools:
+            manifest["coding_tools"] = [{"piece": t["piece"], "image": t["image"]} for t in tools]
+            manifest["engines"] = [*manifest.get("engines", []), *(t["entry"] for t in tools)]
     return manifest
 
 
@@ -2206,6 +2293,9 @@ def _outward_residents(lines: list[str]) -> str:
 def render(manifest: dict) -> str:
     p = manifest["pieces"]
     img = {name: piece["image"] for name, piece in p.items() if name not in LIBRARY_PIECES}
+    # The install's added coding tools (`load(coding_tools=...)`), engine pieces like the rest.
+    added = tuple(manifest.get("coding_tools", ()))
+    img.update({tool["piece"]: tool["image"] for tool in added})
     running = entry_points(manifest)
     # The services that hold a service token, which is also where a release running a reader
     # without the writer is refused.
@@ -2253,6 +2343,7 @@ def render(manifest: dict) -> str:
     # `engines.json`; a manifest that reached here without it is refused rather than emitted with
     # no descriptor, which would leave publishing answering `engine.not_found`.
     engine_pieces = tuple(name for name in ENGINE_PIECES if name in p)
+    engine_pieces += tuple(tool["piece"] for tool in added)
     if engine_pieces and "engines" not in manifest:
         raise ManifestError(
             f"{', '.join(engine_pieces)} pinned but no {ENGINES_FILE} was read; load the release "
@@ -2590,11 +2681,19 @@ def main(argv: list[str]) -> int:
     want_images = "--images" in args
     if want_images:
         args.remove("--images")
+    coding_tools = None
+    if "--coding-tools" in args:
+        at = args.index("--coding-tools")
+        if at + 1 >= len(args):
+            args = []
+        else:
+            coding_tools = args[at + 1]
+            del args[at : at + 2]
     if len(args) != 1:
-        print("usage: gen_compose.py [--images] release.yaml", file=sys.stderr)
+        print("usage: gen_compose.py [--images] [--coding-tools FILE] release.yaml", file=sys.stderr)
         return 2
     try:
-        manifest = load(args[0])
+        manifest = load(args[0], coding_tools)
     except (ManifestError, OSError) as exc:
         print(f"gen_compose: {args[0]}: {exc}", file=sys.stderr)
         return 1
