@@ -867,9 +867,9 @@ pieces:
     # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
     # emitted as the service `broker` beside every runner.
   engines-minimal:
-    version: 0.5.0+5990ec4
-    commit: 5990ec430311521a6f350cf5be0ca7dfbd665642
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:403052b50ca5b4f3ceedcc4ad240dd71a0f2ab907ea95e32c0b22176c62bc677
+    version: 0.5.0+cce067f
+    commit: cce067f085bbf5479b273c42ea182cf5d1cb0d47
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:f29eb9d505584d3a74be3a46e852ecc55e671b824730dbf0e3611a2ffa946880
     # oaf-engines at d6208ad: kernel 8f3d201, which knows a frozen version's release_generation, so a run spec carrying it loads (OpenAgenticFramework#101, oaf-engines#33). box unchanged at f14ccc1, the code the signed packages were built from. Images run 48655619095; digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
@@ -1282,9 +1282,9 @@ pieces:
     # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
     # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
   engines-opencode:
-    version: 0.5.0+5990ec4
-    commit: 5990ec430311521a6f350cf5be0ca7dfbd665642
-    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:0eeeee469f0325564525cf31874f676d3be5cfe95f44afd6bef23ae613681ebe
+    version: 0.5.0+cce067f
+    commit: cce067f085bbf5479b273c42ea182cf5d1cb0d47
+    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:32df3d3bf7cfa5c785d32f7c56e4ad1f6075109f5586ab71f92eae384517cace
     kernel: 0.8.0+00a73e284e33898c34d19d7c573a7197c1ab13bc
     # The coding engine (Engine A, oaf-engines#21): opencode (MIT) in a public image, built by the
     # same Images run as engines-minimal. Its descriptor entry is engine_a.opencode 0.1.0, which
