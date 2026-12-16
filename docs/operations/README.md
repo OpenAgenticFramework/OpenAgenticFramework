@@ -34,6 +34,7 @@ Then, to look after the install:
 - [Backup and restore](backup-restore.md): where the maintenance commands run, the maintenance
   session on a Compose install, taking a backup, restoring it, and the restore drill.
 - [Upgrade and rollback](upgrade-rollback.md): checking an upgrade on a copy of the data, upgrading,
+- [Coding tools](coding-tools.md): adding Qwen Code or Claude Code as an engine with `./oaf coding-tool`.
   and rolling back.
 - [Remove the install](install.md#remove-the-install), [troubleshooting](install.md#troubleshooting)
   and [where to report a problem](install.md#report-a-problem) are on the install page.

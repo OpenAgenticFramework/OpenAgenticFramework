@@ -116,6 +116,11 @@ git show <new release tag>:compose.yaml > compose.<new version>.yaml
 NEW_API_IMAGE=$(docker compose -f compose.<new version>.yaml config --images | grep '/oaf-api@' | sort -u)
 ```
 
+If you added coding tools ([Coding tools](coding-tools.md)), make the new file with
+`./oaf coding-tool upgrade --to <new release tag>` instead of `git show`. It rebuilds each tool on
+the new release and writes `compose.<new version>.yaml` with the tools in it. A file made with
+`git show` has no tools in it, so agents on them would stop with `engine.not_found`.
+
 ## Run the new release's bootstrap first
 
 Before `upgrade-check`, run the new release's `bootstrap` service on the running install, from the

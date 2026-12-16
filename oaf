@@ -4,6 +4,8 @@
 #   ./oaf coding-tool add <name|settings.yaml>   build, check and add an ACP coding tool
 #   ./oaf coding-tool list                       the added tools
 #   ./oaf coding-tool remove <name>[@version]    take a tool away (its image stays, for rollback)
+#   ./oaf coding-tool upgrade --to <tag>         rebuild every added tool on <tag>'s engine-a and
+#                                                write compose.<ver>.yaml for oaf-admin upgrade
 #
 # The host needs git, curl and Docker. Any Python runs in a throwaway container from the release's
 # engine-a image. An added tool lives in untracked files next to compose.yaml: coding-tools.json
@@ -85,26 +87,17 @@ new_compose() {
   fi
 }
 
-add() {
-  local arg=$1 settings=$tmp/coding-tool.yaml
-  engine_a
-  if [ -f "$arg" ]; then cp "$arg" "$settings"
-  else docker run --rm "$ENGINE_A" --print-coding-tool "$arg" > "$settings" \
-    || die "the engine-a image knows no coding tool named $arg"; fi
-  local name version package platform
+# Build the tool $1 describes on engine-a image $2, push it to the local registry and check it.
+# Sets IMAGE (its digest reference) and writes $tmp/descriptor.json; dies on any failure.
+build_tool() {
+  local settings=$1 base=$2 name version package platform
   name=$(field name "$settings"); version=$(field version "$settings")
   package=$(field package "$settings"); platform=$(field platform_package "$settings")
-  [ -n "$name" ] && [ -n "$version" ] && [ -n "$package" ] || die "$arg names no name, version or package"
-  if [ -e "$TOOLS" ] && py scripts/coding_tool.py has "$TOOLS" "$name" "$version"; then
-    echo "$name $version is already added"
-    return 0
-  fi
-
-  docker run --rm --entrypoint cat "$ENGINE_A" /opt/oaf/coding-tool/Dockerfile > "$tmp/Dockerfile" \
+  docker run --rm --entrypoint cat "$base" /opt/oaf/coding-tool/Dockerfile > "$tmp/Dockerfile" \
     || die "the engine-a image carries no coding tool recipe; upgrade to a release that does"
-  say "building $name $version on $ENGINE_A"
+  say "building $name $version on $base"
   local local_tag="oaf-coding-tool-$name:$version"
-  docker build -f "$tmp/Dockerfile" --build-arg BASE_IMAGE="$ENGINE_A" \
+  docker build -f "$tmp/Dockerfile" --build-arg BASE_IMAGE="$base" \
     --build-arg TOOL_PACKAGE="$package" --build-arg TOOL_VERSION="$version" \
     --build-arg TOOL_PLATFORM_PACKAGE="$platform" -t "$local_tag" "$tmp" >&2 \
     || die "the $name image did not build; nothing was added"
@@ -117,27 +110,45 @@ add() {
   local ref="localhost:$PORT/oaf-coding-tool-$name:$version"
   docker tag "$local_tag" "$ref"
   docker push "$ref" >&2 || die "the push to the local registry failed; nothing was added"
-  local image
-  image=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
+  IMAGE=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
     | grep "^localhost:$PORT/oaf-coding-tool-$name@sha256:" | head -1)
-  [ -n "$image" ] || die "the pushed image has no digest; nothing was added"
+  [ -n "$IMAGE" ] || die "the pushed image has no digest; nothing was added"
 
   # An ordinary private network, not --internal: with no route out a connection fails at once and
   # leaves nothing for the check to see. The check holds no credential.
   docker network inspect "$CHECK_NET" >/dev/null 2>&1 \
     || docker network create "$CHECK_NET" >/dev/null
   say "checking $name $version"
-  docker run --rm --network "$CHECK_NET" --read-only --tmpfs /tmp "$image" --check-coding-tool \
+  docker run --rm --network "$CHECK_NET" --read-only --tmpfs /tmp "$IMAGE" --check-coding-tool \
     || die "$name $version failed its check; nothing was added"
-  docker run --rm "$image" --print-coding-tool-descriptor > "$tmp/descriptor.json" \
+  docker run --rm "$IMAGE" --print-coding-tool-descriptor > "$tmp/descriptor.json" \
     || die "$name $version printed no descriptor; nothing was added"
 
+}
+
+add() {
+  local arg=$1 settings=$tmp/coding-tool.yaml
+  engine_a
+  if [ -f "$arg" ]; then cp "$arg" "$settings"
+  else docker run --rm "$ENGINE_A" --print-coding-tool "$arg" > "$settings" \
+    || die "the engine-a image knows no coding tool named $arg"; fi
+  local name version
+  name=$(field name "$settings"); version=$(field version "$settings")
+  [ -n "$name" ] && [ -n "$version" ] && [ -n "$(field package "$settings")" ] \
+    || die "$arg names no name, version or package"
+  if [ -e "$TOOLS" ] && py scripts/coding_tool.py has "$TOOLS" "$name" "$version"; then
+    echo "$name $version is already added"
+    return 0
+  fi
+
+  build_tool "$settings" "$ENGINE_A"
+
   if [ -e "$TOOLS" ]; then cp "$TOOLS" "$tmp/old-$TOOLS"; else echo '{"tools": []}' > "$tmp/old-$TOOLS"; fi
-  py scripts/coding_tool.py add "/t/old-$TOOLS" "$name" "$image" "$ENGINE_A" /t/descriptor.json \
+  py scripts/coding_tool.py add "/t/old-$TOOLS" "$name" "$IMAGE" "$ENGINE_A" /t/descriptor.json \
     > "$tmp/new-$TOOLS" || die "could not write the tool list; nothing was added"
   new_compose
   commit || die "$name $version was not added"
-  echo "added $name $version ($image)"
+  echo "added $name $version ($IMAGE)"
 }
 
 remove() {
@@ -159,12 +170,50 @@ list() {
   py scripts/coding_tool.py list "$TOOLS"
 }
 
-usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+upgrade() {
+  local tag=$1 ver=${1#v} next=$tmp/next
+  [ -e "$TOOLS" ] || die "no coding tool is added; make compose.$ver.yaml with git show as usual"
+  mkdir -p "$next/scripts"
+  for f in release.yaml engines.json scripts/gen_compose.py scripts/coding_tool.py; do
+    git show "$tag:$f" > "$next/$f" 2>/dev/null || die "$tag has no $f (fetch the tag first)"
+  done
+  engine_a
+  local current=$ENGINE_A
+  ENGINE_A=$(sed -n '/^  engines-opencode:/,/^  [a-z]/s/^    image: *//p' "$next/release.yaml" | head -1)
+  [ -n "$ENGINE_A" ] || die "$tag pins no engines-opencode image"
+  docker run --rm --entrypoint cat "$ENGINE_A" /opt/oaf/coding-tool/Dockerfile >/dev/null \
+    || die "$tag's engine-a carries no coding tool recipe, so its tools cannot be rebuilt"
+  echo '{"tools": []}' > "$tmp/new-$TOOLS"
+  local name version
+  # Each tool is rebuilt from the settings file $tag's engine-a knows by its name.
+  ENGINE_A=$current py scripts/coding_tool.py list "$TOOLS" > "$tmp/listed"
+  while read -r name version _; do
+    docker run --rm "$ENGINE_A" --print-coding-tool "$name" > "$tmp/coding-tool.yaml" \
+      || die "$tag knows no coding tool named $name: remove it before the upgrade, add it after"
+    build_tool "$tmp/coding-tool.yaml" "$ENGINE_A"
+    cp "$tmp/new-$TOOLS" "$tmp/old-$TOOLS"
+    py /t/next/scripts/coding_tool.py add "/t/old-$TOOLS" "$name" "$IMAGE" "$ENGINE_A" \
+      /t/descriptor.json > "$tmp/new-$TOOLS" || die "could not write the tool list"
+    echo "rebuilt $name on $tag ($IMAGE)"
+  done < "$tmp/listed"
+  py /t/next/scripts/gen_compose.py --coding-tools "/t/new-$TOOLS" /t/next/release.yaml \
+    > "$tmp/compose.$ver.yaml" || die "$tag's compose generator refused the tools"
+  mv "$tmp/compose.$ver.yaml" "compose.$ver.yaml"
+  mv "$tmp/new-$TOOLS" "coding-tools.$ver.json"
+  echo "wrote compose.$ver.yaml and coding-tools.$ver.json. Next, as in upgrade-rollback.md:"
+  local live=compose.yaml
+  [ -e "$LOCAL" ] && live=$LOCAL
+  echo "  oaf-admin upgrade --compose $live --to-compose compose.$ver.yaml"
+  echo "and once it is done: mv coding-tools.$ver.json $TOOLS and set COMPOSE_FILE=compose.$ver.yaml"
+}
+
+usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 [ "${1:-}" = coding-tool ] || usage
 case "${2:-}" in
   add) [ $# -eq 3 ] || usage; add "$3" ;;
   remove) [ $# -eq 3 ] || usage; remove "$3" ;;
   list) [ $# -eq 2 ] || usage; list ;;
+  upgrade) [ $# -eq 4 ] && [ "$3" = --to ] || usage; upgrade "$4" ;;
   *) usage ;;
 esac

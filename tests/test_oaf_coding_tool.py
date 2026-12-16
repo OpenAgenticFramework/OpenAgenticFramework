@@ -219,5 +219,56 @@ class OafCodingToolTest(unittest.TestCase):
         self.assertEqual(self.install.calls(), [])
 
 
+class OafUpgradeTest(unittest.TestCase):
+    """`upgrade --to TAG` rebuilds every added tool on TAG's engine-a and writes only new files."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.install = Install(Path(self._tmp.name))
+        d = self.install.dir
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(d)]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "release.yaml", "engines.json", "compose.yaml", "oaf",
+                        "scripts"], check=True)
+        subprocess.run([*git, "commit", "-qm", "base"], check=True)
+        self.old = Path(ROOT / "release.yaml").read_text()
+        old_digest = next(x for x in self.old.split("oaf-engines-opencode@sha256:")[1:])[:64]
+        self.new_digest = "9" * 64
+        for name in ("release.yaml", "engines.json"):
+            text = (d / name).read_text().replace(old_digest, self.new_digest)
+            (d / name).write_text(text)
+        subprocess.run([*git, "commit", "-qam", "next"], check=True)
+        subprocess.run([*git, "tag", "v2099.1.1"], check=True)
+        subprocess.run([*git, "checkout", "-q", "HEAD~1"], check=True)
+        for name in ("release.yaml", "engines.json"):
+            self.assertNotIn(self.new_digest, (d / name).read_text())
+        done = self.install.oaf("coding-tool", "add", "qwen-code")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.install.reset_log()
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_upgrade_rebuilds_every_tool_on_the_new_engine_a(self) -> None:
+        done = self.install.oaf("coding-tool", "upgrade", "--to", "v2099.1.1")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        builds = [c for c in self.install.calls() if c[:1] == ["build"]]
+        self.assertEqual(len(builds), 1)
+        self.assertTrue(any(self.new_digest in a for a in builds[0]), builds[0])
+        compose = (self.install.dir / "compose.2099.1.1.yaml").read_text()
+        self.assertIn("pull-coding-tool-qwen-code-0-30-0:", compose)
+        self.assertIn(self.new_digest, compose)
+        tools = json.loads((self.install.dir / "coding-tools.2099.1.1.json").read_text())
+        self.assertTrue(tools["tools"][0]["built_on"].endswith(self.new_digest))
+
+    def test_upgrade_writes_only_the_new_compose(self) -> None:
+        before = self.install.files()
+        done = self.install.oaf("coding-tool", "upgrade", "--to", "v2099.1.1")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.install.files(), before)
+        self.assertEqual(self.install.ups(), [])
+        self.assertIn("oaf-admin upgrade", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
