@@ -475,7 +475,7 @@ class AgentSlice(test_first_run.FirstRun):
             status, version = self._api("GET", f"/v1/agents/{agent_id}/versions/1")
             self.assertEqual(status, 200, f"GET /v1/agents/{agent_id}/versions/1: {status} {self._code(version)}")
             definition = version.get("definition") or {}
-            self.assertEqual((definition.get("model") or {}).get("model_name"), "stub-1", definition)
+            self.assertEqual(((definition.get("model") or {}).get("model") or {}).get("model_name"), "stub-1", definition)
             self.assertIs((definition.get("memory") or {}).get("conversation"), True, definition)
 
         with self.step(page, "ask in Chat, and open the run without a reload"):
