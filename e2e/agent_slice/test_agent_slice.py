@@ -19,10 +19,11 @@ same screens to Home, and then does what the demo does:
      stub's entry, since the allowlist is written whole;
   2. add the provider "Stub" (`openai_compatible`, key `sk-PLANTED-slice`) and pass its live test;
   3. as a person would on the redesigned UI (oaf-ui, glue#161): Settings > Models, "New agents use"
-     stub-1 (Stub); on `/agents`, New agent, Blank, Create draft; on the agent page, Edit > AI & Tools,
-     turn on "Remember earlier turns of a conversation" (the switch lives there, beside the engine
-     that has to declare it, not in the Memory section, which lists notes and threads); Publish --
-     version 1, with conversation memory, as the API then reads it;
+     stub-1 (Stub); on `/agents`, New agent, Blank, Create draft; on the agent page, Edit >
+     Configuration, write its Instructions (a blank draft has none, and gets no system turn), then
+     Edit > AI & Tools, turn on "Remember earlier turns of a conversation" (the switch lives there,
+     beside the engine that has to declare it, not in the Memory section, which lists notes and
+     threads); Publish -- version 1, with both, as the API then reads it;
   4. in the Chat panel, ask "What is 2+2?" and follow "Open the run" while the turn is in flight, to
      `/runs/run_...` without a reload;
   5. watch the badge reach succeeded in the same document, every state it showed (the chat turn's
@@ -108,6 +109,7 @@ RUN_TERMINAL = ("succeeded", "failed", "cancelled", "timed_out")
 # conversation memory (oaf-ui EngineSettings.tsx, `agents.profile.conversation_memory`).
 AGENT_NAME = "Slice agent"
 MEMORY_SWITCH = "Remember earlier turns of a conversation"
+INSTRUCTIONS = "Answer the question you are asked."
 # The run page's Steps for a run that called its model once and answered (oaf-ui runSteps.ts).
 RUN_STEPS = ("Preparing", "Thinking", "Answered")
 
@@ -455,7 +457,11 @@ class AgentSlice(test_first_run.FirstRun):
             expect(page).to_have_url(re.compile(r"/agents/[A-Za-z0-9_-]+\?tab=edit"))
             agent_id = urlparse(page.url).path.rsplit("/", 1)[1]
 
-        with self.step(page, "Edit: turn conversation memory on"):
+        with self.step(page, "Edit: instructions, and conversation memory on"):
+            # A blank draft has no prompt, and an agent with none is sent no system turn (oaf-engines
+            # minimal/prompt.py): the stub's record below reads the system turn first.
+            page.get_by_role("tab", name="Configuration", exact=True).click()
+            page.get_by_role("textbox", name="Instructions", exact=True).fill(INSTRUCTIONS)
             page.get_by_role("tab", name="AI & Tools").click()
             remember = page.get_by_label(MEMORY_SWITCH)
             expect(remember).not_to_be_checked()
@@ -477,6 +483,7 @@ class AgentSlice(test_first_run.FirstRun):
             definition = version.get("definition") or {}
             self.assertEqual(((definition.get("model") or {}).get("model") or {}).get("model_name"), "stub-1", definition)
             self.assertIs((definition.get("memory") or {}).get("conversation"), True, definition)
+            self.assertEqual((definition.get("configuration") or {}).get("prompt"), INSTRUCTIONS, definition)
 
         with self.step(page, "ask in Chat, and open the run without a reload"):
             # Recorded in the page, for the reason oaf-ui's own runs.spec.ts gives: asserting each
