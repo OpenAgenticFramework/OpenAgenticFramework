@@ -582,7 +582,8 @@ regex: ^oaf[skrdjal]_ten_[0-9a-f]{32}_[0-9a-f]{64}$     (106 characters, ASCII, 
    membership role, so a recipient who lost the role or left the tenant since the link was sent is
    refused (design 6.13: "the platform checks that person may answer before accepting"). `run`: only actions whose
    `run_scope` the run's `run_scopes` row satisfies (a bound connection, a pinned child, its own run's
-   events and files, its own thread's memory and its own agent's knowledge search, ruling R13), never
+   events and files and the files of a child run it awaited (M18 rule 7, amended 2026-12-16,
+   OpenAgenticFramework#37), its own thread's memory and its own agent's knowledge search, ruling R13), never
    anything else (6.1). **The assistant's run** (`on_behalf_of_user_id` set, ruling R12) is also
    admitted to the operations in `allowed_operations`, evaluated with steps 2–4 **for that user**, so the
    user's permissions are the ceiling; it can never answer its own pending actions (M9 refuses a `run`
