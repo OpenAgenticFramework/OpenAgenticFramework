@@ -1154,7 +1154,12 @@ may carry `exception_type`: the class name of the exception the code raised (`Ke
 `json.JSONDecodeError`), never its message or traceback; at most 128 characters matching
 `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`. It is omitted otherwise, and for every other code.
 It is optional, and reaches `run.step.failed` in its `error`; a reader that finds the key absent or failing
-the same check treats it as absent. The kernel holds the check as `STEP_EXCEPTION_TYPE_PATTERN`,
+the same check treats it as absent. *Producer rule:* code can define an exception class under any name, a
+secret included, so a producer sends the name only for a built-in class or a short list of standard-library
+classes verified by class identity, never by name. A user-defined or third-party class is reported by its
+first verified base (`ParseError(ValueError)` is sent as `ValueError`); when no base verifies, the key is
+omitted. Consumers must still validate: the pattern is a shape check and does not prove the name was
+verified. The kernel holds the check as `STEP_EXCEPTION_TYPE_PATTERN`,
 `STEP_EXCEPTION_TYPE_MAX_LENGTH`, `is_step_exception_type` and `step_exception_type`.
 
 ### The internal-operation declaration (`OrchestratorInternalV1`)
@@ -3240,7 +3245,8 @@ raised without its message or traceback, which must not travel.
 
 1. **`StepError.details.exception_type`** on a `step.code_error`: the exception class name only, at most
    128 characters matching `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, omitted otherwise and for
-   every other code (section 2 *Code error details*). Additive and optional; no operation, event or error
-   code changes.
-2. **What must be added.** `oaf-box`: send it on a code step's failure when the class name passes the
-   check. `oaf-api` and `oaf-ui`: read it from `run.step.failed`'s `error.details` with the same check.
+   every other code (section 2 *Code error details*). A producer sends it only for a built-in or
+   verified standard-library class, and reports any other class by its first verified base. Additive and
+   optional; no operation, event or error code changes.
+2. **What must be added.** `oaf-box`: send it on a code step's failure under that producer rule.
+   `oaf-api` and `oaf-ui`: read it from `run.step.failed`'s `error.details` with the same check.
