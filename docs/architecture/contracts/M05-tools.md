@@ -2085,3 +2085,19 @@ Two services that need only a key: SerpApi for Google search and yt2txt for YouT
 4. **The tests** are `GET /account.json` and `GET /v1/account`. Neither uses a search or a video.
 5. **Tools**, in `oaf/builtin` 0.1.7, all `read`: `serpapi.search`, `yt2txt.transcribe` and
    `yt2txt.get_transcript`. What they return comes from outside, so it marks a run as untrusted.
+
+## Amendments (2026-12-17, OpenAgenticFramework#55)
+
+`web.fetch` returns a page's links, so an agent can open the pages a list points to.
+
+1. **`links`.** A list of `{text, url}` in page order, for each `<a href>` outside a script, style,
+   template, svg or noscript block. `url` is absolute: resolved against the page's `<base href>`, if
+   any, and the URL the page was finally read from after redirects. Only `http` and `https`, without
+   the fragment, each URL once with its first text. At most 500; `truncated` is also true when more
+   were found. Text is whitespace-collapsed and cut at 200 characters; a URL over 2,048 characters is
+   left out. An answer that is not HTML has `links: []`.
+2. **Versions.** `web.fetch` schema version 2, in `oaf/builtin` 0.1.8. `text` and every other field
+   are unchanged (`url` is still the URL given). A version pinned to `web.fetch` 1 keeps it; moving
+   that version to a newer release generation is refused for `web.fetch@1` until the agent is
+   republished, as for any retired schema version.
+3. **Repositories.** `oaf-box` only. No kernel, API or broker change.
