@@ -1072,7 +1072,7 @@ class StepError(BaseModel):
                   "step.output_too_large", "step.file_unreadable"]
     message: str                              # platform text; never data in a summary-only run
     item_index: int | None                    # None for all_items mode
-    details: dict[str, Any] = {}
+    details: dict[str, Any] = {}              # step.code_error: `exception_type` (*Code error details*)
 
 class StepResult(BaseModel):
     status: Literal["succeeded", "failed", "limit_hit"]
@@ -1148,6 +1148,14 @@ content.
 | `step.output_too_large` | The output is too large; return a file instead. | La salida es demasiado grande; devuelve un archivo en su lugar. |
 | `step.file_unreadable` | A file this step needs could not be read. | No se pudo leer un archivo que este paso necesita. |
 | `step.agent_message_missing` | The agent step got no message: its incoming connection must map one into `task`. | El paso del agente no recibió ningún mensaje: su conexión de entrada debe asignar uno a `task`. |
+
+**Code error details** (amended 2026-12-17, oaf-kernel#52). On a `step.code_error`, `StepError.details`
+may carry `exception_type`: the class name of the exception the code raised (`KeyError`, or dotted like
+`json.JSONDecodeError`), never its message or traceback; at most 128 characters matching
+`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`. It is omitted otherwise, and for every other code.
+It is optional, and reaches `run.step.failed` in its `error`; a reader that finds the key absent or failing
+the same check treats it as absent. The kernel holds the check as `STEP_EXCEPTION_TYPE_PATTERN`,
+`STEP_EXCEPTION_TYPE_MAX_LENGTH`, `is_step_exception_type` and `step_exception_type`.
 
 ### The internal-operation declaration (`OrchestratorInternalV1`)
 
@@ -3225,3 +3233,14 @@ An agent node's output item named the child run's files as bare `{file_id}` entr
 4. **A workflow run's own `file_ids`** (section 4: the files the run made) never list an awaited child's
    files, though its final items may carry them.
 
+## Amendments (2026-12-17, oaf-kernel#52)
+
+A failed code step said only `step.code_error`, so a person could not tell which exception their code
+raised without its message or traceback, which must not travel.
+
+1. **`StepError.details.exception_type`** on a `step.code_error`: the exception class name only, at most
+   128 characters matching `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, omitted otherwise and for
+   every other code (section 2 *Code error details*). Additive and optional; no operation, event or error
+   code changes.
+2. **What must be added.** `oaf-box`: send it on a code step's failure when the class name passes the
+   check. `oaf-api` and `oaf-ui`: read it from `run.step.failed`'s `error.details` with the same check.
