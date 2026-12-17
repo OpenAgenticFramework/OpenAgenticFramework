@@ -3214,10 +3214,14 @@ An agent node's output item named the child run's files as bare `{file_id}` entr
 `oaf.read_file`.
 
 1. **At a succeeded run's end** M9 looks up each file its output's `file_ids` names, with M18's internal
-   `get_file` under the run's own credential, before the terminal write and while that credential is
-   live. The output gains `files`, one `FileRef` per id, in order. A lookup that fails is logged and the output is written as the engine sent it.
-2. **The agent node's item** carries the child output's `files`. A child output with `file_ids` and no
-   `files` gives `{"$file": <id>}` per file, which `oaf.read_file` still reads.
+   `get_file` under the run's own credential, before the heartbeat stops and so while the lease and the
+   credential are held. One bound (10 s) covers every file. The output gains `files`, one `FileRef` per
+   file that is stored and the run's own, in order. A file M18 refuses or that is not stored is left out
+   and logged, the rest keep their references, and nothing here fails the run.
+2. **The agent node's item** lists every file of the child's `file_ids`, in order: its `FileRef` when the
+   run end recorded one, else `{"$file": <id>}`, which `oaf.read_file` still reads.
 3. The parent's box reads those files with its own run token: M18 rule 7 lets a run read the files of a
    child run it awaited (M18 *Amendments (2026-12-16, OpenAgenticFramework#37)*).
+4. **A workflow run's own `file_ids`** (section 4: the files the run made) never list an awaited child's
+   files, though its final items may carry them.
 
