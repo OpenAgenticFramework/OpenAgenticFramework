@@ -1071,7 +1071,7 @@ request like that one works at its first test run.**
    | `trigger.watcher`, `source` `http_poll` or a connector | `{item: <open object>, watcher: {source, item_key}}` |
    | `trigger.schedule` | `{slot}` (`string`, RFC 3339) |
    | `trigger.email` | M11's `InboundEmailRunInput`, from the kernel model |
-   | `agent.published`, `agent.quick` | `{answer, data, files, run}`: `answer` `string` or `null`, `data` open, `files` an array, `run` `string` |
+   | `agent.published`, `agent.quick` | `{answer, data, files, run}`: `answer` `string` or `null`, `data` open, `files` an array of `FileRef` (amended 2026-12-16, OpenAgenticFramework#37), `run` `string` |
    | `logic.subworkflow`, `awaited = false` | `{run}` |
    | every other kind | `null` in this version (follow-up: `trigger.manual`/`api`/`workflow` from `input_schema`, `data.map` from its mapping's keys) |
 

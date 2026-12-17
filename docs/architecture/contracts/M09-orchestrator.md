@@ -1828,7 +1828,8 @@ Design 6.8 rules, made exact at phase 4 start (2026-11-18, glue#81). Each rule c
 - **Agent nodes** start one awaited child run (`ParentLink(run_id, awaited=True, node_id)`) per item whose
   mapped `task` gives a message, and fail the others `step.agent_message_missing` (amended 2026-11-27,
   OpenAgenticFramework#534),
-  with the node's `thread_key` when set (P4S-10); output item exactly `{answer, data, files, run}`. A quick
+  with the node's `thread_key` when set (P4S-10); output item exactly `{answer, data, files, run}`, with
+  `files` the child's files as `FileRef`s (amended 2026-12-16, OpenAgenticFramework#37). A quick
   agent's runs are `DefinitionRef(kind="quick_agent", id=<workflow>, version=<version>, node_id=<node>)`
   (or the test snapshot's id). A failed child is a failed item for the node's `on_error`.
 - **Sub-workflows:** a child run of the pinned version, awaited (output = the child's output items) or
@@ -3205,3 +3206,18 @@ the images of stored older generations, so the read can move to where the run is
    generation (*Amendments (2026-12-09, OpenAgenticFramework#34)*). Ruling **U6-12**.
 2. **Section 7 gains** `test_generations_in_use_names_a_waiting_runs_generation_and_not_a_finished_runs`.
 3. **What must be added.** `oaf-orchestrator`: the operation and the section 7 name with 0 skipped.
+
+## Amendments (2026-12-16, OpenAgenticFramework#37)
+
+An agent node's output item named the child run's files as bare `{file_id}` entries, which are not
+`FileRef`s, so a box step after the node could not read a stored answer or an artifact with
+`oaf.read_file`.
+
+1. **At a succeeded run's end** M9 looks up each file its output's `file_ids` names, with M18's internal
+   `get_file` under the run's own credential, before the terminal write and while that credential is
+   live. The output gains `files`, one `FileRef` per id, in order. A lookup that fails is logged and the output is written as the engine sent it.
+2. **The agent node's item** carries the child output's `files`. A child output with `file_ids` and no
+   `files` gives `{"$file": <id>}` per file, which `oaf.read_file` still reads.
+3. The parent's box reads those files with its own run token: M18 rule 7 lets a run read the files of a
+   child run it awaited (M18 *Amendments (2026-12-16, OpenAgenticFramework#37)*).
+

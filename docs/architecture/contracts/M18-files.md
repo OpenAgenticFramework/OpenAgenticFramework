@@ -296,7 +296,8 @@ is the one exception, reachable only from `purge_deleted_tenants`.
    presigned bucket URLs** (A1).
 7. **Boxes** reach files only through the API with the run token; they never hold a storage
    credential (ADR 0006, ADR 0014 *Runner*). A run credential may create files only for its own run and
-   read files of its own run and of the owners its version pins.
+   read files of its own run, of the owners its version pins, and of a child run it awaited (amended
+   2026-12-16, OpenAgenticFramework#37). It writes, pins and deletes only its own run's files.
 
 ## 3. Public API
 
@@ -659,3 +660,26 @@ from a `run` credential only (`request.validation` otherwise). The executor send
 
 The key is metadata, never a secret and never part of an object key. `create_run_file` (section 2
 *Internal operations*) takes none: a snapshot is not a ledgered write.
+
+## Amendments (2026-12-16, OpenAgenticFramework#37)
+
+A workflow's agent node starts an awaited child run per item, and the child's answer, when too large for
+an event, or its artifact is a file of the child. A box step after the node runs under the workflow run's
+credential, and rule 7 let a run read only its own run's files, so the step was refused.
+
+**A run reads the files of a child run it awaited.** Rule 7 gains one owner: a run whose parent is the
+caller's run and which that run awaited (M09 `Run.parent_run_id` and `Run.awaited`), as M9 answers
+`get_run` under the caller's credential (M09 section 3 `getRun`: a run reads its own awaited children).
+It covers reads only: `getFile`, `listFiles`, `createDownloadLink` and `open_file`. Creating, upload
+links, pinning, deleting and retention stay on the caller's own run's files. Not covered, each
+`file.not_found` (or `file.owner_not_found` for a listing): a child the run did not await, a grandchild,
+another run's child, any run of another tenant (the wall, rule 1). A child reads nothing of its parent's.
+
+**The internal listener is unchanged.** `get_file` and `issue_download_link` in section 2 *Internal
+operations* stay on the caller's own run (their rule 1), so a child's files are read through the public
+API with the run token, never through the listener.
+
+M01 needs no new rule: a `run` credential's `own_run` scope already admits a run target whose
+`Target.parents` names the caller's run (M01 *How `authorize` decides*, step 1), and M18 decides the
+child itself, from M9's answer.
+
