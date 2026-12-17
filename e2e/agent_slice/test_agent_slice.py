@@ -18,13 +18,19 @@ same screens to Home, and then does what the demo does:
      model list) and `provider` (the run's call through the broker), alongside the first-run
      stub's entry, since the allowlist is written whole;
   2. add the provider "Stub" (`openai_compatible`, key `sk-PLANTED-slice`) and pass its live test;
-  3. on `/agents/new`, "Try an agent": provider Stub, model stub-1, Create and publish -- version 1
-     (slice 3 moved the form there from `/agents`, and an agent made here has conversation memory);
-  4. ask "What is 2+2?" and land on `/runs/run_...` without a reload;
-  5. watch the badge reach succeeded in the same document, every state it showed in lifecycle
-     order (the UI shows the status each poll returns, so a run claimed before the first poll
-     never shows queued: the badge is not where the order is proved);
-  6. read `STUB-ANSWER: What is 2+2?` in the Answer panel and the steps in the timeline;
+  3. as a person would on the redesigned UI (oaf-ui, glue#161): Settings > Models, "New agents use"
+     stub-1 (Stub); on `/agents`, New agent, Blank, Create draft; on the agent page, Edit > AI & Tools,
+     turn on "Remember earlier turns of a conversation" (the switch lives there, beside the engine
+     that has to declare it, not in the Memory section, which lists notes and threads); Publish --
+     version 1, with conversation memory, as the API then reads it;
+  4. in the Chat panel, ask "What is 2+2?" and follow "Open the run" while the turn is in flight, to
+     `/runs/run_...` without a reload;
+  5. watch the badge reach succeeded in the same document, every state it showed (the chat turn's
+     badge, then the run page's) in lifecycle order (the UI shows the status each poll returns, so a
+     run claimed before the first poll never shows queued: the badge is not where the order is
+     proved); the run is of Published v1;
+  6. read `STUB-ANSWER: What is 2+2?` in the Answer section and Preparing, Thinking and Answered in
+     its Steps;
   7. reload and read the same final state;
   8. and outside the browser: the run reads `succeeded` through the API, its stored lifecycle
      events are queued, started and succeeded in that order, and the stub counted the chat call as
@@ -32,8 +38,9 @@ same screens to Home, and then does what the demo does:
 
 Then slice 3's chat (S39; plan 2026-11-12-slices-3-4.md, section 1, the slice 3 demo):
 
-  9. the run page links to its agent; the agent page opens with conversation memory on;
- 10. in the Chat panel, "My name is Ana", then "What is my name?": both answers appear, and the
+  9. the run page links to its agent; its Chat opens on the conversation the first question
+     started (a published version without conversation memory has no conversations to pick);
+ 10. after New chat, "My name is Ana", then "What is my name?": both answers appear, and the
      second names the first turn, because the model stub answers with every earlier user turn of
      the request it got;
  11. the stub's record of the requests (`GET /stub/chats`) is the evidence, not the screen: the
@@ -97,6 +104,12 @@ ASSISTANT_MODEL = "stub-assistant-tool"
 ASSISTANT_PREFIX = "ASSISTANT-TOOL-RAN: "
 ASSISTANT_TIMEOUT_S = 300
 RUN_TERMINAL = ("succeeded", "failed", "cancelled", "timed_out")
+# The agent the slice makes through the New agent dialog, and the draft setting that gives it
+# conversation memory (oaf-ui EngineSettings.tsx, `agents.profile.conversation_memory`).
+AGENT_NAME = "Slice agent"
+MEMORY_SWITCH = "Remember earlier turns of a conversation"
+# The run page's Steps for a run that called its model once and answered (oaf-ui runSteps.ts).
+RUN_STEPS = ("Preparing", "Thinking", "Answered")
 
 
 def _assistant_text(turns: object) -> str | None:
@@ -143,8 +156,8 @@ class AgentSlice(test_first_run.FirstRun):
                 expect.set_options(timeout=STEP_TIMEOUT_MS)
                 page.on("request", self._watch_bearer)
                 self._drive(page)  # setup, to Home, signed in
-                run_id = self._ask(page)
-                agent_id, chat_runs = self._chat(page, run_id)
+                run_id, created = self._ask(page)
+                agent_id, chat_runs = self._chat(page, run_id, created)
             finally:
                 browser.close()
 
@@ -168,7 +181,7 @@ class AgentSlice(test_first_run.FirstRun):
             self.assertLessEqual(counts["refused"]["models"], counts["authorized"]["models"], counts)
         with self.subTest("the second chat request carried the first turn"):
             chats = self._stub_chats()
-            # The try-an-agent run and the two chat turns, in that order, and nothing else.
+            # The first question's run and the two chat turns, in that order, and nothing else.
             self.assertEqual(len(chats), 3, chats)
             first, second = chats[1]["messages"], chats[2]["messages"]
             self.assertEqual([m["role"] for m in first], ["system", "user"], first)
@@ -286,24 +299,37 @@ class AgentSlice(test_first_run.FirstRun):
                 return items
         raise AssertionError(f"thread {thread_id}: more than 20 pages of messages")
 
-    def _chat(self, page: Page, try_run: str) -> tuple[str, list[str]]:
+    def _chat(self, page: Page, try_run: str, created: str) -> tuple[str, list[str]]:
         """Slice 3: the agent page, two turns that remember, a reload, and the runs list. Returns
         the agent and its two chat runs, the first turn's first."""
-        turns = page.get_by_role("list", name="Conversation history").locator("li[data-role]")
+        chat = page.get_by_role("region", name="Chat")
+        turns = chat.get_by_role("list", name="Conversation history").locator("li[data-role]")
 
-        with self.step(page, "the run page links to its agent"):
+        with self.step(page, "the run page links to its agent, which keeps conversations"):
             page.get_by_test_id("run-agent-link").click()
-            expect(page.get_by_role("region", name="Chat")).to_be_visible()
+            expect(chat).to_be_visible()
             path = urlparse(page.url).path
             self.assertRegex(path, r"^/agents/[A-Za-z0-9_-]+$")
             agent_id = path.rsplit("/", 1)[1]
-            expect(page.get_by_test_id("agent-memory")).to_have_text("On")
+            self.assertEqual(agent_id, created)
+            # The conversation picker is the published Chat that keeps threads; a version without
+            # conversation memory gets the one-message-one-run chat instead, with no picker.
+            expect(chat.get_by_role("combobox", name="Conversation", exact=True)).to_be_visible()
+            # It opens on the newest conversation, the one the first question started.
+            expect(turns).to_have_count(2)
+            expect(turns.nth(1)).to_contain_text(ANSWER)
+
+        with self.step(page, "start a new chat"):
+            # The two turns are a conversation of their own, so the model's record of them carries
+            # nothing of the first question.
+            chat.get_by_role("button", name="New chat", exact=True).click()
+            expect(turns).to_have_count(0)
 
         seen = {try_run}
         for n, (question, answer) in enumerate(((FIRST_TURN, FIRST_ANSWER), (SECOND_TURN, SECOND_ANSWER)), 1):
             with self.step(page, f"chat turn {n}: {question}"):
-                page.get_by_label("Your message").fill(question)
-                page.get_by_role("button", name="Send").click()
+                chat.get_by_label("Your message").fill(question)
+                chat.get_by_role("button", name="Send", exact=True).click()
                 # The API's account first, so a failure says which layer lost the turn: the run,
                 # the request the model got, the thread's stored messages, or the screen.
                 run = self._new_run(agent_id, seen)
@@ -338,7 +364,7 @@ class AgentSlice(test_first_run.FirstRun):
                                         (FIRST_TURN, FIRST_ANSWER, SECOND_TURN, SECOND_ANSWER)])
 
         with self.step(page, "the runs list shows both chat runs"):
-            # The agent's runs but the try-an-agent one, each read whole to tell the turns apart (a
+            # The agent's runs but the first question's, each read whole to tell the turns apart (a
             # run's summary in the list carries no input).
             ids = [r["id"] for r in self._agent_runs(agent_id) if r["id"] != try_run]
             self.assertEqual(len(ids), 2, ids)
@@ -382,7 +408,7 @@ class AgentSlice(test_first_run.FirstRun):
             after = f"{items[-1]['epoch']}.{items[-1]['seq']}"
         raise AssertionError(f"run {run_id}: more than 50 pages of events")
 
-    def _ask(self, page: Page) -> str:
+    def _ask(self, page: Page) -> tuple[str, str]:
         with self.step(page, "admit the model stub through the operator egress allowlist"):
             status, tenant = self._api("GET", "/v1/tenant")
             self.assertEqual(status, 200, f"GET /v1/tenant: {status} {self._code(tenant)}")
@@ -407,36 +433,76 @@ class AgentSlice(test_first_run.FirstRun):
             status, body = self._api("POST", f"/v1/providers/{provider['id']}/test")
             self.assertEqual(status, 200, f"POST /v1/providers/<id>/test: {status} {self._code(body)}")
 
-        with self.step(page, "try an agent: publish one from Stub and stub-1"):
+        with self.step(page, "Settings: new agents use stub-1"):
             # Opened by address: the provider was added through the API after this document loaded,
-            # and a fresh load is what makes the form read the provider list again.
-            page.goto(self.ui + "/agents/new")
-            expect(page.get_by_role("heading", name="Try an agent")).to_be_visible()
-            page.get_by_role("combobox", name="Provider").click()
-            page.get_by_role("option", name="Stub", exact=True).click()
-            page.get_by_role("combobox", name="Model").click()
-            page.get_by_role("option", name="stub-1", exact=True).click()
-            page.get_by_role("button", name="Create and publish").click()
-            expect(page.get_by_role("status")).to_contain_text("is published as version 1.")
+            # and a fresh load is what makes the select read the model list again.
+            page.goto(self.ui + "/settings/models")
+            new_agents = page.get_by_role("combobox", name="New agents use")
+            new_agents.click()
+            page.get_by_role("option", name="stub-1 (Stub)", exact=True).click()
+            expect(page.get_by_test_id("models-save-status")).to_have_attribute("data-state", "saved")
+            expect(new_agents).to_contain_text("stub-1 (Stub)")
 
-        with self.step(page, "ask, and land on the run page without a reload"):
+        with self.step(page, "New agent: a blank draft"):
+            page.goto(self.ui + "/agents")
+            page.get_by_role("main").get_by_role("button", name="New agent", exact=True).click()
+            dialog = page.get_by_role("dialog", name="New agent")
+            dialog.get_by_role("textbox", name=re.compile(r"^Name")).fill(AGENT_NAME)
+            dialog.get_by_role("radio", name="Blank", exact=True).check()
+            # The draft starts on the workspace's default, the model just chosen in Settings.
+            expect(dialog).to_contain_text("default model (stub-1)")
+            dialog.get_by_role("button", name="Create draft").click()
+            expect(page).to_have_url(re.compile(r"/agents/[A-Za-z0-9_-]+\?tab=edit"))
+            agent_id = urlparse(page.url).path.rsplit("/", 1)[1]
+
+        with self.step(page, "Edit: turn conversation memory on"):
+            page.get_by_role("tab", name="AI & Tools").click()
+            remember = page.get_by_label(MEMORY_SWITCH)
+            expect(remember).not_to_be_checked()
+            remember.check()
+
+        with self.step(page, "publish version 1"):
+            # Publish waits, disabled, while the change above is still being saved.
+            page.get_by_role("button", name="Publish", exact=True).click()
+            confirm = page.get_by_role("dialog", name=f"Publish {AGENT_NAME}")
+            confirm.get_by_role("button", name="Publish", exact=True).click()
+            expect(confirm).to_be_hidden()
+            expect(page.get_by_text("Published v1", exact=True).first).to_be_visible()
+            # What was published, by the API: version 1, stub-1, with conversation memory.
+            status, agent = self._api("GET", f"/v1/agents/{agent_id}")
+            self.assertEqual(status, 200, f"GET /v1/agents/{agent_id}: {status} {self._code(agent)}")
+            self.assertEqual((agent.get("state"), agent.get("current_version")), ("published", 1), agent)
+            status, version = self._api("GET", f"/v1/agents/{agent_id}/versions/1")
+            self.assertEqual(status, 200, f"GET /v1/agents/{agent_id}/versions/1: {status} {self._code(version)}")
+            definition = version.get("definition") or {}
+            self.assertEqual((definition.get("model") or {}).get("model_name"), "stub-1", definition)
+            self.assertIs((definition.get("memory") or {}).get("conversation"), True, definition)
+
+        with self.step(page, "ask in Chat, and open the run without a reload"):
             # Recorded in the page, for the reason oaf-ui's own runs.spec.ts gives: asserting each
             # state in turn passes whenever a state has already gone by, and a reload would take
-            # this array with it, so its contents also prove the document was never replaced.
+            # this array with it, so its contents also prove the document was never replaced. The
+            # chat turn's badge is read while the agent page is shown, the run page's after.
             page.evaluate("""() => {
               const seen = [];
               window.__runStates = seen;
               const record = () => {
-                const holder = document.querySelector("[data-run-status]");
+                const holder = location.pathname.startsWith("/runs/")
+                  ? document.querySelector('[data-testid="run-status"]')
+                  : document.querySelector('[data-testid="chat-in-flight"] [data-run-status]');
                 const state = holder && holder.getAttribute("data-run-status");
                 if (state && seen[seen.length - 1] !== state) seen.push(state);
               };
               new MutationObserver(record).observe(document.body,
                 {subtree: true, childList: true, attributes: true, characterData: true});
             }""")
-            page.get_by_label("Your question").fill(QUESTION)
-            page.get_by_role("button", name="Ask").click()
-            expect(page.get_by_role("heading", name=re.compile(r"^Run run_"))).to_be_visible()
+            chat = page.get_by_role("region", name="Chat")
+            chat.get_by_label("Your message").fill(QUESTION)
+            chat.get_by_role("button", name="Send", exact=True).click()
+            # The link is the in-flight turn's: the model stub holds its answer 3 s, so it is there.
+            chat.get_by_role("link", name="Open the run").click()
+            expect(page).to_have_url(re.compile(r"/runs/run_[A-Za-z0-9_-]+$"))
+            expect(page.get_by_test_id("run-heading")).to_contain_text(QUESTION)
             path = urlparse(page.url).path
             self.assertRegex(path, r"^/runs/run_[A-Za-z0-9_-]+$")
             run_id = path.rsplit("/", 1)[1]
@@ -453,15 +519,17 @@ class AgentSlice(test_first_run.FirstRun):
             self.assertTrue(states and states[-1] == "succeeded", states)
             self.assertTrue(all(s in BADGE_ORDER for s in states), states)
             self.assertEqual(states, sorted(states, key=BADGE_ORDER.index), states)
-            timeline = page.get_by_role("list", name="What happened")
-            for step in ("Queued", "Running in a sealed box", "An answer was produced", "Finished"):
-                expect(timeline).to_contain_text(step)
+            # The published version answered, not the draft.
+            expect(page.get_by_test_id("run-version")).to_have_text("Published v1")
+            steps = page.get_by_role("list", name="Steps")
+            for step in RUN_STEPS:
+                expect(steps).to_contain_text(step)
 
         with self.step(page, "reload, and read the same final state"):
             page.reload()
             expect(page.get_by_test_id("run-status")).to_have_attribute("data-run-status", "succeeded")
             expect(page.get_by_role("region", name="Answer")).to_contain_text(ANSWER)
-        return run_id
+        return run_id, agent_id
 
 
 if __name__ == "__main__":
