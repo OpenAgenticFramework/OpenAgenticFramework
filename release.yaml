@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.25
+release: 2026.12.26
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -591,9 +591,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.17+1dbcf6a
-    commit: 1dbcf6a864ebc94be5ff9121378ce3051c0ff800
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:9d48dc0e5f9914e7d46bdc02bde8ef7150ec7016b2a32896f1b8f5cdf0d97feb
+    version: 0.2.18+dc38faa
+    commit: dc38faa6bb7f625b01f32e24d347d2ed58c85606
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:197f6d84d4d05a076f581eb318932a2f0448ee6f4d34921d17712099ef90d3e4
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
