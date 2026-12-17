@@ -1151,15 +1151,15 @@ content.
 
 **Code error details** (amended 2026-12-17, oaf-kernel#52). On a `step.code_error`, `StepError.details`
 may carry `exception_type`: the class name of the exception the code raised (`KeyError`, or dotted like
-`json.JSONDecodeError`), never its message or traceback; at most 128 characters matching
+`json.decoder.JSONDecodeError`), never its message or traceback; at most 128 characters matching
 `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`. It is omitted otherwise, and for every other code.
 It is optional, and reaches `run.step.failed` in its `error`; a reader that finds the key absent or failing
 the same check treats it as absent. *Producer rule:* code can define an exception class under any name, a
-secret included, so a producer sends the name only for a built-in class or a short list of standard-library
-classes verified by class identity, never by name. A user-defined or third-party class is reported by its
-first verified base (`ParseError(ValueError)` is sent as `ValueError`); when no base verifies, the key is
-omitted. Consumers must still validate: the pattern is a shape check and does not prove the name was
-verified. The kernel holds the check as `STEP_EXCEPTION_TYPE_PATTERN`,
+secret included, so a producer sends the name only for a built-in class (bare) or a class from a short list
+of standard-library modules (module-qualified), verified by class identity, never by name. A user-defined or
+third-party class is reported by its first verified base (`ParseError(ValueError)` is sent as `ValueError`);
+when no base verifies, the key is omitted. Consumers must still validate: the pattern is a shape check and
+does not prove the name was verified. The kernel holds the check as `STEP_EXCEPTION_TYPE_PATTERN`,
 `STEP_EXCEPTION_TYPE_MAX_LENGTH`, `is_step_exception_type` and `step_exception_type`.
 
 ### The internal-operation declaration (`OrchestratorInternalV1`)
