@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.23
+release: 2026.12.24
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -43,9 +43,9 @@ pieces:
     # (`docker buildx imagetools inspect pgvector/pgvector:0.8.0-pg16`, the index digest).
     # Previous pin: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
   api:
-    version: 0.8.7+7e5a76b
-    commit: 7e5a76b5fb87443c0e360986e1951327b4391349
-    image: ghcr.io/openagenticframework/oaf-api@sha256:03ee34fc64f076df4de3d7ebcc7e7b895dc70e119883d6f318836e2ebd6e52d3
+    version: 0.8.7+b7c03f9
+    commit: b7c03f9b665fcef6165e5a11736a619997d23cc9
+    image: ghcr.io/openagenticframework/oaf-api@sha256:cb985f8ac01b78dd172ca9c859f1570efe5d2296d966b27e83e799ab5af21e30
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -867,9 +867,9 @@ pieces:
     # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
     # emitted as the service `broker` beside every runner.
   engines-minimal:
-    version: 0.5.0+e890ecf
-    commit: e890ecf427a76cf451657bcc8502906d217b6625
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:49719e1eebfa6eba6060d51bb5c412df362774d4c788d6b47610a4a87aa70e05
+    version: 0.5.0+6db97be
+    commit: 6db97be6a5f70fb6fccd6a8bd64b9707166889af
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:1962eec12b7720275f03321f41c87255fc7ec081fab6c5b0c81ff582c3a9544f
     # oaf-engines at d6208ad: kernel 8f3d201, which knows a frozen version's release_generation, so a run spec carrying it loads (OpenAgenticFramework#101, oaf-engines#33). box unchanged at f14ccc1, the code the signed packages were built from. Images run 48655619095; digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
@@ -1282,9 +1282,9 @@ pieces:
     # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
     # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
   engines-opencode:
-    version: 0.5.0+e890ecf
-    commit: e890ecf427a76cf451657bcc8502906d217b6625
-    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:e543711c8bda44d626f4726abad3432661b361a1baa08fdeb6b3f224f1d74f5d
+    version: 0.5.0+6db97be
+    commit: 6db97be6a5f70fb6fccd6a8bd64b9707166889af
+    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:5607296a7726df941d5c18b3c37cb8fc4c647c15ba32ac025b47e12c0aebc210
     kernel: 0.8.0+00a73e284e33898c34d19d7c573a7197c1ab13bc
     # The coding engine (Engine A, oaf-engines#21): opencode (MIT) in a public image, built by the
     # same Images run as engines-minimal. Its descriptor entry is engine_a.opencode 0.1.0, which
@@ -1823,9 +1823,9 @@ pieces:
     # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
     # image installs.
   box-ingestion:
-    version: 0.5.0+e890ecf
-    commit: e890ecf427a76cf451657bcc8502906d217b6625
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:d5970e587a817562cd287da4a9fd8ca86a3a584d3a8179f2072243901f1c9c46
+    version: 0.5.0+6db97be
+    commit: 6db97be6a5f70fb6fccd6a8bd64b9707166889af
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:d7452b34b2325655d3f12d5fd22b8ea591726eabe6c0867b6332f8c0b946cc1f
     # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
     # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
