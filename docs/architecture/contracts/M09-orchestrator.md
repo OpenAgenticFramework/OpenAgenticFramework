@@ -3259,7 +3259,7 @@ to assistant runs, whose run `kind` is `agent`.
    `test_list_runs_filters_on_definition_kind_and_started_by` (an assistant run is selected by
    `definition_kind="assistant"` and not by `agent`; `started_by` selects one actor's runs; the two
    filters combine; a filtered page holds `limit` rows and its cursor resumes without gap or duplicate).
-5. **What must be added.** `oaf-kernel` (oaf-kernel#51): the fields, the fake's filters, and the two
-   section 7 names in the shared suite. `oaf-orchestrator`: `started_by` in `listRuns` rows, both filters
-   in the query, and the section 7 names with 0 skipped. `oaf-api`: the two optional query parameters on
-   the forwarded `listRuns` and a regenerated OpenAPI document.
+5. **What must be added.** `oaf-kernel` (oaf-kernel#51): the fields and the fake's filters.
+   `oaf-orchestrator`: `started_by` in `listRuns` rows, both filters in the query, and the two section 7
+   names with 0 skipped. `oaf-api`: the two optional query parameters on the forwarded `listRuns` and a
+   regenerated OpenAPI document.
