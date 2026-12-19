@@ -2291,3 +2291,30 @@ hand-swapped image is what runs (M17 *Amendments (2026-12-11, oaf-api#83)*).
 7. **What must be added.** `oaf-kernel`: the models and the protocol method. `oaf-runner`: the
    operation and the section 7 names with 0 skipped. Nothing else in this contract changes on this
    date.
+
+## Amendments (2026-12-19, OpenAgenticFramework#55)
+
+**Who is affected, and why now.** Anyone whose agent opens sites it finds on a page (M09, same date).
+The broker, not the box, notices a site the run may not reach yet, because the box is untrusted.
+
+1. **`BoxSpec.web_access`**: the run's `WebAccessMode`, set only on `agent`, `engine_a` and `workflow`
+   boxes. Absent means `listed_only`, today's behaviour. Left out of a dump when absent.
+2. **The route `free.*`** (`FREE_WILDCARD_ROUTE`). Under `any_public` and `ask` the box gets it, and
+   every request through it is checked by the broker: the address check on the resolved address and on
+   every redirect hop, exactly as for `free.<host>`. Under `any_public` any public host is sent. Under
+   `ask` a host the run already has is sent; a new one is asked about.
+3. **Asking.** For a new host under `ask` the broker calls M09 `ask_host` and answers the box at once:
+   `409 broker.host_access_pending` while the card is open, then sends the request on `allowed`, or
+   answers `403 broker.host_denied` on `denied`. The box resends; the broker asks M09 at its own pace
+   (at most every few seconds per host) and answers in between from what it knows. On `allowed` the
+   host is bound for the rest of the run. Pending answers do not count against the refusal limiter.
+   One ask per (run, host) at a time.
+   The broker asks with the host in its normal form: lowercase, without a trailing dot, an
+   international name in its ASCII (IDNA) form. M09 refuses any other spelling.
+4. **A cap on asking.** A run asks about no more hosts than it could still bind (64 `free` routes,
+   counting those bound), checked before anyone is asked. Past it the answer is
+   `broker.destination_not_bound`, reported with M09 `report_host_refused`.
+5. **A restart forgets.** A broker that restarts keeps no bound host. It asks again and M09 answers from
+   the card (M09 point 3).
+6. **What must be added.** `oaf-kernel`: the field, the constant, the two codes. `oaf-runner`: the
+   route, the ask, the cap, the limiter exemption. Nothing else in this contract changes on this date.
