@@ -1080,7 +1080,7 @@ class StepError(BaseModel):
                   "step.output_too_large", "step.file_unreadable"]
     message: str                              # platform text; never data in a summary-only run
     item_index: int | None                    # None for all_items mode
-    details: dict[str, Any] = {}
+    details: dict[str, Any] = {}              # step.code_error: `exception_type` (*Code error details*)
 
 class StepResult(BaseModel):
     status: Literal["succeeded", "failed", "limit_hit"]
@@ -1156,6 +1156,19 @@ content.
 | `step.output_too_large` | The output is too large; return a file instead. | La salida es demasiado grande; devuelve un archivo en su lugar. |
 | `step.file_unreadable` | A file this step needs could not be read. | No se pudo leer un archivo que este paso necesita. |
 | `step.agent_message_missing` | The agent step got no message: its incoming connection must map one into `task`. | El paso del agente no recibió ningún mensaje: su conexión de entrada debe asignar uno a `task`. |
+
+**Code error details** (amended 2026-12-17, oaf-kernel#52). On a `step.code_error`, `StepError.details`
+may carry `exception_type`: the class name of the exception the code raised (`KeyError`, or dotted like
+`json.decoder.JSONDecodeError`), never its message or traceback; at most 128 characters matching
+`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`. It is omitted otherwise, and for every other code.
+It is optional, and reaches `run.step.failed` in its `error`; a reader that finds the key absent or failing
+the same check treats it as absent. *Producer rule:* code can define an exception class under any name, a
+secret included, so a producer sends the name only for a built-in class (bare) or a class from a short list
+of standard-library modules (module-qualified), verified by class identity, never by name. A user-defined or
+third-party class is reported by its first verified base (`ParseError(ValueError)` is sent as `ValueError`);
+when no base verifies, the key is omitted. Consumers must still validate: the pattern is a shape check and
+does not prove the name was verified. The kernel holds the check as `STEP_EXCEPTION_TYPE_PATTERN`,
+`STEP_EXCEPTION_TYPE_MAX_LENGTH`, `is_step_exception_type` and `step_exception_type`.
 
 ### The internal-operation declaration (`OrchestratorInternalV1`)
 
@@ -3263,6 +3276,18 @@ to assistant runs, whose run `kind` is `agent`.
    `oaf-orchestrator`: `started_by` in `listRuns` rows, both filters in the query, and the two section 7
    names with 0 skipped. `oaf-api`: the two optional query parameters on the forwarded `listRuns` and a
    regenerated OpenAPI document.
+## Amendments (2026-12-17, oaf-kernel#52)
+
+A failed code step said only `step.code_error`, so a person could not tell which exception their code
+raised without its message or traceback, which must not travel.
+
+1. **`StepError.details.exception_type`** on a `step.code_error`: the exception class name only, at most
+   128 characters matching `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, omitted otherwise and for
+   every other code (section 2 *Code error details*). A producer sends it only for a built-in or
+   verified standard-library class, and reports any other class by its first verified base. Additive and
+   optional; no operation, event or error code changes.
+2. **What must be added.** `oaf-box`: send it on a code step's failure under that producer rule.
+   `oaf-api` and `oaf-ui`: read it from `run.step.failed`'s `error.details` with the same check.
 
 ## Amendments (2026-12-19, OpenAgenticFramework#55)
 
@@ -3312,3 +3337,13 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
 8. **What must be added.** `oaf-kernel`: the models, the operations, the code and the fake.
    `oaf-orchestrator`: the setting, the operations, the card and its deadline. Nothing else in this
    contract changes on this date.
+9. **Section 3 rows** for the setting (added 2026-12-19). oaf-api's gateway forwards
+   `/v1/settings/web-access` to `oaf-orchestrator` as it does `/v1/settings/runs`. `mode` has no
+   default in the request: a client that sends no mode is refused, never moved to one.
+   `approvePendingAction`'s body becomes `{comment?, host_scope?}` (point 6); `rejectPendingAction`'s
+   stays `{comment?}`.
+
+   | Method | Path | operationId | Request | Response | Errors | Kinds |
+   |---|---|---|---|---|---|---|
+   | GET | `/v1/settings/web-access` | `getWebAccess` | — | `WebAccessSettings` | — | session, api_key |
+   | PUT | `/v1/settings/web-access` | `updateWebAccess` | `WebAccessSettings` | `WebAccessSettings` | `auth.forbidden` (below admin), `request.validation` | session |
