@@ -3274,3 +3274,13 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
 8. **What must be added.** `oaf-kernel`: the models, the operations, the code and the fake.
    `oaf-orchestrator`: the setting, the operations, the card and its deadline. Nothing else in this
    contract changes on this date.
+9. **Section 3 rows** for the setting (added 2026-12-19). oaf-api's gateway forwards
+   `/v1/settings/web-access` to `oaf-orchestrator` as it does `/v1/settings/runs`. `mode` has no
+   default in the request: a client that sends no mode is refused, never moved to one.
+   `approvePendingAction`'s body becomes `{comment?, host_scope?}` (point 6); `rejectPendingAction`'s
+   stays `{comment?}`.
+
+   | Method | Path | operationId | Request | Response | Errors | Kinds |
+   |---|---|---|---|---|---|---|
+   | GET | `/v1/settings/web-access` | `getWebAccess` | — | `WebAccessSettings` | — | session, api_key |
+   | PUT | `/v1/settings/web-access` | `updateWebAccess` | `WebAccessSettings` | `WebAccessSettings` | `auth.forbidden` (below admin), `request.validation` | session |
