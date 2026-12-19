@@ -1,0 +1,1908 @@
+{
+ "generated_at": "2026-12-19T14:19:11Z",
+ "org": "OpenAgenticFramework",
+ "repos": [
+  {
+   "name": "oaf-api",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api",
+   "open_issues": 58,
+   "closed_issues": 20,
+   "open_prs": 2
+  },
+  {
+   "name": "oaf-box",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box",
+   "open_issues": 3,
+   "closed_issues": 3,
+   "open_prs": 2
+  },
+  {
+   "name": "oaf-engines",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines",
+   "open_issues": 10,
+   "closed_issues": 8,
+   "open_prs": 0
+  },
+  {
+   "name": "oaf-kernel",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel",
+   "open_issues": 21,
+   "closed_issues": 7,
+   "open_prs": 4
+  },
+  {
+   "name": "oaf-orchestrator",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator",
+   "open_issues": 8,
+   "closed_issues": 2,
+   "open_prs": 2
+  },
+  {
+   "name": "oaf-runner",
+   "url": "https://github.com/OpenAgenticFramework/oaf-runner",
+   "open_issues": 13,
+   "closed_issues": 3,
+   "open_prs": 1
+  },
+  {
+   "name": "oaf-triggers",
+   "url": "https://github.com/OpenAgenticFramework/oaf-triggers",
+   "open_issues": 5,
+   "closed_issues": 1,
+   "open_prs": 2
+  },
+  {
+   "name": "oaf-ui",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui",
+   "open_issues": 100,
+   "closed_issues": 19,
+   "open_prs": 3
+  },
+  {
+   "name": "OpenAgenticFramework",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework",
+   "open_issues": 60,
+   "closed_issues": 18,
+   "open_prs": 2
+  }
+ ],
+ "unreadable": [],
+ "milestones": [
+  {
+   "title": "Agent and workflow control",
+   "stage": "now",
+   "open": 20,
+   "closed": 27
+  },
+  {
+   "title": "E2E UX/UI testing",
+   "stage": "now",
+   "open": 8,
+   "closed": 5
+  },
+  {
+   "title": "Connect OAF to your apps",
+   "stage": "next",
+   "open": 46,
+   "closed": 18
+  },
+  {
+   "title": "Autonomous Software Factory",
+   "stage": "next",
+   "open": 14,
+   "closed": 0
+  },
+  {
+   "title": "Run on Kubernetes",
+   "stage": "next",
+   "open": 7,
+   "closed": 0
+  },
+  {
+   "title": "Backlog",
+   "stage": "later",
+   "open": 102,
+   "closed": 22
+  },
+  {
+   "title": "UX redesign",
+   "stage": "later",
+   "open": 70,
+   "closed": 32
+  }
+ ],
+ "no_milestone_open": 11,
+ "blocked": [
+  {
+   "repo": "oaf-ui",
+   "number": 99,
+   "title": "Run feedback: stream run events so a run never sits silent",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/issues/99",
+   "labels": [
+    "enhancement",
+    "P0",
+    "area:ui",
+    "size:M"
+   ]
+  }
+ ],
+ "priority": [
+  {
+   "repo": "oaf-api",
+   "number": 17,
+   "title": "The output.webhook step cannot run: it pins no tool",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/issues/17",
+   "labels": [
+    "bug",
+    "P1",
+    "size:L",
+    "area:workflows"
+   ],
+   "milestone": "Agent and workflow control"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 16,
+   "title": "No tool reads a PDF, so invoice extraction agents return nulls",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/issues/16",
+   "labels": [
+    "enhancement",
+    "P1",
+    "size:M",
+    "area:tools"
+   ],
+   "milestone": "Agent and workflow control"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 9,
+   "title": "Agent step output should carry the input item it was given",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/issues/9",
+   "labels": [
+    "enhancement",
+    "area:workflows",
+    "P1",
+    "size:M"
+   ],
+   "milestone": "Agent and workflow control"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 78,
+   "title": "Review egress allowlist management and the missing UI",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/78",
+   "labels": [
+    "enhancement",
+    "P1",
+    "size:S",
+    "design",
+    "area:llm",
+    "area:runner",
+    "area:ui",
+    "needs-investigation"
+   ],
+   "milestone": "E2E UX/UI testing"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 55,
+   "title": "web.fetch drops links, so agents cannot output page URLs",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/55",
+   "labels": [
+    "enhancement",
+    "P1",
+    "size:S",
+    "area:meta-assistant"
+   ],
+   "milestone": "Agent and workflow control"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 46,
+   "title": "Screen-reader pass with NVDA and VoiceOver on agent and workflow UI",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/46",
+   "labels": [
+    "accessibility",
+    "P1",
+    "size:S",
+    "tech-debt",
+    "area:ui"
+   ],
+   "milestone": "E2E UX/UI testing"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 45,
+   "title": "Design review of every agent and workflow screen",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/45",
+   "labels": [
+    "enhancement",
+    "P1",
+    "size:S",
+    "design",
+    "area:ui"
+   ],
+   "milestone": "E2E UX/UI testing"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 44,
+   "title": "Spanish review of new UI strings and the approval message",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/44",
+   "labels": [
+    "enhancement",
+    "P1",
+    "size:M",
+    "tech-debt",
+    "area:ui"
+   ],
+   "milestone": "E2E UX/UI testing"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 43,
+   "title": "A non-technical person builds and runs an agent and a workflow",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/43",
+   "labels": [
+    "enhancement",
+    "P1",
+    "size:S",
+    "tech-debt",
+    "area:meta-assistant",
+    "area:workflows"
+   ],
+   "milestone": "E2E UX/UI testing"
+  }
+ ],
+ "landed": [
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 174,
+   "title": "Write the web access contract amendments",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/174",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-19T09:54:34Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 55,
+   "title": "Add the web access contract types",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/55",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-19T09:54:28Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 219,
+   "title": "Have Dependabot watch the container base images",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/219",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T21:52:09Z"
+  },
+  {
+   "repo": "oaf-triggers",
+   "number": 15,
+   "title": "Have Dependabot watch the container base images",
+   "url": "https://github.com/OpenAgenticFramework/oaf-triggers/pull/15",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T21:35:52Z"
+  },
+  {
+   "repo": "oaf-runner",
+   "number": 32,
+   "title": "Have Dependabot watch the container base images",
+   "url": "https://github.com/OpenAgenticFramework/oaf-runner/pull/32",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T21:32:09Z"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 31,
+   "title": "Have Dependabot watch the container base images",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/pull/31",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T21:30:10Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 149,
+   "title": "Have Dependabot watch the container base images",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/149",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T21:26:29Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 216,
+   "title": "Spacing: replace half steps with whole steps and tokens",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/216",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T05:40:29Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 215,
+   "title": "Test: Space on a focused step of the diagram opens it",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/215",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T05:09:46Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 58,
+   "title": "Keep the build context to what the two root-context images copy",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/58",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T04:54:31Z"
+  },
+  {
+   "repo": "oaf-triggers",
+   "number": 12,
+   "title": "Say that the inbound-email allowlist does not authenticate the sender",
+   "url": "https://github.com/OpenAgenticFramework/oaf-triggers/pull/12",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T04:45:07Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 59,
+   "title": "The step gate enforces the run's output-token cap",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/59",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T04:45:02Z"
+  },
+  {
+   "repo": "oaf-runner",
+   "number": 30,
+   "title": "Every container is created with a bound on its log size",
+   "url": "https://github.com/OpenAgenticFramework/oaf-runner/pull/30",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T04:44:58Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 214,
+   "title": "Two-factor: keep a pending setup across reloads",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/214",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T03:54:46Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 213,
+   "title": "Review follow-ups: canvas, workflow page, versions, undo and agent diagram",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/213",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T02:52:43Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 212,
+   "title": "Review follow-ups: runs list, run page, timeline link and request card",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/212",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T02:51:22Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 211,
+   "title": "Whitespace follow-up: Home, Models, banners, dialogs, builders, Templates and the Runs list on a phone",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/211",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T02:49:59Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 143,
+   "title": "Two-factor: keep a pending setup across reloads",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/143",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T02:48:36Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 210,
+   "title": "Empty states: one box everywhere, Connections at reading width without a repeated heading",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/210",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T02:48:33Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 170,
+   "title": "Release 2026.12.27: web.fetch returns links, box 0.9.2, new UI work",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/170",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T01:38:42Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 57,
+   "title": "Move oaf-box to ce43c8d (v0.9.2): web.fetch returns links",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/57",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T00:27:42Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 142,
+   "title": "Ship the signed packages from oaf-box v0.9.2",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/142",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-18T00:15:23Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 169,
+   "title": "M05: web.fetch returns links",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/169",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T23:53:12Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 29,
+   "title": "web.fetch returns a page's links as full URLs",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/29",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T23:53:06Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 209,
+   "title": "Run on the canvas: a view the person moved counts for one run only",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/209",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T19:20:16Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 208,
+   "title": "Request page: one page when a request can't be found or opened",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/208",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T18:51:21Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 207,
+   "title": "Code step failures: a \"Show in timeline\" link, and a place for the exception type",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/207",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T18:30:33Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 206,
+   "title": "Workflow page: while reading an older version, the header says so and offers no draft actions",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/206",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T18:03:16Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 205,
+   "title": "Run page: consistent wording when a run can't be opened",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/205",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T17:42:12Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 204,
+   "title": "Run on the canvas: bring the step that needs attention into view",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/204",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T17:40:44Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 203,
+   "title": "Workflow versions: open an older version to read it, on the page",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/203",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T17:08:28Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 202,
+   "title": "Workflow editor: Remove step removes at once and offers Undo",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/202",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T16:43:31Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 201,
+   "title": "Consistent not-found wording, mapped failure messages, faster markdown parsing",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/201",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T15:52:06Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 200,
+   "title": "Two-factor page: start setup with a Set up button, not on visit",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/200",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T15:18:02Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 199,
+   "title": "Workflow canvas: open at a readable zoom and pan, Fit still shows all",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/199",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T15:06:22Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 166,
+   "title": "Slice test: create and publish the agent through the new screens",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/166",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T08:08:34Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 165,
+   "title": "Release 2026.12.26: the new UI",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/165",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T07:45:36Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 197,
+   "title": "Workflow page: a new run from Run replaces the run picked on the canvas",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/197",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T05:53:35Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 195,
+   "title": "Canvas: a shape for each kind of step, with a legend",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/195",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T05:45:14Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 196,
+   "title": "A run on the same canvas as its workflow or agent, with a run picker",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/196",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T05:22:09Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 194,
+   "title": "Run page: a direct way back to its workflow or agent, and to its canvas",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/194",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T04:32:54Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 193,
+   "title": "Runs list: show assistant runs as Assistant, not Builder",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/193",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T04:11:01Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 192,
+   "title": "Bump vite from 8.3.5 to 8.3.7",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/192",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "javascript"
+   ],
+   "merged_at": "2026-12-17T04:06:59Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 164,
+   "title": "Release 2026.12.25",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/164",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T03:24:47Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 140,
+   "title": "Ship the signed packages from oaf-box v0.9.1",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/140",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:51:52Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 191,
+   "title": "Runs list: a DevOps view (type, who started it, way back to the agent or workflow)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/191",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:18:29Z"
+  },
+  {
+   "repo": "oaf-runner",
+   "number": 28,
+   "title": "Report a target the runner check could not test as not checked",
+   "url": "https://github.com/OpenAgenticFramework/oaf-runner/pull/28",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:18:12Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 139,
+   "title": "Pin oaf-kernel 886bf81 for the isolation_not_checked runner problem",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/139",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:17:32Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 56,
+   "title": "Move oaf-box to f916c92: large step results by reference, long recipe searches",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/56",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:11:35Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 163,
+   "title": "Let a run read its awaited child's files, and carry them as FileRefs",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/163",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:05:09Z"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 28,
+   "title": "Carry an agent child's files as file references",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/pull/28",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:05:02Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 138,
+   "title": "Let a run read the files of a child run it awaited",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/138",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T02:00:49Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 189,
+   "title": "Tests: make the unit tests reliable on a slow or loaded runner",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/189",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T01:53:47Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 137,
+   "title": "Hide output.webhook until it can run",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/137",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T01:47:56Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 27,
+   "title": "Shorten a long recipe search in the tool instead of refusing it",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/27",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T01:45:10Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 49,
+   "title": "Add the isolation_not_checked runner problem code",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/49",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T01:43:02Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 26,
+   "title": "Store a step's items by reference when the report would pass the relay's 1 MiB cap",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/26",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T01:36:27Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 162,
+   "title": "Release 2026.12.24: Qwen Code saves its files, long tool names, assistant models",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/162",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T01:13:54Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 184,
+   "title": "Page: only the outer page centres; a page inside a page starts at its edge",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/184",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T00:53:18Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 136,
+   "title": "Refuse assistant and agent defaults that cannot call tools",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/136",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T00:31:52Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 185,
+   "title": "Page header: on a phone the actions take their own row from the page's edge",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/185",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-17T00:31:37Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 188,
+   "title": "Page rhythm: sections 32 px apart (24 on a phone), as the mockups",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/188",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T23:29:31Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 48,
+   "title": "Refuse a reasoning mode the model's catalogue does not list",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/48",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T23:19:35Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 55,
+   "title": "Shorten MCP tool names past the 64-character cap",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/55",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T23:00:24Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 160,
+   "title": "Pin oaf-engines e890ecf: only save_artifact saves a file",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/160",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T22:22:40Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 54,
+   "title": "Tell a coding tool that only save_artifact saves a file",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/54",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T22:13:05Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 180,
+   "title": "Centre every page in the work area, with a width cap per page type",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/180",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T22:03:39Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 162,
+   "title": "Test pass fixes: run steps timing and cancel, publish focus and gate, canvas keyboard open, mapping samples",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/162",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T20:56:38Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 160,
+   "title": "Agents, Workflows and Templates lists as a card grid that uses the screen width",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/160",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T20:48:07Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 179,
+   "title": "CI: make the flaky end-to-end and unit tests wait for the state they read",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/179",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T20:14:42Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 178,
+   "title": "Sidebar: remove the New agent and New workflow entries",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/178",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T19:47:19Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 159,
+   "title": "Release 2026.12.23: Qwen Code and Claude Code as added coding tools",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/159",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T19:33:29Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 163,
+   "title": "Contract: take oaf-api at 03e4b5e and drop what it already publishes from pending",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/163",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T19:03:18Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 158,
+   "title": "Add ./oaf coding-tool to add ACP coding tools to an install",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/158",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T18:40:26Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 161,
+   "title": "Name Qwen Code and Claude Code in the engine picker",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/161",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T18:23:19Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 53,
+   "title": "Give a coding tool the agent's instructions with its task",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/53",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T17:54:25Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 148,
+   "title": "Add the UX redesign proposal, mockups and reports",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/148",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T17:33:22Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 52,
+   "title": "Let a coding tool image describe and check itself",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/52",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T17:29:52Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 147,
+   "title": "UX redesign: canvas pages with one right panel, navigation drawer, design system and the redesigned screens",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/147",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T17:05:03Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 51,
+   "title": "Run added coding tools over ACP",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/51",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T08:08:33Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 129,
+   "title": "Read models for the oaf-ui redesign: migration candidate on versions, snapshot_id on test results, used_by on getConnection",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/129",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T07:18:55Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 128,
+   "title": "listAgents: carry each agent's author and unpublished changes, and filter by author",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/128",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-16T06:53:13Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 146,
+   "title": "Add dantoac to the CLA bot's contributors",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/146",
+   "labels": [],
+   "merged_at": "2026-12-16T04:49:08Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 130,
+   "title": "Add dantoac to the CLA bot's contributors",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/130",
+   "labels": [],
+   "merged_at": "2026-12-16T04:48:55Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 130,
+   "title": "Show the engine an agent runs on by its plain name",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/130",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T08:13:45Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 156,
+   "title": "Pin oaf-ui with the engine picker",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/156",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T07:12:17Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 119,
+   "title": "Check the workspace fallback list against the engine",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/119",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T02:31:55Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 118,
+   "title": "Turn off settings the chosen engine cannot use",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/118",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T02:12:16Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 115,
+   "title": "Let a builder pick an agent's engine",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/115",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T01:09:36Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 155,
+   "title": "Pull the public opencode image by default",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/155",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T01:09:30Z"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 27,
+   "title": "Give a coding engine its workspace without a git setting",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/pull/27",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T00:59:50Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 50,
+   "title": "Ship opencode as the default coding tool",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/50",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-15T00:05:30Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 154,
+   "title": "Release 2026.12.21: shared two-factor code, roles explained, invite links",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/154",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T20:07:37Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 113,
+   "title": "Check the freed panel without its fade",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/113",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T20:07:34Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 112,
+   "title": "Show what each role can do, and notice a changed role without a reload",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/112",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T19:32:17Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 111,
+   "title": "Share one two-factor secret between a browser's tabs",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/111",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T19:13:56Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 110,
+   "title": "Show the operator an invite's link and code when email is on",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/110",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T19:00:35Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 151,
+   "title": "Document that the operator can copy an invite's link and code",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/151",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T18:58:04Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 127,
+   "title": "Give the operator an invite's link and code when email is on",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/127",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T18:58:00Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 105,
+   "title": "Let a person go on after any failed build",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/105",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T18:35:49Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 126,
+   "title": "Make oaf-admin start when installed as the guide says",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/126",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T18:25:42Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 44,
+   "title": "Use OpenTelemetry's public log modules",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/44",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T18:15:22Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 148,
+   "title": "Release 2026.12.20: two-factor for a workspace, cut-off answers fail",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/148",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T07:11:17Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 147,
+   "title": "Start the upgrade test from the first public release (#146)",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/147",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T02:46:29Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 48,
+   "title": "Fail a run whose answer was cut off at the output limit (#17)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/48",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T01:54:28Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 91,
+   "title": "Screens to set up two-factor and to require it in a workspace",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/91",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-14T00:58:40Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 122,
+   "title": "Send an unenrolled member to set two-factor up, not to a code prompt",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/122",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T22:28:29Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 144,
+   "title": "Help for Google search, YouTube transcripts and market research",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/144",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T22:16:20Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 145,
+   "title": "Release 2026.12.19: search, video and market research",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/145",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T22:13:49Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 90,
+   "title": "Publish a template's agent on the page that made it (#89)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/90",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T21:08:46Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 121,
+   "title": "Start the newsletter with the latest stories and use an agent again (#120)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/121",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:59:22Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 86,
+   "title": "Take a template's key for a service that needs nothing else (#85)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/86",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:41:50Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 88,
+   "title": "Do not offer a test for an email connection (#87)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/88",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:38:44Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 119,
+   "title": "Add the market research template (#118)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/119",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:30:47Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 47,
+   "title": "Give agents the search and transcript tools (#46)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/47",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:27:46Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 117,
+   "title": "Add SerpApi and yt2txt connections (#116)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/117",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:03:50Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 84,
+   "title": "Show SerpApi and yt2txt in the connection form (#83)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/84",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T20:03:50Z"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 24,
+   "title": "Move to oaf-kernel aebafb4",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/pull/24",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T19:53:27Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 25,
+   "title": "Add Google search and YouTube transcript tools (#24)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/25",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T19:53:18Z"
+  },
+  {
+   "repo": "oaf-runner",
+   "number": 27,
+   "title": "Send a connection's key in the query string (#26)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-runner/pull/27",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T19:53:09Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 43,
+   "title": "Let a connection put its key in the query string (#42)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/43",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T19:34:18Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 143,
+   "title": "Release 2026.12.18: templates with memory, export and import",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/143",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T19:33:31Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 142,
+   "title": "Help for lead finder, competitor watch and memory between runs",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/142",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T19:33:19Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 115,
+   "title": "Add the competitor watch template (#114)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/115",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T09:27:48Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 44,
+   "title": "Give agents the memory tools (#43)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/44",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T08:57:52Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 141,
+   "title": "Release 2026.12.17: send-only email, more templates",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/141",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T07:09:31Z"
+  },
+  {
+   "repo": "oaf-engines",
+   "number": 42,
+   "title": "Split engine A into a CLI-agnostic base and a per-CLI half",
+   "url": "https://github.com/OpenAgenticFramework/oaf-engines/pull/42",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T07:07:13Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 140,
+   "title": "Help for the four new templates",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/140",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T07:07:06Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 82,
+   "title": "Show and clear what a workflow remembers (#81)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/82",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T03:19:12Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 23,
+   "title": "Add memory.read and memory.save",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/23",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T03:08:33Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 113,
+   "title": "Keep a workflow's or an agent's memory between runs",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/113",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T03:08:29Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 80,
+   "title": "Screens to export and import agents and workflows (#73)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/80",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T02:28:05Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 79,
+   "title": "A template asks for a key, not for a connection (#78)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/79",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T01:31:02Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 111,
+   "title": "Lead finder template, with the user's own key (#110)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/111",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T01:17:55Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 109,
+   "title": "Export agents and workflows to a file, and import them as drafts",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/109",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-13T00:08:07Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 74,
+   "title": "A person can edit the hosts an agent may reach (#11)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/74",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T23:28:06Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 108,
+   "title": "Let ingestion read the files of the set it is building",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/108",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T22:04:21Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 77,
+   "title": "Templates page: what to do before publishing, and agents too",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/77",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T21:56:08Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 75,
+   "title": "Offer an email connection that only sends",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/75",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T21:39:37Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 106,
+   "title": "Four more ready-made templates",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/106",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T21:38:01Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 105,
+   "title": "Find an agent's documents from a whole question",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/105",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T21:37:57Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 103,
+   "title": "Let an email connection only send",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/103",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T21:23:47Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 102,
+   "title": "Report a login the SMTP server closes on as refused",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/102",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T21:23:34Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 67,
+   "title": "A settings panel for the workflow, and pause its triggers",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/67",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T20:27:58Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 66,
+   "title": "The agent profile sets the rest of what a draft takes (#58)",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/66",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T20:27:44Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 64,
+   "title": "Change a joined member's role, or take them out of the workspace",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/64",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T20:27:31Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 65,
+   "title": "Builder log details show the call that was made",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/65",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T20:00:21Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 132,
+   "title": "Help for the Templates page and the newsletter",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/132",
+   "labels": [
+    "cla-signed"
+   ],
+   "merged_at": "2026-12-12T19:31:07Z"
+  }
+ ],
+ "waiting": [
+  {
+   "repo": "oaf-kernel",
+   "number": 47,
+   "title": "fix(internal): refuse SecretBytes wire fields at contract declaration",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/47",
+   "labels": [],
+   "created_at": "2026-12-16T08:38:19Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 51,
+   "title": "Say who started each run in listRuns, and filter by definition kind and starter",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/51",
+   "labels": [],
+   "created_at": "2026-12-17T04:27:32Z"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 29,
+   "title": "Say who started each run in listRuns, and filter by definition kind and starter",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/pull/29",
+   "labels": [],
+   "created_at": "2026-12-17T14:06:30Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 53,
+   "title": "Carry the exception class name on a failed code step",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/53",
+   "labels": [],
+   "created_at": "2026-12-17T19:47:27Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 167,
+   "title": "M09: a failed code step names its exception class",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/167",
+   "labels": [],
+   "created_at": "2026-12-17T19:47:30Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 28,
+   "title": "Name the exception class on a failed code step",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/28",
+   "labels": [],
+   "created_at": "2026-12-17T20:14:50Z"
+  },
+  {
+   "repo": "OpenAgenticFramework",
+   "number": 171,
+   "title": "M09: say who started each run in listRuns, and filter by definition kind and starter",
+   "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/171",
+   "labels": [],
+   "created_at": "2026-12-18T00:56:54Z"
+  },
+  {
+   "repo": "oaf-kernel",
+   "number": 54,
+   "title": "Add dantoac to the CLA bot's contributors",
+   "url": "https://github.com/OpenAgenticFramework/oaf-kernel/pull/54",
+   "labels": [],
+   "created_at": "2026-12-18T01:49:20Z"
+  },
+  {
+   "repo": "oaf-box",
+   "number": 30,
+   "title": "Add dantoac to the CLA bot's contributors",
+   "url": "https://github.com/OpenAgenticFramework/oaf-box/pull/30",
+   "labels": [],
+   "created_at": "2026-12-18T01:49:22Z"
+  },
+  {
+   "repo": "oaf-triggers",
+   "number": 14,
+   "title": "One unusable schedule no longer stops every tenant's schedules",
+   "url": "https://github.com/OpenAgenticFramework/oaf-triggers/pull/14",
+   "labels": [
+    "cla-signed"
+   ],
+   "created_at": "2026-12-18T18:10:18Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 218,
+   "title": "Serve from the current nginx alpine base, and read it from one place",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/218",
+   "labels": [
+    "cla-signed"
+   ],
+   "created_at": "2026-12-18T18:47:50Z"
+  },
+  {
+   "repo": "oaf-api",
+   "number": 150,
+   "title": "build: bump python from 3.12-slim to 3.15-slim",
+   "url": "https://github.com/OpenAgenticFramework/oaf-api/pull/150",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "docker"
+   ],
+   "created_at": "2026-12-18T21:27:16Z"
+  },
+  {
+   "repo": "oaf-orchestrator",
+   "number": 32,
+   "title": "build: bump python from 3.12-slim to 3.15-slim",
+   "url": "https://github.com/OpenAgenticFramework/oaf-orchestrator/pull/32",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "docker"
+   ],
+   "created_at": "2026-12-18T21:30:57Z"
+  },
+  {
+   "repo": "oaf-runner",
+   "number": 33,
+   "title": "build: bump python from 3.12-slim to 3.15-slim",
+   "url": "https://github.com/OpenAgenticFramework/oaf-runner/pull/33",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "docker"
+   ],
+   "created_at": "2026-12-18T21:32:53Z"
+  },
+  {
+   "repo": "oaf-triggers",
+   "number": 16,
+   "title": "build: bump python from 3.12-slim to 3.15-slim",
+   "url": "https://github.com/OpenAgenticFramework/oaf-triggers/pull/16",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "docker"
+   ],
+   "created_at": "2026-12-18T21:36:35Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 220,
+   "title": "build: bump node from 22-alpine to 25-alpine",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/220",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "docker"
+   ],
+   "created_at": "2026-12-18T21:52:59Z"
+  },
+  {
+   "repo": "oaf-ui",
+   "number": 221,
+   "title": "build: bump nginx from 1.27-alpine to 1.31-alpine",
+   "url": "https://github.com/OpenAgenticFramework/oaf-ui/pull/221",
+   "labels": [
+    "cla-signed",
+    "dependencies",
+    "docker"
+   ],
+   "created_at": "2026-12-18T21:53:03Z"
+  }
+ ],
+ "release": {
+  "tag": "v2026.12.27",
+  "url": "https://github.com/OpenAgenticFramework/OpenAgenticFramework/releases/tag/v2026.12.27",
+  "published_at": "2026-12-18T01:39:01Z"
+ }
+}
