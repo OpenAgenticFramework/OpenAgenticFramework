@@ -3225,3 +3225,42 @@ An agent node's output item named the child run's files as bare `{file_id}` entr
 4. **A workflow run's own `file_ids`** (section 4: the files the run made) never list an awaited child's
    files, though its final items may carry them.
 
+
+## Amendments (2026-12-19, OpenAgenticFramework#55)
+
+**Who is affected, and why now.** Anyone whose agent opens sites it finds on a page. Today it is refused
+with nobody asked, and the run still says `succeeded`. Design: glue#55's web access design (17 Dec).
+
+1. **The workspace's web access mode.** `WebAccessMode = any_public | ask | listed_only | none`, held
+   in `WebAccessSettings(mode)`. A workspace with no value reads `listed_only`, today's behaviour; a
+   new workspace is created with `ask`. It is its own setting, not a `RunSettings` field, so a client
+   that does not know it can never change it. `RunSettingsApi` gains `get_web_access(ctx)` and
+   `update_web_access(ctx, settings)`, declared like `get_run_settings` and `update_run_settings`.
+   A run's mode is read once, at `start_run`, and kept for the run.
+2. **Pending action kind `host_access`.** Created only by `ask_host` (point 3), never by
+   `create_pending_action` (`pending_action.kind_not_allowed`). Its subject names the agent and the
+   host and nothing else: no path, no page text. It says the agent found the site itself.
+   `deadline_outcome` is `reject`; the deadline is 10 minutes or the run's remaining time less one
+   minute, whichever is sooner, and never before now (`host_access_deadline`).
+3. **`BoxReports.ask_host(ctx, run_id, fencing, host) -> AskHostResponse(answer, action_id)`**,
+   `answer` one of `pending`, `allowed`, `denied`. Caller `runner`, kind `run`, like
+   `report_box_state`. One card per (run, host): asking again returns the same card's state. A host
+   the workspace's mode does not ask about (`listed_only`, `none`) is `denied` with no card. An
+   answered card stays the answer for the rest of the run, so a broker that restarts and asks again is
+   answered at once. Errors: `run.not_found`, `run.ended`, `run_operation.stale_fencing`,
+   `auth.forbidden`.
+4. **`BoxReports.report_host_refused(ctx, run_id, fencing, host) -> None`**, same caller, kind and
+   errors: the broker refused a `free.<host>` it could not bind.
+5. **`Run.refused_hosts` and `Run.denied_hosts`**: the hosts reported refused, and the hosts whose card
+   was denied or ran out. Each at most 64 (`MAX_RECORDED_HOSTS`), in the order first seen, each host
+   once; later ones are dropped. Both default to empty. The run's status is not changed by them.
+6. **Answering a `host_access` card.** `PendingActionAnswer.host_scope`: `once` or `always`, only when
+   approving a `host_access`; approving with none means `once`. Set on any other kind, or on a reject,
+   it is `pending_action.host_scope_invalid` (422). `always` first adds the grant through M06
+   `add_host_grant` with the answering person's session; if M06 refuses, the answer fails and the card
+   stays open.
+7. **Host values** in these requests follow M06's `allowed_hosts` rule (a plain lowercase DNS name):
+   anything else is `request.validation`, and no card is made.
+8. **What must be added.** `oaf-kernel`: the models, the operations, the code and the fake.
+   `oaf-orchestrator`: the setting, the operations, the card and its deadline. Nothing else in this
+   contract changes on this date.
