@@ -125,6 +125,13 @@ the caller's `TenantContext`; none takes a tenant id (rules 1). Internal HTTP pa
   the run continues, or `None`. `Run` has **no usage field** (amended 2026-11-18, oaf-kernel#173): a
   run's usage is M04's, and the total of a run tree is the sum of `M04.get_run_spend` over the run and
   its children, which M9 computes through M04's internal `get_run_spend` declaration.
+- `RunSummary(id, kind, definition, status, trigger_id, parent_run_id, test, started_at, ended_at,
+  started_by: Actor)`: one `listRuns` row. `started_by` is required and is the same value `getRun`
+  returns in `Run.started_by`, with the same visibility (amended 2026-12-17, oaf-kernel#50).
+- `RunFilter(agent_id, workflow_id, trigger_id, status, parent_run_id, started_after, started_before,
+  definition_kind: Literal["agent","workflow","assistant"] | None = None, started_by: str | None = None)`:
+  the `listRuns` query. `definition_kind` and `started_by` are additive and off by default (amended
+  2026-12-17, oaf-kernel#50).
 - `RunStatus = Literal["queued","starting","running","waiting","succeeded","failed","cancelled","timed_out"]`.
 - `StepId = str` — a step row's id.
 - `Step(id: StepId, run_id: str, seq: int >= 1, node_id: str | None, parent_step_id: StepId | None,
@@ -246,7 +253,8 @@ class Runs(Protocol):
         # Kinds: session, api_key, run (own, and its own awaited children), run (on-behalf-of), delegation.
         # Callers: oaf-api (M6, M8, M18), oaf-orchestrator.
     async def list_runs(self, ctx: TenantContext, filters: RunFilter, page: PageParams) -> Page[RunSummary]:
-        """Runs in the tenant, filterable by agent, workflow, trigger, status, parent and time."""
+        """Runs in the tenant, filterable by agent, workflow, trigger, status, parent, time,
+        definition kind and starter."""
     async def cancel_run(self, ctx: TenantContext, run_id: str, reason: str | None) -> Run:
         """Cancel a run and its awaited children; its box is destroyed."""
     async def list_run_steps(self, ctx: TenantContext, run_id: str, page: PageParams) -> Page[Step]:
@@ -1287,7 +1295,7 @@ header. No path or body names a tenant.
 | Method | Path | operationId | Request | Response | Errors | Kinds |
 |---|---|---|---|---|---|---|
 | POST | `/v1/runs` | `startRun` | `{definition:{kind,id,version?}, input, test?, thread_key?, parent_run_id?, awaited?, untrusted_input?}` (`version` omittable for `kind="agent"`, amended 2026-11-13, P3S-17); header `Idempotency-Key?` (`untrusted_input` and the key's replay rule amended 2026-11-12, S30-3) | 202 `Run` | `run.definition_not_found`, `run.definition_not_published`, `run.child_not_pinned`, `run.bundle_check_failed`, `auth.forbidden`; `agent.memory_off`, `thread.key_invalid`, `thread.not_found`, `thread.busy`, `run.idempotency_conflict` (S30-2, S30-3) | session, api_key, run (pinned children), delegation |
-| GET | `/v1/runs` | `listRuns` | query `agent_id`, `workflow_id`, `trigger_id`, `status`, `parent_run_id`, `started_after`, `started_before`, `limit`, `cursor` | `Page[RunSummary]` | `request.validation`, `request.bad_cursor` | session, api_key, delegation, run (on-behalf-of) |
+| GET | `/v1/runs` | `listRuns` | query `agent_id`, `workflow_id`, `trigger_id`, `status`, `parent_run_id`, `started_after`, `started_before`, `definition_kind`, `started_by`, `limit`, `cursor` (`definition_kind` and `started_by` amended 2026-12-17, oaf-kernel#50) | `Page[RunSummary]` | `request.validation`, `request.bad_cursor` | session, api_key, delegation, run (on-behalf-of) |
 | GET | `/v1/runs/{run_id}` | `getRun` | — | `Run` (with `data_kept`; no usage field: the run view reads usage from `M04.get_run_spend`, amended 2026-11-18, oaf-kernel#173) | `run.not_found` | session, api_key, run (own, and its own awaited children; amended 2026-11-18, oaf-kernel#166), run (on-behalf-of), delegation |
 | POST | `/v1/runs/{run_id}/cancel` | `cancelRun` | `{reason?}` | `Run` | `run.not_found`, `run.not_cancellable` | session, api_key, delegation |
 | GET | `/v1/runs/{run_id}/steps` | `listRunSteps` | `limit`, `cursor` | `Page[Step]` | `run.not_found` | session, api_key, delegation |
@@ -3238,6 +3246,36 @@ An agent node's output item named the child run's files as bare `{file_id}` entr
 4. **A workflow run's own `file_ids`** (section 4: the files the run made) never list an awaited child's
    files, though its final items may carry them.
 
+## Amendments (2026-12-17, oaf-kernel#50)
+
+The runs list could not say who started a run: only `getRun` carried `Run.started_by`, so a client had
+to call `getRun` once per listed row. The list also could not be narrowed to runs one actor started, or
+to assistant runs, whose run `kind` is `agent`.
+
+1. **`RunSummary` gains `started_by: Actor`** (section 2 *Models*), required: the same value `getRun`
+   returns in `Run.started_by` for that run. No new visibility rule: a row is listed only when the caller
+   may see the run (6.1 "who sees a run"), so the list shows no starter `getRun` would not.
+2. **`RunFilter` gains two optional filters** (section 2 *Models*; section 3 `listRuns` query), both off
+   by default:
+   - `definition_kind`: `agent`, `workflow` or `assistant`; selects runs whose `definition.kind` is that
+     value. It selects on the definition kind, not on the run `kind`, because an assistant run's run
+     `kind` is `agent`. Any other value is `request.validation`.
+   - `started_by`: an actor id, non-empty; selects runs whose `started_by.id` is that id. An empty value
+     is `request.validation`.
+
+   Both are applied in the query, before the page limit and the cursor, so pages stay full and stable.
+3. **Additive.** A new response field and two optional query parameters; nothing is removed, renamed or
+   tightened, and no error code changes. No definition display name is added: clients resolve names
+   through `listAgents` and `listWorkflows`.
+4. **Section 7 gains** `test_list_runs_row_started_by_is_get_runs_started_by` (every listed row's
+   `started_by` equals `getRun`'s for that run, for runs started by two different actors) and
+   `test_list_runs_filters_on_definition_kind_and_started_by` (an assistant run is selected by
+   `definition_kind="assistant"` and not by `agent`; `started_by` selects one actor's runs; the two
+   filters combine; a filtered page holds `limit` rows and its cursor resumes without gap or duplicate).
+5. **What must be added.** `oaf-kernel` (oaf-kernel#51): the fields and the fake's filters.
+   `oaf-orchestrator`: `started_by` in `listRuns` rows, both filters in the query, and the two section 7
+   names with 0 skipped. `oaf-api`: the two optional query parameters on the forwarded `listRuns` and a
+   regenerated OpenAPI document.
 ## Amendments (2026-12-17, oaf-kernel#52)
 
 A failed code step said only `step.code_error`, so a person could not tell which exception their code
