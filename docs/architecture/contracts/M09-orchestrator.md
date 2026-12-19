@@ -3238,28 +3238,35 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
    or API key, like `get_run_settings`) and `update_web_access(ctx, settings)`, which takes a
    `session` only and refuses anyone below admin (`auth.forbidden`): which sites agents may reach is
    decided by a person. A run's mode is read once, at `start_run`, and kept for the run.
+   Only agent and workflow runs read it; any other run is `listed_only`.
 2. **Pending action kind `host_access`.** Created only by `ask_host` (point 3), never by
-   `create_pending_action` (`pending_action.kind_not_allowed`). Its subject names the agent and the
-   host and nothing else: no path, no page text. It says the agent found the site itself.
+   `create_pending_action` (`pending_action.kind_not_allowed`). Its subject names the agent or
+   workflow and the host and nothing else: no path, no page text. It says the agent found the site itself.
    `deadline_outcome` is `reject`; the deadline is 10 minutes or the run's remaining time less one
    minute, whichever is sooner, and never before now (`host_access_deadline`).
+   A card born at its deadline (a run with under a minute left) is denied at once. An answer to a
+   card past its deadline is `pending_action.expired`, and the card resolves as its deadline says.
    The card does not change the run's status: its box stays up and asks again, so the run keeps its
    claim, its credential and its time limit while the card is open.
 3. **`BoxReports.ask_host(ctx, run_id, fencing, host) -> AskHostResponse(answer, action_id)`**,
    `answer` one of `pending`, `allowed`, `denied`. Caller `runner`, kind `run`, like
    `report_box_state`. One card per (run, host): asking again returns the same card's state. A host
-   the workspace's mode does not ask about (`listed_only`, `none`) is `denied` with no card. An
+   the run's mode does not ask about (any mode but `ask`) is `denied` with no card. An
    answered card stays the answer for the rest of the run, so a broker that restarts and asks again is
-   answered at once. Errors: `run.not_found`, `run.ended`, `run_operation.stale_fencing`,
+   answered at once. Never deduplicated: every poll for one host carries the same logical key, and
+   a stored `pending` replayed to a later poll would hide the answer. Errors: `run.not_found`, `run.ended`, `run_operation.stale_fencing`,
    `auth.forbidden`.
 4. **`BoxReports.report_host_refused(ctx, run_id, fencing, host) -> None`**, same caller, kind and
    errors: the broker refused a `free.<host>` it could not bind.
 5. **`Run.refused_hosts` and `Run.denied_hosts`**: the hosts reported refused, and the hosts whose card
    was denied or ran out. Each at most 64 (`MAX_RECORDED_HOSTS`), in the order first seen, each host
-   once; later ones are dropped. Both default to empty. The run's status is not changed by them.
+   once; later ones are dropped. Both default to empty and are left out of a dump when empty, as `host_scope` is when unset, so a
+   reader on an older kernel still reads them. The run's status is not changed by them.
 6. **Answering a `host_access` card.** `PendingActionAnswer.host_scope`: `once` or `always`, only when
-   approving a `host_access`; approving with none means `once`. Set on any other kind, or on a reject,
-   it is `pending_action.host_scope_invalid` (422). `always` first adds the grant through M06
+   approving a `host_access`; approving with none means `once`. Set on any other kind, on a reject, or
+   `always` on a card that is not an agent run's, it is `pending_action.host_scope_invalid` (422).
+   `always` from anything but a session is `auth.forbidden`, refused before an approval link is
+   spent. `always` first adds the grant through M06
    `add_host_grant` with the answering person's session; if M06 refuses, the answer fails and the card
    stays open.
 7. **Host values** in these requests follow M06's `allowed_hosts` rule (a plain lowercase DNS name):

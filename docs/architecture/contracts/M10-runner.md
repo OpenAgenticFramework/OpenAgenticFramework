@@ -2309,6 +2309,8 @@ The broker, not the box, notices a site the run may not reach yet, because the b
    (at most every few seconds per host) and answers in between from what it knows. On `allowed` the
    host is bound for the rest of the run. Pending answers do not count against the refusal limiter.
    One ask per (run, host) at a time.
+   The broker asks with the host in its normal form: lowercase, without a trailing dot, an
+   international name in its ASCII (IDNA) form. M09 refuses any other spelling.
 4. **A cap on asking.** A run asks about no more hosts than it could still bind (64 `free` routes,
    counting those bound), checked before anyone is asked. Past it the answer is
    `broker.destination_not_bound`, reported with M09 `report_host_refused`.
