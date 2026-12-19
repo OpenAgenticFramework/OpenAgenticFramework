@@ -1419,3 +1419,10 @@ migration path while the old generation keeps running. Ruling **U6-12**.
    Each grant added or removed is audited.
 4. **What must be added.** `oaf-kernel`: the models, the operations and the code. `oaf-api`: the
    table, the operations and their routes. Nothing else in this contract changes on this date.
+5. **Section 3 rows** for the two public operations (added 2026-12-19). The grants are not paged: one
+   row per site, and the agent's page shows them all.
+
+   | Method, path | operationId | Request | Response | Errors | Kinds |
+   |---|---|---|---|---|---|
+   | GET `/v1/agents/{agent_id}/host-grants` | `listAgentHostGrants` | — | `{items: [HostGrant]}` | `agent.not_found` | session, api_key |
+   | DELETE `/v1/agents/{agent_id}/host-grants/{host}` | `revokeAgentHostGrant` | — | 204 | `agent.not_found`, `auth.forbidden`, `agent.host_grant_not_found`, `request.validation` (a host that is not a plain lowercase DNS name) | session, api_key |
