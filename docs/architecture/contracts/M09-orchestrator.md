@@ -3234,14 +3234,17 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
 1. **The workspace's web access mode.** `WebAccessMode = any_public | ask | listed_only | none`, held
    in `WebAccessSettings(mode)`. A workspace with no value reads `listed_only`, today's behaviour; a
    new workspace is created with `ask`. It is its own setting, not a `RunSettings` field, so a client
-   that does not know it can never change it. `RunSettingsApi` gains `get_web_access(ctx)` and
-   `update_web_access(ctx, settings)`, declared like `get_run_settings` and `update_run_settings`.
-   A run's mode is read once, at `start_run`, and kept for the run.
+   that does not know it can never change it. `RunSettingsApi` gains `get_web_access(ctx)` (session
+   or API key, like `get_run_settings`) and `update_web_access(ctx, settings)`, which takes a
+   `session` only and refuses anyone below admin (`auth.forbidden`): which sites agents may reach is
+   decided by a person. A run's mode is read once, at `start_run`, and kept for the run.
 2. **Pending action kind `host_access`.** Created only by `ask_host` (point 3), never by
    `create_pending_action` (`pending_action.kind_not_allowed`). Its subject names the agent and the
    host and nothing else: no path, no page text. It says the agent found the site itself.
    `deadline_outcome` is `reject`; the deadline is 10 minutes or the run's remaining time less one
    minute, whichever is sooner, and never before now (`host_access_deadline`).
+   The card does not change the run's status: its box stays up and asks again, so the run keeps its
+   claim, its credential and its time limit while the card is open.
 3. **`BoxReports.ask_host(ctx, run_id, fencing, host) -> AskHostResponse(answer, action_id)`**,
    `answer` one of `pending`, `allowed`, `denied`. Caller `runner`, kind `run`, like
    `report_box_state`. One card per (run, host): asking again returns the same card's state. A host
