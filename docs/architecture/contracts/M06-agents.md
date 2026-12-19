@@ -1396,3 +1396,26 @@ migration path while the old generation keeps running. Ruling **U6-12**.
    actions, the error row's catalogue text, and the section 7 names with 0 skipped. `oaf-ui`: an
    entry point on the agent's page, and the `missing` list in words; the screen copy is M16's.
    `oaf-kernel`: the error code. No change in `oaf-box`, `oaf-engines` or the broker.
+
+## Amendments (2026-12-19, OpenAgenticFramework#55)
+
+**Who is affected, and why now.** Anyone who answers **Always for this agent** on a site card (M09
+`host_access`, same date). That answer has to outlive the run, and rule 6 says nothing but the frozen
+`allowed_hosts` widens the list.
+
+1. **Rule 6 is amended.** The web tools reach the frozen `allowed_hosts` **plus the agent's host
+   grants**, under the same address check. A grant is not part of the version: granting needs no
+   republish and is not an `assistant_change`. M09 reads the grants when a run starts; a grant added or
+   removed takes effect at the next run.
+2. **`HostGrant`**: `agent_id`, `host` (a plain lowercase DNS name, the `allowed_hosts` rule), `granted_by`
+   (the person who answered), `granted_at`, `from_run_id`. One per (agent, host).
+3. **Operations.**
+   - `Agents.list_host_grants(ctx, agent_id) -> list[HostGrant]`: who may read the agent.
+   - `Agents.revoke_host_grant(ctx, agent_id, host) -> None`: who may edit the agent.
+     `agent.host_grant_not_found` (404) when there is none.
+   - `AgentsInternalV1.add_host_grant(HostGrantCreate) -> HostGrant`: caller `orchestrator`, kind
+     `session` (the person answering the card, so M06's edit-rights check decides). Idempotent on
+     (agent, host): a second call returns the first grant.
+   Each grant added or removed is audited.
+4. **What must be added.** `oaf-kernel`: the models, the operations and the code. `oaf-api`: the
+   table, the operations and their routes. Nothing else in this contract changes on this date.
