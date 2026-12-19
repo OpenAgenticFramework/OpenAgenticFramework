@@ -2085,3 +2085,44 @@ Two services that need only a key: SerpApi for Google search and yt2txt for YouT
 4. **The tests** are `GET /account.json` and `GET /v1/account`. Neither uses a search or a video.
 5. **Tools**, in `oaf/builtin` 0.1.7, all `read`: `serpapi.search`, `yt2txt.transcribe` and
    `yt2txt.get_transcript`. What they return comes from outside, so it marks a run as untrusted.
+
+## Amendments (2026-12-17, OpenAgenticFramework#55)
+
+`web.fetch` returns a page's links, so an agent can open the pages a list points to.
+
+1. **`links`.** A list of `{text, url}` in page order, for each `<a href>` outside a script, style,
+   template, svg or noscript block. `url` is absolute: resolved against the page's `<base href>`, if
+   any, and the URL the page was finally read from after redirects. Only `http` and `https`, without
+   the fragment, each URL once with its first text. At most 500; `truncated` is also true when more
+   were found. Text is whitespace-collapsed and cut at 200 characters; a URL over 2,048 characters is
+   left out. An answer that is not HTML has `links: []`.
+2. **Versions.** `web.fetch` schema version 2, in `oaf/builtin` 0.1.8. `text` and every other field
+   are unchanged (`url` is still the URL given). A version pinned to `web.fetch` 1 keeps it; moving
+   that version to a newer release generation is refused for `web.fetch@1` until the agent is
+   republished, as for any retired schema version.
+3. **Repositories.** `oaf-box` only. No kernel, API or broker change.
+
+## Amendments (2026-12-19, OpenAgenticFramework#55)
+
+**Who is affected, and why now.** Anyone whose agent opens pages it finds while working. Today a site
+the agent was not given is refused with nobody asked, and a missing page reads as a platform fault.
+This adds the workspace's web access policy (M09, same date) and says what a missing page is.
+
+1. **Three codes for the web tools** (section 5):
+   - `tool.page_not_found` (502): the page answered 404 or 410. The message names the status.
+   - `tool.page_refused` (502): the page answered any other 4xx. The message names the status.
+   - `tool.host_denied` (403): the person denied the site, or its card ran out of time (M09
+     `host_access`). The model reads it and may work around it.
+   A 5xx keeps `platform.unavailable`. An error page is still never returned as page text.
+2. **Unlisted hosts go through the broker under `ask` and `any_public`.** The web tools (`web.fetch`,
+   `http.get`, `http.request`, `rss.read`) send a host that is not one of the run's `free.<host>`
+   routes through the route `free.*` (M10, same date) instead of refusing it in the box. Under
+   `listed_only` and `none` they refuse in the box as today (`tool.host_not_allowed`). A
+   `403 broker.host_denied` from the broker is returned as `tool.host_denied`. A
+   `409 broker.host_access_pending` is not an answer: the tool sends the same request again about
+   every 2 seconds until it gets anything else. Each try keeps the 60 second cap; the wait itself is
+   bounded by the card's deadline.
+3. **Redirects** under `ask` to a host the run may not reach ask exactly like a first request. Under
+   `listed_only` they stay `tool.redirect_refused`.
+4. **What must be added.** `oaf-kernel`: the three codes. `oaf-box`: the 4xx mapping, the `free.*`
+   route and the resend. Nothing else in this contract changes on this date.
