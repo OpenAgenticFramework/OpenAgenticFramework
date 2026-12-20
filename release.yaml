@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.28
+release: 2026.12.29
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -591,9 +591,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.19+9b645b7
-    commit: 9b645b7f68b8c1efe6e2111afde338e26337ece5
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:d3788b8867577dbc346e3b32fc5c9b8e30b1f032b757c6c6a81bd216c1895309
+    version: 0.2.20+b1af226
+    commit: b1af2261bf328115b422ddbe82cdc1aed8d63ba3
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:9c0a17424336ba0e1aaad50be0f16653c535062d238b8d7f78b7708fef19653b
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
@@ -1291,9 +1291,9 @@ pieces:
     # speaks openai_chat only. Every install pulls it (glue#116). Replaces the private
     # `engines-engine-a` piece, which no install offered.
   orchestrator:
-    version: 0.0.1+fc319ff
-    commit: fc319ffaa88eacc5237d04df487fdaf81b0afb5b
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:6749ff4b3bfa52151e1e08388187466a9f0cd83c5c38569fe5ee318fef959cbe
+    version: 0.0.1+5ee1fe6
+    commit: 5ee1fe611efeaeaa3190ac13063305d2803822c4
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:cbc6cdc597bdbcf888eb3af6dd613dc068d2e009c252b7dad3f10b28db75e543
     # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
     # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
     # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
