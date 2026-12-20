@@ -3347,3 +3347,9 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
    |---|---|---|---|---|---|---|
    | GET | `/v1/settings/web-access` | `getWebAccess` | — | `WebAccessSettings` | — | session, api_key |
    | PUT | `/v1/settings/web-access` | `updateWebAccess` | `WebAccessSettings` | `WebAccessSettings` | `auth.forbidden` (below admin), `request.validation` | session |
+10. **A run that gave up after a refused site** (added 2026-12-20, OpenAgenticFramework#180). When a
+    run ends `failed` with `engine.gave_up` and a site was refused during it, its `status_reason` and
+    its `run.run.failed` reason are `tool.host_not_allowed` in place of `engine.gave_up`. A site was
+    refused when a `run.tool_call.completed` of the run carries the error `tool.host_not_allowed`,
+    or `refused_hosts` or `denied_hosts` is not empty. Any other end, and any other engine code,
+    keeps its own reason. The run's status does not change. `oaf-orchestrator` only.
