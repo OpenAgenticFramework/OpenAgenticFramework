@@ -33,7 +33,7 @@
 # A scan that silently skips an image and prints no findings for it is indistinguishable from a
 # clean one, and the clean reading is the one a reader keeps.
 
-import argparse, json, subprocess, sys, datetime, pathlib, tempfile
+import argparse, json, os, stat, subprocess, sys, datetime, pathlib, tempfile
 
 # Pinned by digest, with the version beside it, for the same reason this script exists: an
 # unpinned scanner is a third-party image we hand our machine to, and :latest means whatever was
@@ -43,7 +43,15 @@ import argparse, json, subprocess, sys, datetime, pathlib, tempfile
 # Bump deliberately: read the release notes, then `docker pull`, then update both halves.
 TRIVY_VERSION = "0.77.0"
 TRIVY = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
-CACHE = "/tmp/oaf-trivy-cache"
+# Per-user and private, never /tmp. The advisory database decides every verdict this script
+# prints, so a path another account can write is a path another account can plant a database in --
+# and an empty database reports every image as clean, which is the most comfortable wrong answer
+# available. It is created 0700 and checked before use.
+CACHE = str(pathlib.Path(
+    os.environ.get("XDG_CACHE_HOME") or (pathlib.Path.home() / ".cache")) / "oaf-trivy")
+# A database older than this is not used offline: a stale one under-reports in silence, and
+# under-reporting is indistinguishable from good news.
+MAX_DB_AGE_HOURS = 48
 
 
 def run(cmd, timeout=1800):
@@ -105,7 +113,7 @@ def scan_one(image):
             # empty image, which reads as clean.
             return None, "image export produced an empty file"
         ok, out, err = run([
-            "docker", "run", "--rm", "--network", "none" if _db_present() else "bridge",
+            "docker", "run", "--rm", "--network", "none" if db_usable_offline() else "bridge",
             "-v", f"{tmp}:/scan:ro",
             "-v", f"{CACHE}:/root/.cache/",
             TRIVY, "image", "--scanners", "vuln",
@@ -139,13 +147,50 @@ def scan_one(image):
     return found, None
 
 
-def _db_present():
-    """True when the advisory database is already local, so the scan needs no network.
+def prepare_cache():
+    """Create the cache private to this user, or say why it cannot be trusted.
 
-    The first run has to reach out to fetch it. Every run after that can be offline, and an offline
-    scanner is one fewer thing with a route out of this machine.
+    Returns an error string, or None when the directory is ours and private.
     """
-    return (pathlib.Path(CACHE) / "db" / "metadata.json").exists()
+    path = pathlib.Path(CACHE)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.mkdir(mode=0o700, exist_ok=True)
+    except OSError as e:
+        return f"could not create {path}: {e}"
+    try:
+        st = path.lstat()
+    except OSError as e:
+        return f"could not stat {path}: {e}"
+    # lstat, not stat: a symlink is the case worth catching, and stat would follow it and report on
+    # the target as though it were the directory itself.
+    if stat.S_ISLNK(st.st_mode):
+        return f"{path} is a symlink; refusing to read a database through it"
+    if not stat.S_ISDIR(st.st_mode):
+        return f"{path} is not a directory"
+    if st.st_uid != os.getuid():
+        return f"{path} is owned by uid {st.st_uid}, not by you ({os.getuid()})"
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return f"{path} is group- or world-writable (mode {stat.S_IMODE(st.st_mode):04o})"
+    return None
+
+
+def db_usable_offline():
+    """True only when the local database is ours, parses, and is fresh enough to rely on.
+
+    The existence of a file is not evidence about its contents. This is what decides whether the
+    scanner runs with no network, so getting it wrong means scanning against whatever is on disk.
+    """
+    meta = pathlib.Path(CACHE) / "db" / "metadata.json"
+    if not meta.is_file():
+        return False
+    try:
+        stamp = json.loads(meta.read_text()).get("UpdatedAt", "")
+        when = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except (ValueError, KeyError, json.JSONDecodeError, OSError):
+        return False
+    age = (datetime.datetime.now(datetime.timezone.utc) - when).total_seconds() / 3600
+    return 0 <= age <= MAX_DB_AGE_HOURS
 
 
 def db_age():
@@ -189,9 +234,18 @@ def main():
         print("release.yaml pinned no images matching the filter: nothing was scanned", file=sys.stderr)
         return 2
 
-    pathlib.Path(CACHE).mkdir(parents=True, exist_ok=True)
+    cache_error = prepare_cache()
+    if cache_error:
+        print(f"refusing to run: {cache_error}", file=sys.stderr)
+        print("the advisory database decides every verdict here, so it is not read from a path "
+              "this account does not solely control.", file=sys.stderr)
+        return 2
     print(f"scanner: {TRIVY}")
+    print(f"cache:   {CACHE} (0700, owned by this user)")
     print(f"advisory database: {db_age()}")
+    if not db_usable_offline():
+        print(f"  the local database is absent, unreadable or over {MAX_DB_AGE_HOURS}h old, so the")
+        print("  scanner is allowed network access this run to refresh it.")
     print(f"scanning {len(by_image)} image(s) pinned by {args.release}\n")
 
     rows, unscannable, no_db = [], [], []
