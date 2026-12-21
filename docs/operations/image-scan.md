@@ -43,7 +43,9 @@ release. A piece in the baseline that a run did not scan is an error, not a pass
 looked at something the baseline says exists.
 
 Update it with `--write-baseline` after a bump that genuinely lowers a count. It refuses to write
-one from a run that could not scan every image.
+one from a run that could not scan every image, and equally from a run that did not *look* at every
+image — a `--only` run, or one where nothing produced a row. The file is replaced rather than
+merged, so a piece left out of it would lose its allowance in silence.
 
 ## What it cannot tell you
 
@@ -53,11 +55,20 @@ for that reason rather than quietly counted as clean.
 
 It says nothing about our own code, only about the packages in the images.
 
-## It is given no daemon access and no network
+It counts **advisories, not vulnerable packages**. One advisory reported against three packages in
+one image is one finding here. So a base bump that leaves the same advisory affecting one more
+package moves no number in this report, and the ratchet cannot see it.
 
-The scanner is a third-party container, so it gets neither. Each image is exported with
-`docker save` and mounted read-only; the scanner reads a file and never talks to the Docker daemon.
-Once the advisory database is local the container runs with `--network none` as well.
+## It is given no daemon access, and no network once the database is local
+
+The scanner is a third-party container, so it never gets the Docker socket. Each image is exported
+with `docker save` and mounted read-only; the scanner reads a file and never talks to the daemon.
+
+Network is the one it does not always go without. The advisory database is downloaded at run time,
+so when the local copy is absent, unreadable or over 48h old the scanner container is given `bridge`
+for that run in order to refresh it — and that is the same run that scans the images. Once the
+database is local and fresh it runs with `--network none`. Which of the two happened is printed at
+the top of every run, so read that line rather than assuming the offline case.
 
 The scanner image itself is pinned by digest, for the same reason this script exists. Pinning it does
 not freeze the advisory data: the database is downloaded at run time into the cache and is not baked

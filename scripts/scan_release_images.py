@@ -139,11 +139,22 @@ def scan_one(image):
     found = {}
     for result in doc.get("Results") or []:
         for v in result.get("Vulnerabilities") or []:
-            found[v["VulnerabilityID"]] = {
-                "severity": v["Severity"],
-                "package": v.get("PkgName"),
-                "fixed_version": v.get("FixedVersion") or "",
-            }
+            fix = v.get("FixedVersion") or ""
+            prev = found.get(v["VulnerabilityID"])
+            # One advisory is often reported against several packages in one image, and those
+            # records do NOT agree about fixability. Measured on caddy:2.10-alpine: 125 records
+            # collapse to 93 advisories, 26 advisories appear more than once, and
+            # CVE-2026-116587 is reported against go-jose/v3 with no published fix and against
+            # go-jose/v4 fixed in 4.1.6. Keyed by id alone with the last write winning, the same
+            # image could report a different FIXABLE depending only on the order the scanner
+            # emitted its records -- an order-dependent headline number. Keep whichever record
+            # carries a fix, so the count is the same whichever order they arrive in.
+            if prev is None or (not prev["fixed_version"] and fix):
+                found[v["VulnerabilityID"]] = {
+                    "severity": v["Severity"],
+                    "package": v.get("PkgName"),
+                    "fixed_version": fix,
+                }
     return found, None
 
 
@@ -228,6 +239,10 @@ def main():
         return 2
 
     by_image = images_from_release(args.release)
+    # Held before --only narrows it. A baseline REPLACES the file, so whether a run is complete
+    # enough to write one is a question about what the release pins, never about what this run
+    # chose to look at.
+    every_piece = {w.split(".")[-1] for wheres in by_image.values() for w in wheres}
     if args.only:
         by_image = {i: w for i, w in by_image.items() if any(o in i for o in args.only)}
     if not by_image:
@@ -241,7 +256,11 @@ def main():
               "this account does not solely control.", file=sys.stderr)
         return 2
     print(f"scanner: {TRIVY}")
-    print(f"cache:   {CACHE} (0700, owned by this user)")
+    # The real mode, read back. `mkdir(mode=0o700)` does not touch a directory that already
+    # exists, and prepare_cache only refuses group- or world-WRITABLE, so a pre-existing 0755
+    # passes -- and printing a flat "0700" there states something untrue of the directory.
+    print(f"cache:   {CACHE} "
+          f"(mode {stat.S_IMODE(pathlib.Path(CACHE).lstat().st_mode):04o}, owned by this user)")
     print(f"advisory database: {db_age()}")
     if not db_usable_offline():
         print(f"  the local database is absent, unreadable or over {MAX_DB_AGE_HOURS}h old, so the")
@@ -307,6 +326,32 @@ def main():
         if unscannable:
             print("\nrefusing to write a baseline from a run that could not scan every image",
                   file=sys.stderr)
+            return 2
+        # A piece this run produced no row for is a piece nobody looked at, and the file being
+        # written REPLACES the committed one -- so every piece left out loses its allowance in
+        # silence and the ratchet stops holding it, while the run still exits 0. Measured before
+        # this guard existed: `--only busybox --write-baseline` wrote `{}` over a twelve-piece
+        # baseline and exited 0. `unscannable` cannot catch it, because an image --only filtered
+        # out was never attempted and so never failed.
+        if not rows:
+            # Separate from the coverage check below, which counts a no-package-database image as
+            # looked at -- correctly, or a full run could never write one. When EVERY image lands
+            # there, coverage is satisfied and the file written is `{}`: a baseline that holds
+            # nothing, passes everything, and reads exactly like a tightened one. Found by the
+            # test beside this, against the first version of this guard.
+            print("\nrefusing to write a baseline: this run produced no counts at all",
+                  file=sys.stderr)
+            return 2
+        covered = {r["piece"] for r in rows}
+        for _, image in no_db:
+            covered |= {w.split(".")[-1] for w in by_image[image]}
+        uncovered = sorted(every_piece - covered)
+        if uncovered:
+            print(f"\nrefusing to write a baseline: this run produced no row for "
+                  f"{len(uncovered)} of the {len(every_piece)} piece(s) {args.release} pins: "
+                  f"{', '.join(uncovered)}", file=sys.stderr)
+            print("the baseline replaces the file, so a piece left out of it silently loses its "
+                  "allowance. Write one from a full run, without --only.", file=sys.stderr)
             return 2
         args.baseline.parent.mkdir(parents=True, exist_ok=True)
         args.baseline.write_text(json.dumps(
