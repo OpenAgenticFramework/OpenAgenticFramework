@@ -33,9 +33,16 @@
 # A scan that silently skips an image and prints no findings for it is indistinguishable from a
 # clean one, and the clean reading is the one a reader keeps.
 
-import argparse, json, subprocess, sys, datetime, pathlib
+import argparse, json, subprocess, sys, datetime, pathlib, tempfile
 
-TRIVY = "aquasec/trivy:latest"
+# Pinned by digest, with the version beside it, for the same reason this script exists: an
+# unpinned scanner is a third-party image we hand our machine to, and :latest means whatever was
+# pushed to that tag most recently. Pinning the image does NOT freeze the advisory data -- the
+# database is downloaded at run time into CACHE and is not baked into the image (verified: a fresh
+# container with no cache mounted carries no database at all), so the two move independently.
+# Bump deliberately: read the release notes, then `docker pull`, then update both halves.
+TRIVY_VERSION = "0.77.0"
+TRIVY = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 CACHE = "/tmp/oaf-trivy-cache"
 
 
@@ -84,14 +91,28 @@ def scan_one(image):
     ok, _, err = run(["docker", "pull", "-q", image], timeout=900)
     if not ok:
         return None, f"pull failed: {err.strip().splitlines()[-1] if err.strip() else 'no detail'}"
-    ok, out, err = run([
-        "docker", "run", "--rm",
-        "-v", "/var/run/docker.sock:/var/run/docker.sock",
-        "-v", f"{CACHE}:/root/.cache/",
-        TRIVY, "image", "--scanners", "vuln",
-        "--severity", "CRITICAL,HIGH",
-        "--format", "json", "--timeout", "20m", image,
-    ])
+    # The image is handed over as a file rather than by mounting the Docker socket. The socket is
+    # root on this machine: a scanner given it can start any container, read any image and write
+    # anywhere, and nothing about running a scan needs that. `docker save` writes what we already
+    # pulled, and the scanner reads it from a read-only mount with no daemon access at all.
+    with tempfile.TemporaryDirectory(prefix="oaf-scan-") as tmp:
+        tar = pathlib.Path(tmp) / "image.tar"
+        ok, _, err = run(["docker", "save", "-o", str(tar), image], timeout=900)
+        if not ok:
+            return None, f"could not export the image: {err.strip().splitlines()[-1] if err.strip() else 'no detail'}"
+        if not tar.exists() or tar.stat().st_size == 0:
+            # An export that reports success and writes nothing would otherwise be scanned as an
+            # empty image, which reads as clean.
+            return None, "image export produced an empty file"
+        ok, out, err = run([
+            "docker", "run", "--rm", "--network", "none" if _db_present() else "bridge",
+            "-v", f"{tmp}:/scan:ro",
+            "-v", f"{CACHE}:/root/.cache/",
+            TRIVY, "image", "--scanners", "vuln",
+            "--severity", "CRITICAL,HIGH",
+            "--format", "json", "--timeout", "20m",
+            "--input", "/scan/image.tar",
+        ])
     if not ok:
         return None, f"scanner exited non-zero: {err.strip().splitlines()[-1] if err.strip() else 'no detail'}"
     try:
@@ -116,6 +137,15 @@ def scan_one(image):
                 "fixed_version": v.get("FixedVersion") or "",
             }
     return found, None
+
+
+def _db_present():
+    """True when the advisory database is already local, so the scan needs no network.
+
+    The first run has to reach out to fetch it. Every run after that can be offline, and an offline
+    scanner is one fewer thing with a route out of this machine.
+    """
+    return (pathlib.Path(CACHE) / "db" / "metadata.json").exists()
 
 
 def db_age():
@@ -160,6 +190,7 @@ def main():
         return 2
 
     pathlib.Path(CACHE).mkdir(parents=True, exist_ok=True)
+    print(f"scanner: {TRIVY}")
     print(f"advisory database: {db_age()}")
     print(f"scanning {len(by_image)} image(s) pinned by {args.release}\n")
 

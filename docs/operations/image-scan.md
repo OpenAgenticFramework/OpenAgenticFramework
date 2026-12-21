@@ -52,3 +52,17 @@ scanner can speak about it and a fault in the binary itself would not appear. It
 for that reason rather than quietly counted as clean.
 
 It says nothing about our own code, only about the packages in the images.
+
+## It is given no daemon access and no network
+
+The scanner is a third-party container, so it gets neither. Each image is exported with
+`docker save` and mounted read-only; the scanner reads a file and never talks to the Docker daemon.
+Once the advisory database is local the container runs with `--network none` as well.
+
+The scanner image itself is pinned by digest, for the same reason this script exists. Pinning it does
+not freeze the advisory data: the database is downloaded at run time into the cache and is not baked
+into the image, so the two move independently. Bump both halves of the pin deliberately.
+
+This costs time and disk. Every image is written out before it is read, so a full run takes over ten
+minutes and needs room under `TMPDIR` for the largest image uncompressed. That is an acceptable price
+for something an operator runs on purpose, and it is another reason this is not a CI job.
