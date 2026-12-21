@@ -3353,3 +3353,10 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
     refused when a `run.tool_call.completed` of the run carries the error `tool.host_not_allowed`,
     or `refused_hosts` or `denied_hosts` is not empty. Any other end, and any other engine code,
     keeps its own reason. The run's status does not change. `oaf-orchestrator` only.
+11. **A missing mode reads `ask`** (added 2026-12-21, OpenAgenticFramework#176). M9 never hears that
+    a workspace was created, so it cannot write `ask` at creation as point 1 says. In its place, a
+    workspace with no value reads `ask`, and migration `0004g` gave every workspace M9 already knew
+    (a row in any of its own tenant tables) an explicit `listed_only`, so none of them changed mode.
+    A workspace with no row anywhere in M9 has never run anything and reads `ask` like a new one. A
+    run frozen with no mode, from before this point, still means `listed_only`. `oaf-orchestrator`
+    only.
