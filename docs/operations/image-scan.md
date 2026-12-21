@@ -23,9 +23,14 @@ the job instead of reading it. So an operator runs it, and the output is for a p
 A total on its own barely distinguishes anything. A current base with no patch published and a dead
 base with every patch published can show the same number, and only the second is ours.
 
-`FIXABLE` counts findings with a fixed version published that the image does not carry. That is what
-a rebuild or a base bump would actually remove, and a high count is the signature of a base that has
-stopped receiving updates or of an image nobody has rebuilt.
+`FIXABLE` counts advisories where at least one affected package has a published fix the image does
+not carry. A high count is the signature of a base that has stopped receiving updates or of an image
+nobody has rebuilt.
+
+Read it as *a rebuild would remove this exposure*, not *a rebuild would remove this advisory*. Where
+one advisory affects several packages in an image and only some have a fix, rebuilding clears those
+and the advisory stays — `caddy:2.10-alpine` reports `CVE-2026-116587` against `go-jose/v3` with no
+fix published and against `go-jose/v4` fixed in 4.1.6.
 
 Measured 2026-12-18, which is why the column exists: the UI on an end-of-life Alpine showed 62
 findings with **all 62** fixable, while the API on current Debian showed 19 with **5**. Comparable
@@ -56,19 +61,26 @@ for that reason rather than quietly counted as clean.
 It says nothing about our own code, only about the packages in the images.
 
 It counts **advisories, not vulnerable packages**. One advisory reported against three packages in
-one image is one finding here. So a base bump that leaves the same advisory affecting one more
-package moves no number in this report, and the ratchet cannot see it.
+one image is one finding here. So an image that picks up a second package affected by an advisory it
+already carried moves `found` by nothing, and the ratchet cannot see that at all. It moves `FIXABLE`
+only if the new package is the first of them with a fix published.
 
-## It is given no daemon access, and no network once the database is local
+## It is given no daemon access, and network only to refresh its database
 
 The scanner is a third-party container, so it never gets the Docker socket. Each image is exported
 with `docker save` and mounted read-only; the scanner reads a file and never talks to the daemon.
+That half is unconditional.
 
-Network is the one it does not always go without. The advisory database is downloaded at run time,
-so when the local copy is absent, unreadable or over 48h old the scanner container is given `bridge`
-for that run in order to refresh it — and that is the same run that scans the images. Once the
-database is local and fresh it runs with `--network none`. Which of the two happened is printed at
-the top of every run, so read that line rather than assuming the offline case.
+Network is not. The advisory database is downloaded at run time, so when the local copy is absent,
+unreadable or **over 48h old** the scanner container is given `bridge` — and that is the same
+container that scans the image, so the scan itself runs with network that run. Only a local database
+newer than 48h gets `--network none`. Every run prints which of the two it is, as
+`advisory database: <when>` plus, when it grants network, the two lines saying so.
+
+The cache is mounted at the path passed to `--cache-dir`, so the directory this checks for freshness
+is the directory the scanner writes its database to. Those were once one level apart, and the effect
+was not an error: freshness simply read as *absent* on every run, the 48h refusal never ran, and the
+banner reported no local database over a current one.
 
 The scanner image itself is pinned by digest, for the same reason this script exists. Pinning it does
 not freeze the advisory data: the database is downloaded at run time into the cache and is not baked

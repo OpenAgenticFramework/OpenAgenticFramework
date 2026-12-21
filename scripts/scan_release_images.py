@@ -19,8 +19,10 @@
 #
 # A count of advisories on its own says very little: a current base with no patch available and a
 # dead base with every patch available can show the same total. The second is ours to fix and the
-# first is not. So the headline is how many findings have a FIXED VERSION PUBLISHED that the image
-# does not carry -- that is the count a rebuild or a base bump would actually remove.
+# first is not. So the headline is how many advisories have a FIXED VERSION PUBLISHED, for at least
+# one affected package, that the image does not carry. Read it as "a rebuild would remove this
+# exposure", not "a rebuild would remove this advisory": where one advisory affects several packages
+# and only some are fixed, a rebuild clears those and the advisory stays.
 #
 # Measured on 2026-12-18, which is why the column exists: oaf-ui on an end-of-life Alpine carried 62
 # findings and ALL 62 had a published fix it could never receive, while oaf-api on current Debian
@@ -30,6 +32,9 @@
 #
 # Every way this can fail to look -- no daemon, an image it cannot pull, a scanner that exits
 # non-zero, output it cannot parse -- is reported as COULD NOT SCAN and makes the whole run exit 2.
+# The one exception is stated where it is made: an image with no package database at all is a
+# permanent fact about that image rather than a failure to look, so it is reported every run and
+# never counted as clean, but it does not fail the run.
 # A scan that silently skips an image and prints no findings for it is indistinguishable from a
 # clean one, and the clean reading is the one a reader keeps.
 
@@ -43,15 +48,34 @@ import argparse, json, os, stat, subprocess, sys, datetime, pathlib, tempfile
 # Bump deliberately: read the release notes, then `docker pull`, then update both halves.
 TRIVY_VERSION = "0.77.0"
 TRIVY = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
-# Per-user and private, never /tmp. The advisory database decides every verdict this script
+# Per-user and private. The advisory database decides every verdict this script
 # prints, so a path another account can write is a path another account can plant a database in --
 # and an empty database reports every image as clean, which is the most comfortable wrong answer
 # available. It is created 0700 and checked before use.
 CACHE = str(pathlib.Path(
     os.environ.get("XDG_CACHE_HOME") or (pathlib.Path.home() / ".cache")) / "oaf-trivy")
+# Where the scanner keeps its cache INSIDE the container, mounted from CACHE and passed with
+# --cache-dir rather than left to the scanner's default. The database's location is what decides
+# whether this script believes it may scan with no network, so it is not a default somebody else
+# gets to move.
+#
+# It was left to the default, and the default is `/root/.cache/trivy` while CACHE was mounted at
+# `/root/.cache` -- so the database landed one directory deeper than DB_META looked. Measured on
+# 2026-12-21: with a one-hour-old database on disk at CACHE/trivy/db/metadata.json, every run
+# printed "no local database yet; this run will download one" and handed the scanner `bridge`.
+# db_usable_offline() returned False on every run of every image for ever, which means the
+# --network none claim never held AND the MAX_DB_AGE_HOURS refusal below -- reachable only
+# through that predicate -- never ran once. A guard whose failure mode is silence.
+TRIVY_CACHE = "/root/.cache/trivy"
 # A database older than this is not used offline: a stale one under-reports in silence, and
 # under-reporting is indistinguishable from good news.
 MAX_DB_AGE_HOURS = 48
+# Worst-first, so a repeated advisory keeps its worst severity rather than its last one. Only
+# CRITICAL and HIGH are requested, but an unknown string must not outrank a known one.
+SEVERITY = {"CRITICAL": 2, "HIGH": 1}
+# Derived from the mount above, not written out again. tests/test_scan_release_images.py asserts
+# this path sits directly under what the container is given, so the two cannot drift apart again.
+DB_META = pathlib.Path(CACHE) / "db" / "metadata.json"
 
 
 def run(cmd, timeout=1800):
@@ -61,7 +85,9 @@ def run(cmd, timeout=1800):
         return p.returncode == 0, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         return False, "", f"timed out after {timeout}s"
-    except OSError as e:
+    # UnicodeDecodeError is in here because text=True decodes, and a scanner emitting one
+    # undecodable byte would otherwise raise straight through a docstring promising it does not.
+    except (OSError, UnicodeDecodeError) as e:
         return False, "", str(e)
 
 
@@ -115,8 +141,8 @@ def scan_one(image):
         ok, out, err = run([
             "docker", "run", "--rm", "--network", "none" if db_usable_offline() else "bridge",
             "-v", f"{tmp}:/scan:ro",
-            "-v", f"{CACHE}:/root/.cache/",
-            TRIVY, "image", "--scanners", "vuln",
+            "-v", f"{CACHE}:{TRIVY_CACHE}",
+            TRIVY, "image", "--cache-dir", TRIVY_CACHE, "--scanners", "vuln",
             "--severity", "CRITICAL,HIGH",
             "--format", "json", "--timeout", "20m",
             "--input", "/scan/image.tar",
@@ -141,6 +167,16 @@ def scan_one(image):
         for v in result.get("Vulnerabilities") or []:
             fix = v.get("FixedVersion") or ""
             prev = found.get(v["VulnerabilityID"])
+            if prev is not None:
+                # Both halves aggregate, and independently: an advisory counts as fixable when ANY
+                # of its records carries a fix, and as severe as its WORST record. Taking either
+                # from whichever record happened to arrive last made that number depend on the
+                # scanner's output order, which is not a fact about the image.
+                if fix and not prev["fixed_version"]:
+                    prev["fixed_version"], prev["package"] = fix, v.get("PkgName")
+                if SEVERITY.get(v["Severity"], 0) > SEVERITY.get(prev["severity"], 0):
+                    prev["severity"] = v["Severity"]
+                continue
             # One advisory is often reported against several packages in one image, and those
             # records do NOT agree about fixability. Measured on caddy:2.10-alpine: 125 records
             # collapse to 93 advisories, 26 advisories appear more than once, and
@@ -149,12 +185,11 @@ def scan_one(image):
             # image could report a different FIXABLE depending only on the order the scanner
             # emitted its records -- an order-dependent headline number. Keep whichever record
             # carries a fix, so the count is the same whichever order they arrive in.
-            if prev is None or (not prev["fixed_version"] and fix):
-                found[v["VulnerabilityID"]] = {
-                    "severity": v["Severity"],
-                    "package": v.get("PkgName"),
-                    "fixed_version": fix,
-                }
+            found[v["VulnerabilityID"]] = {
+                "severity": v["Severity"],
+                "package": v.get("PkgName"),
+                "fixed_version": fix,
+            }
     return found, None
 
 
@@ -187,18 +222,23 @@ def prepare_cache():
 
 
 def db_usable_offline():
-    """True only when the local database is ours, parses, and is fresh enough to rely on.
+    """True only when the database's own metadata parses and is fresh enough to rely on.
 
     The existence of a file is not evidence about its contents. This is what decides whether the
     scanner runs with no network, so getting it wrong means scanning against whatever is on disk.
+    It reads the metadata and not the database itself: that the directory is ours and private is
+    prepare_cache's question, answered before this is called.
     """
-    meta = pathlib.Path(CACHE) / "db" / "metadata.json"
-    if not meta.is_file():
+    if not DB_META.is_file():
         return False
     try:
-        stamp = json.loads(meta.read_text()).get("UpdatedAt", "")
+        stamp = json.loads(DB_META.read_text()).get("UpdatedAt") or ""
         when = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    except (ValueError, KeyError, json.JSONDecodeError, OSError):
+    except (ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError, OSError):
+        return False
+    if when.tzinfo is None:
+        # A naive timestamp cannot be compared with an aware one, and guessing a zone here would
+        # decide a safety question by assumption.
         return False
     age = (datetime.datetime.now(datetime.timezone.utc) - when).total_seconds() / 3600
     return 0 <= age <= MAX_DB_AGE_HOURS
@@ -206,15 +246,14 @@ def db_usable_offline():
 
 def db_age():
     """How old the advisory database is. A stale database gives a stale answer and says nothing."""
-    meta = pathlib.Path(CACHE) / "db" / "metadata.json"
-    if not meta.exists():
-        return "unknown (no local database yet; this run will download one)"
+    if not DB_META.exists():
+        return f"unknown (nothing at {DB_META}; this run will download one)"
     try:
-        stamp = json.loads(meta.read_text()).get("UpdatedAt", "")
+        stamp = json.loads(DB_META.read_text()).get("UpdatedAt") or ""
         when = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         hours = (datetime.datetime.now(datetime.timezone.utc) - when).total_seconds() / 3600
         return f"{when:%Y-%m-%d %H:%M UTC} ({hours:.0f}h old)"
-    except (ValueError, KeyError, json.JSONDecodeError) as e:
+    except (ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError, OSError) as e:
         return f"unreadable ({e})"
 
 
@@ -223,7 +262,8 @@ def main():
     ap.add_argument("--release", default="release.yaml", type=pathlib.Path)
     ap.add_argument("--baseline", type=pathlib.Path,
                     help="JSON of per-piece fixable counts. The run fails if any piece is WORSE "
-                         "than its baseline. Absent, every count is reported and nothing fails.")
+                         "than its baseline. Absent, every count is reported and no COUNT fails "
+                         "the run -- an image that could not be scanned still does.")
     ap.add_argument("--write-baseline", action="store_true",
                     help="Write this run's fixable counts to --baseline and exit.")
     ap.add_argument("--only", action="append", default=[],
@@ -303,9 +343,10 @@ def main():
     print(f"  {'TOTAL (distinct)':<18} {sum(r['total'] for r in distinct):>5} "
           f"{sum(r['critical'] for r in distinct):>5} {sum(r['fixable'] for r in distinct):>8}"
           f"  across {len(distinct)} image(s)")
-    print("\n  'fixable now' is a published fix the image does not carry: a rebuild or a base bump")
-    print("  would remove it. A high fixable count is the signature of a base that has stopped")
-    print("  receiving updates, or of an image nobody has rebuilt.")
+    print("\n  'fixable now' is an advisory with a published fix, for at least one affected")
+    print("  package, that the image does not carry. A high count is the signature of a base that")
+    print("  has stopped receiving updates, or of an image nobody has rebuilt. It counts")
+    print("  advisories, not packages: a rebuild removes the exposure, not always the advisory.")
 
     if no_db:
         print(f"\n  {len(no_db)} image(s) carry no package database, so this tool cannot speak")
@@ -337,8 +378,10 @@ def main():
             # Separate from the coverage check below, which counts a no-package-database image as
             # looked at -- correctly, or a full run could never write one. When EVERY image lands
             # there, coverage is satisfied and the file written is `{}`: a baseline that holds
-            # nothing, passes everything, and reads exactly like a tightened one. Found by the
-            # test beside this, against the first version of this guard.
+            # nothing. That is not a baseline that passes everything -- an allowance of 0 makes
+            # the next run red -- it is one that has silently lost the missing-piece check, which
+            # is the half nothing else performs. Found by the test beside this, against the first
+            # version of this guard.
             print("\nrefusing to write a baseline: this run produced no counts at all",
                   file=sys.stderr)
             return 2
@@ -353,6 +396,28 @@ def main():
             print("the baseline replaces the file, so a piece left out of it silently loses its "
                   "allowance. Write one from a full run, without --only.", file=sys.stderr)
             return 2
+        if args.baseline.exists():
+            # The coverage check above asks whether this run looked at everything the RELEASE
+            # pins. This asks the other half: whether the file about to be replaced holds a piece
+            # the new one would not. They are different questions -- a piece that has since become
+            # unscannable, or a release.yaml with a smaller piece set, satisfies coverage and
+            # still disappears from the baseline. A piece dropped from the file is not ratcheted
+            # by anything afterwards, and the missing-piece check cannot see it either, because
+            # that check reads the same file.
+            try:
+                existing = json.loads(args.baseline.read_text())
+            except (json.JSONDecodeError, OSError) as e:
+                print(f"\nrefusing to write: the baseline already at {args.baseline} cannot be "
+                      f"read, so what this would replace is unknown ({e})", file=sys.stderr)
+                return 2
+            dropped = sorted(set(existing) - {r["piece"] for r in rows})
+            if dropped:
+                print(f"\nrefusing to write a baseline that drops {len(dropped)} piece(s) the "
+                      f"current one holds: {', '.join(dropped)}", file=sys.stderr)
+                print("a piece dropped from the baseline is no longer held by anything, and the "
+                      "missing-piece check reads this same file, so nothing would say so.",
+                      file=sys.stderr)
+                return 2
         args.baseline.parent.mkdir(parents=True, exist_ok=True)
         args.baseline.write_text(json.dumps(
             {r["piece"]: r["fixable"] for r in rows}, indent=2, sort_keys=True) + "\n")
