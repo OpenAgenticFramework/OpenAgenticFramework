@@ -7,7 +7,7 @@
   "engines-minimal": 6,
   "engines-opencode": 6,
   "orchestrator": 0,
-  "postgres": 63,
+  "postgres": 30,
   "runner": 0,
   "runner-check": null,
   "triggers": 0,

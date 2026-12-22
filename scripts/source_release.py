@@ -20,10 +20,16 @@ checkout and never from the committed release:
   ``package.json``;
 * ``kernel``: ``X.Y.Z+<commit>`` of the oaf-kernel ``uv.lock`` pins (``none`` without one).
 
-Pieces this build does not make are copied from ``--release`` only when they are third-party
-images (``postgres``, ``runner-check``, pinned there by digest); any other piece of that release
-that was not built is left out, so nothing in the result points at an image
+Pieces this build does not make are copied from ``--release`` only when they are named in
+``KEPT_UNBUILT`` (``postgres``, ``runner-check``, ``caddy``, pinned there by digest); any other
+piece of that release that was not built is left out, so no PLATFORM image in the result is one
 this host did not build. ``api`` keeps that release's ``entry_points``.
+
+``postgres`` is ours now (``OpenAgenticFramework/oaf-postgres``) and is still kept rather than
+built: this script builds the platform repositories and that one is not among them, so a
+from-source install pulls the published database image. That is one organization image a
+from-source build did not make, which is why the rule above is about platform images rather than
+about the registry an image came from.
 
 ``DIR`` receives ``release.yaml`` and ``engines.json`` (the oaf-engines descriptor with the built
 engine image's digest written in, as oaf-engines' images workflow writes it). The result is read
@@ -42,8 +48,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_compose  # noqa: E402
 
-#: Pieces copied from the committed release: public third-party images, pinned there by digest.
-THIRD_PARTY = ("postgres", "runner-check", "caddy")
+#: Pieces copied from the committed release rather than built here, pinned there by digest.
+#: `runner-check` and `caddy` are public third-party images. `postgres` is ours, built in
+#: OpenAgenticFramework/oaf-postgres, and is kept for the same reason: this script builds the
+#: platform repositories and oaf-postgres is not one of them.
+KEPT_UNBUILT = ("postgres", "runner-check", "caddy")
 #: Fields of the committed release kept for a built piece (everything else is read from source).
 KEPT_FIELDS = ("entry_points",)
 
@@ -142,7 +151,7 @@ def build_manifest(committed: dict, root: str, built: dict[str, dict[str, str]])
     for name, fields in committed["pieces"].items():
         if name in built:
             pieces[name] = {**built[name], **{k: fields[k] for k in KEPT_FIELDS if k in fields}}
-        elif name in THIRD_PARTY:
+        elif name in KEPT_UNBUILT:
             pieces[name] = dict(fields)
     manifest = {"release": f"{committed['release']}+source", "pieces": pieces,
                 "platform_root_fingerprint": root}
