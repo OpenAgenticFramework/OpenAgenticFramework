@@ -1,0 +1,15 @@
+{
+  "api": 0,
+  "box-diagnostic": 6,
+  "box-ingestion": 6,
+  "box-workflow": 6,
+  "caddy": 12,
+  "engines-minimal": 6,
+  "engines-opencode": 6,
+  "orchestrator": 0,
+  "postgres": 63,
+  "runner": 0,
+  "runner-check": null,
+  "triggers": 0,
+  "ui": 3
+}
