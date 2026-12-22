@@ -1524,7 +1524,9 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
      `unclassified`.
 
    `chat`, `file` and `report` are **reserved**: no source in catalogue version 1 gives them, and they
-   are in the sets now so that a later source adds no enum value clients read. `unclassified` is the
+   are in the sets now so that a later source adds no enum value clients read (amended by *Amendments
+   (2026-12-22, OpenAgenticFramework#199)* item 1: OUTPUT's fallback gives `report`, so only `chat` and
+   `file` stay reserved). `unclassified` is the
    value of a slot that nothing matched (since *Amendments (2026-12-22, OpenAgenticFramework#199)*
    item 1 the rule derives it nowhere; it stays in the sets for compatibility). The field is
    optional in the schema: a server that implements this amendment fills it on every row, and a
@@ -1626,8 +1628,9 @@ operation, error code or graph rule changes.
 
 1. **The rule never answers `unclassified`.** Each slot of item 2 of that amendment gains a fallback,
    used only when its table matched nothing:
-   - **INPUT**: no trigger node gives `manual`. Publish refuses a graph with no trigger (graph rule
-     4, `no_entry_trigger`), so only a draft reaches this.
+   - **INPUT**: `manual`. Only a draft reaches this: publish refuses a graph with no trigger (graph
+     rule 4, `no_entry_trigger`), and every trigger kind and watcher source M11 allows has a row, so
+     only a draft's trigger with no `source` chosen yet matches nothing.
    - **PROCESS**: no node of the PROCESS table gives `transform`.
    - **OUTPUT**: the **terminal steps** decide. A terminal step is a node with no outgoing edge from a
      port other than `error`, whatever the number of its `error` edges.
@@ -1636,14 +1639,15 @@ operation, error code or graph rule changes.
      |---|---|
      | `agent.published`, `agent.quick` | `report` |
      | `data.set`, `data.map`, `data.filter`, `data.sort`, `data.aggregate`, `data.code`, `logic.merge`, `logic.if`, `logic.switch`, `logic.loop`, `logic.wait`, `human.approval`, `human.form`, `tool.call` | `record` |
-     | `trigger.*`, `logic.stop_error` | no answer of its own |
+     | `trigger.*`, `logic.stop_error`, and any kind this table does not name | no answer of its own |
 
      When the terminal steps give both, `report` wins: it is the one a person reads. When they give
      neither (an empty graph, a trigger with no step after it, only `logic.stop_error`, or no terminal
      step at all), the answer is `report`: the run's own result, shown in the run view. The
      `output.*` kinds and a terminal `logic.subworkflow` never reach this fallback, because the OUTPUT
      table matched them already. With the table this decides every one of the thirty kinds of
-     catalogue version 1.
+     catalogue version 1. A terminal `tool.call` of `memory.read`, which no slot of that amendment
+     reads, gives `record` here like any other terminal `tool.call`.
 
    `unclassified` **stays** in `TrioInput`, `TrioProcess` and `TrioOutput`, for compatibility: a trio
    stored before this amendment may hold it (item 4), and a client that reads it keeps working. A
@@ -1651,7 +1655,8 @@ operation, error code or graph rule changes.
 2. **A tool is classified by its declared effect** (M05 `ToolDescriptor.effect`, `read` or
    `write_act`):
    - A `tool.call` whose tool id a table names, with `settings.tool.package` absent, `null` or
-     `oaf/builtin`, keeps that table's slot: the name is the more specific answer.
+     `oaf/builtin`, keeps that table's slot: the name is the more specific answer. A built-in
+     `memory.read` keeps its place in *Kinds no slot reads*, whatever its effect.
    - Any other `tool.call`, whatever its package: effect `write_act` gives OUTPUT `external` (row 4),
      and is not a PROCESS `tool`, as the named output tools are not; effect `read` is a PROCESS
      `tool` (row 3), as before. A tool whose effect cannot be read (none chosen yet in a draft, or a
@@ -1659,9 +1664,10 @@ operation, error code or graph rule changes.
    - A package tool is never matched by its name, so a package cannot claim `notify` or `document`.
      A more specific slug for one needs its own row in a table, by amendment.
 
-   PROCESS row 3 therefore reads: *`tool.call`, except a tool id named in the OUTPUT table (whichever
-   OUTPUT slug wins), `memory.read`, and a tool whose effect is `write_act`*. OUTPUT row 4 gains:
-   *a `tool.call` that no table names whose tool's effect is `write_act`*.
+   PROCESS row 3 therefore reads: *`tool.call`, except a built-in tool id named in the OUTPUT table
+   (whichever OUTPUT slug wins), a built-in `memory.read`, and any other tool whose effect is
+   `write_act`*, where built-in means `settings.tool.package` absent, `null` or `oaf/builtin`.
+   OUTPUT row 4 gains: *a `tool.call` that no table names whose tool's effect is `write_act`*.
 3. **Where the effect comes from, so a version's trio stays a function of the version.** Item 2's
    *reads only* clause becomes: the rule reads node kinds, edges, `trigger.watcher`'s `source`,
    `tool.call`'s `settings.tool.tool_id` and `settings.tool.package`, **and the effect of each
@@ -1672,8 +1678,13 @@ operation, error code or graph rule changes.
      schema version's descriptor never changes, so the effect is **frozen at publish** with the
      version. `FrozenWorkflow`, `PinnedTool` and `WorkflowVersion` do not change.
    - **A version row with no stored trio** is derived from its pins' effects the same way when read.
-   - **A draft**: the effect M05 declares now for the tool its node names. The draft effects of one
-     page of `listWorkflows` are read in one lookup for the page, so there is still no query per row.
+   - **A draft**: the effect M05 declares now for the tool its node names (the schema version the
+     node names, or the tool's current one when it names none). A draft node with no tool chosen has
+     no entry in `effects`.
+   - **One lookup per page.** The effects that one page of `listWorkflows` needs, for its drafts and
+     for its version rows with no stored trio, are read in one lookup for the page, so there is still
+     no query per row. A stored trio needs no lookup. If that lookup fails, the effects it would have
+     given cannot be read and count as `read` (item 2), and the page still answers.
 4. **Trios already stored: no backfill, no rewrite.** A stored trio was computed by the rule in force
    when its version was published, and a version is immutable, so its row is not rewritten. A version
    row with no stored trio, and every draft, take the new rule at their next read; a published
