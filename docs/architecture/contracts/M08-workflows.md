@@ -47,7 +47,7 @@ Schema `m08_workflows`, tenant tables under ADR 0014's RLS; template-ownable row
 | Table | Holds |
 |---|---|
 | `workflows` (+`installation_id`) | the draft graph: nodes (kind, kind version, settings, position), edges (ports, mapping), workflow settings (`vars`), error workflow reference, runner labels, allowed hosts, `summary_only`, `max_run_time_s` (P4S-23); per node: retry policy, on-error choice, once-per-item / once-for-all, always run, approval/form deadline and its outcome, thread key for agent nodes, approval-off and "safe after untrusted input" for tool nodes; inline quick agents; state; current version (the live one); `last_live_version` (kept by a stop, moved by every publish and roll back; backfilled with the workflow's highest-numbered version, which is exact for every row from before this amendment because no roll back existed then; amended 2026-11-27, OpenAgenticFramework#597); `first_published_at` (set by the first publish, never cleared; amended 2026-11-27, OpenAgenticFramework#597); draft revision; creator, team; template-owned digest |
-| `workflow_versions` (+`installation_id`) | immutable frozen graphs: all references pinned (agent versions, sub-workflow versions, error workflow version, tool pins, node-kind versions), **expression language version** (ADR 0003 point 7), bound connections, quick agents; the `content_hash` of the draft it was frozen from (amended 2026-11-27, OpenAgenticFramework#597) |
+| `workflow_versions` (+`installation_id`) | immutable frozen graphs: all references pinned (agent versions, sub-workflow versions, error workflow version, tool pins, node-kind versions), **expression language version** (ADR 0003 point 7), bound connections, quick agents; the `content_hash` of the draft it was frozen from (amended 2026-11-27, OpenAgenticFramework#597); the `trio` computed at publish (amended 2026-12-22, OpenAgenticFramework#193) |
 | `workflow_test_snapshots` | immutable frozen graphs of a **draft** taken at test start, as M06's `agent_test_snapshots`: what a test run executes and resumes on. Kept while a test or a test result inside the run retention period refers to it, then removed by M9's retention sweep (P4S-13) |
 | `version_references` | incoming pins from other workflows (sub-workflow, error workflow) and from templates (rules.md 13) |
 | `edit_locks` | kernel lock rule, as M06 |
@@ -782,6 +782,7 @@ is given.
 - `test_assistant_run_credential_admitted_only_for_allowed_operations` (real only), `test_assistant_publish_without_approved_action_is_refused`, `test_publish_refused_when_draft_changed_after_approval` (R26)
 - `test_job_credential_admitted_only_on_listed_tables` (real only), `test_every_change_is_audited` (real only)
 - Starting and stopping a live version's triggers (amended 2026-11-28, OpenAgenticFramework#657); held by the kernel's fake tests and each module's own tests, not by the shared suite, whose harnesses cannot drive M11: `test_a_person_stops_and_starts_a_published_workflows_triggers`, `test_the_assistant_stops_triggers_only_with_an_approval_of_exactly_that`, `test_a_triggers_approval_is_bound_to_the_published_version_it_was_given_at`, `test_a_triggers_card_that_names_no_published_version_is_refused`, `test_an_assistant_without_the_operation_cannot_touch_triggers`, `test_a_publish_between_the_check_and_the_write_is_refused_and_keeps_its_triggers`, `test_a_triggers_card_shows_the_published_version_and_is_refused_unbound`, `test_m11s_reads_are_admitted_as_the_trigger_operation_they_serve`
+- The workflow list's trio (amended 2026-12-22, OpenAgenticFramework#193); held by oaf-api's own tests, not by the shared suite: `test_trio_rule_names_every_catalogue_kind`, `test_trio_order_rules`, `test_published_workflow_lists_its_published_versions_trio`
 - `test_workflow_errors_have_en_and_es` — every section 5 code and graph reason has both texts, identical to this contract's.
 
 ## 8. Phase
@@ -1526,11 +1527,11 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
    are in the sets now so that a later source adds no enum value clients read. `unclassified` is the
    value of a slot that nothing matched. The field is optional in the schema: a server that implements this
    amendment fills it on every row, and a client reading an older server sees it absent and shows
-   nothing for it.
+   nothing for it; a client treats `null` the same way.
 2. **The rule** (`trio_of(graph) -> WorkflowTrio`) is a pure function of one graph: the draft's
    `WorkflowGraph`, or a version's frozen graph. It reads only node kinds, edges, `trigger.watcher`'s
    `source`, and `tool.call`'s `settings.tool.tool_id` and `settings.tool.package`. A tool id below matches only when
-   `settings.tool.package` is absent or `oaf/builtin`. **No model or provider is called**, and the same
+   `settings.tool.package` is absent, `null` or `oaf/builtin`. **No model or provider is called**, and the same
    graph always gives the same trio.
    - **INPUT**, from the trigger nodes. When several match, the first in this order wins, so an
      automatic trigger wins over a manual one:
@@ -1559,8 +1560,9 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
      | 6 | `wait` | `logic.wait` |
      | 7 | `transform` | `data.set`, `data.map`, `data.filter`, `data.sort`, `data.aggregate`, `data.code`, `logic.merge` |
 
-   - **OUTPUT**, from every node of the graph: the first present in this order. The output that reaches
-     a person wins over a document or a record, and a record counts only when nothing else matched.
+   - **OUTPUT**, from every node of the graph, not only the last ones: the first present in this
+     order. The output that reaches a person wins over a document or a record, and a record counts
+     only when nothing else matched.
 
      | Order | Slug | Source |
      |---|---|---|
@@ -1577,11 +1579,13 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
      other kind in PROCESS, in OUTPUT or in this list. A kind added to the catalogue later reads as no
      slot until the rule names it.
 3. **When it is computed.**
-   - **At publish**, from the frozen graph, and stored with the version in the transaction that writes
-     the version row. A version is immutable, so its trio never changes.
-   - A version published before this amendment has none stored. It is derived from its frozen graph when
-     read, by the same rule, so it answers the trio a publish would have stored. No version row is
-     rewritten.
+   - **At publish**, from the frozen graph, and stored in a `trio` column of the version row, written
+     in the transaction that writes that row (publish step 11). It is not part of `frozen`, so
+     `FrozenWorkflow` and `WorkflowVersion` do not change. A version is immutable, so its trio never
+     changes.
+   - A version row with no stored trio (one published before this amendment) is derived from its
+     frozen graph when read, by the same rule, so it answers the trio a publish would have stored. No
+     version row is rewritten.
    - **A draft** is derived from its draft graph when read. `listWorkflows` already reads the graph,
      so this adds no query per row.
    - **Which graph a row shows**: a workflow with a `published_version` shows that version's trio,
