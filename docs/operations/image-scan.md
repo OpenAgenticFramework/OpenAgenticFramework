@@ -66,10 +66,15 @@ rather than merged, so it refuses to write one:
   ratchet, so a higher count names the pieces and refuses. Pass `--allow-worse` to accept them
   deliberately.
 
-Every value must be a non-negative whole number or `null`. That is checked before anything is
-compared against it, because `1e999` is valid JSON that decodes to infinity — and every comparison
-against infinity is false, so one edited value switches the ratchet off for that piece while the run
-still reports that nothing is worse.
+Every value must be a non-negative whole number or `null`, and no key may appear twice. Both are
+checked before anything is compared against it:
+
+- `1e999` is valid JSON that decodes to positive infinity, and **no finite count can ever exceed
+  it** — so one edited value switches the ratchet off for that piece while the run still reports
+  that nothing is worse. (`NaN` does the same by a different route: every comparison against it is
+  false.)
+- a duplicate key decodes to its **last** value, so `{"api": -1, "api": 100}` would leave the `-1`
+  never validated and never compared against.
 
 ## What it cannot tell you
 
@@ -98,7 +103,7 @@ newer than 48h gets `--network none`. Every run prints which of the two it is, a
 
 The cache is mounted at the path passed to `--cache-dir`, so the directory this checks for freshness
 is the directory the scanner writes its database to. Those were once one level apart, and the effect
-was not an error: freshness simply read as *absent* on every run, the 48h refusal never ran, and the
+was not an error: freshness simply read as *absent* on every run, `--network none` never held, and the
 banner reported no local database over a current one.
 
 The scanner image itself is pinned by digest, for the same reason this script exists. Pinning it does

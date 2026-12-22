@@ -261,6 +261,30 @@ class WritingABaseline(_Harness):
         self.assert_untouched()
         self.assertIn("could not scan every image", err)
 
+    def test_a_write_is_refused_while_another_run_holds_the_lock(self) -> None:
+        # Read, validate and replace are three operations. Two concurrent writes both read the
+        # same allowance and the later replace wins, which can raise an allowance with neither run
+        # passing --allow-worse. A unique temporary stops them sharing a temporary file; it does
+        # not make the ratchet atomic.
+        import fcntl
+        self.seed()
+        self.scan_everything()
+        lock = self.baseline.with_name(self.baseline.name + ".lock")
+        with open(lock, "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            code, out, err = self.write("--allow-worse")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("another run holds", err)
+        self.assert_untouched()
+
+    def test_a_write_succeeds_once_the_lock_is_free(self) -> None:
+        # The positive control: without it, refusing every write passes the test above.
+        self.seed()
+        self.scan_everything()
+        code, out, err = self.write("--allow-worse")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(json.loads(self.baseline.read_text()), FULL_RUN)
+
     def test_write_baseline_without_a_destination_is_refused(self) -> None:
         self.scan_everything()
         code, out, err = self.main("--write-baseline")
@@ -301,8 +325,18 @@ class ABaselineValueThatIsNotACount(_Harness):
                     UI: {}, CHECK: "NO_PACKAGE_DB"})
 
     def _refused(self, body: str) -> tuple[int, str]:
+        """Assert the refusal came from the VALIDATOR, not from some other guard.
+
+        The earlier fixtures left `runner-check` out, so every one of them exited 2 because that
+        piece was not in the baseline -- the unrelated not-held check -- and passed unchanged with
+        the whole validation guard deleted. Measured: `{"api": NaN, "ui": 0}` gave
+        `1 piece(s) are not in the baseline at all ... runner-check`. Every fixture here is
+        otherwise complete and valid, so the only thing left to object to is the value.
+        """
         self.baseline.write_text(body)
         code, out, err = self.compare()
+        self.assertIn("cannot be trusted", err,
+                      f"exit {code} came from something other than the validator: {err}")
         return code, err
 
     def test_an_infinite_allowance_is_refused_rather_than_passing_everything(self) -> None:
@@ -312,20 +346,28 @@ class ABaselineValueThatIsNotACount(_Harness):
         self.assertNotIn("no image is worse", err)
 
     def test_nan_is_refused(self) -> None:
-        self.assertEqual(self._refused('{"api": NaN, "ui": 0}')[0], 2)
+        self.assertEqual(self._refused('{"api": NaN, "ui": 0, "runner-check": null}')[0], 2)
 
     def test_a_boolean_is_refused(self) -> None:
         # True is an int in Python, so this is excluded by name, not by type.
-        self.assertEqual(self._refused('{"api": true, "ui": 0}')[0], 2)
+        self.assertEqual(self._refused('{"api": true, "ui": 0, "runner-check": null}')[0], 2)
 
     def test_a_negative_count_is_refused(self) -> None:
-        self.assertEqual(self._refused('{"api": -1, "ui": 0}')[0], 2)
+        self.assertEqual(self._refused('{"api": -1, "ui": 0, "runner-check": null}')[0], 2)
 
     def test_a_string_count_is_refused(self) -> None:
-        self.assertEqual(self._refused('{"api": "2", "ui": 0}')[0], 2)
+        self.assertEqual(self._refused('{"api": "2", "ui": 0, "runner-check": null}')[0], 2)
 
     def test_a_list_instead_of_an_object_is_refused(self) -> None:
         self.assertEqual(self._refused('["api"]')[0], 2)
+
+    def test_a_key_given_twice_is_refused(self) -> None:
+        # JSON decodes a duplicate key to its LAST value, so the first is never validated and
+        # never compared against. Measured: this document passed with exit 0, the -1 unseen.
+        code, err = self._refused(
+            '{"api": -1, "api": 100, "ui": 0, "runner-check": null}')
+        self.assertEqual(code, 2)
+        self.assertIn("more than once", err)
 
     def test_a_valid_baseline_is_accepted(self) -> None:
         # The positive control: the validator must not simply refuse everything.
@@ -421,6 +463,34 @@ class TheRatchet(_Harness):
         self.assertEqual(code, 0, out + err)
         self.assertIn("no image is worse", out)
 
+    def test_a_filtered_comparison_that_skipped_a_pinned_piece_exits_two(self) -> None:
+        # The write path refuses a run that did not look at everything; the comparison path did
+        # not. Measured before this guard: --only over a release pinning api, ui and runner-check,
+        # against a baseline holding only api, exited 0 and printed "no image is worse than its
+        # baseline" while ui was never scanned.
+        self.scans({API: {}})
+        self.seed({"api": 5})
+        code, out, err = self.main("--baseline", str(self.baseline), "--only", "oaf-api")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("produced nothing for", err)
+        self.assertIn("ui", err)
+        self.assertNotIn("no image is worse", out)
+
+    def test_a_run_that_counted_nothing_at_all_is_not_a_result(self) -> None:
+        # Every image with no package database is the signature of a broken scanner or a wrong
+        # argument, not of a clean release. Measured before this guard: exit 0.
+        self.scans({i: "NO_PACKAGE_DB" for i in BY_IMAGE})
+        self.seed({"api": 2, "ui": 0, "runner-check": None})
+        code, out, err = self.compare()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("no image produced a count", err)
+
+    def test_a_run_that_counted_nothing_fails_with_no_baseline_either(self) -> None:
+        self.scans({i: "NO_PACKAGE_DB" for i in BY_IMAGE})
+        code, out, err = self.main()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("no image produced a count", err)
+
     def test_a_missing_baseline_file_exits_two(self) -> None:
         code, out, err = self.main("--baseline", str(self.root / "absent.json"))
         self.assertEqual(code, 2, out + err)
@@ -456,6 +526,29 @@ class RefusingToRunAtAll(_Harness):
         code, out, err = self.main("--only", "nothing-matches-this")
         self.assertEqual(code, 2, out + err)
         self.assertIn("nothing was scanned", err)
+
+    def test_two_pieces_sharing_a_last_path_segment_are_refused(self) -> None:
+        # The baseline is keyed by the last segment, so `pieces.api` and `other.api` would collapse
+        # into one key: a filtered write satisfies coverage for both and an unfiltered one keeps
+        # whichever was processed last. It does not arise in today's release.yaml, which is exactly
+        # why nothing would notice when it started to.
+        scan.images_from_release = lambda path: {API: ["pieces.api", "other.api"], UI: ["pieces.ui"]}
+        called = []
+        scan.scan_one = lambda image: called.append(image) or ({}, None)
+        code, out, err = self.main()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("not unique", err)
+        self.assertIn("api", err)
+        self.assertEqual(called, [], "it scanned despite refusing to run")
+
+    def test_distinct_last_segments_are_accepted(self) -> None:
+        # The negative control: refusing whenever a piece appears under two parents would pass the
+        # test above, and so would refusing every release.
+        scan.images_from_release = lambda path: {API: ["pieces.api", "other.gateway"]}
+        scan.scan_one = lambda image: ({"CVE-1": _found("1.0")}, None)
+        code, out, err = self.main()
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("not unique", err)
 
     def test_an_absent_release_file_exits_two(self) -> None:
         self.release.unlink()
@@ -584,6 +677,46 @@ class TheScanItself(unittest.TestCase):
         self._stub(scanner=(True, "{}", ""))
         findings, error = scan.scan_one("img@sha256:" + "a" * 64)
         self.assertEqual(findings, "NO_PACKAGE_DB")
+        self.assertIsNone(error)
+
+    def test_an_empty_results_list_with_no_os_is_not_a_clean_count(self) -> None:
+        # Testing `Results is None` alone let `{"Results": []}` through as an ordinary zero, so a
+        # structurally empty answer about an image nothing was read from was indistinguishable
+        # from an image with nothing wrong in it. Measured: findings={}, error=None.
+        self._stub(scanner=(True, json.dumps({"Results": []}), ""))
+        findings, error = scan.scan_one("img@sha256:" + "a" * 64)
+        self.assertEqual(findings, "NO_PACKAGE_DB")
+
+    def test_results_of_the_wrong_type_is_not_a_clean_count(self) -> None:
+        # `or []` flattens a false to the same empty iteration, so this reached the same zero.
+        self._stub(scanner=(True, json.dumps({"Results": False}), ""))
+        findings, error = scan.scan_one("img@sha256:" + "a" * 64)
+        self.assertEqual(findings, "NO_PACKAGE_DB")
+
+    def test_a_vulnerability_record_with_no_id_refuses_this_image_only(self) -> None:
+        # Uncaught, this raised KeyError out of main() and killed the whole run -- nothing after
+        # this image was scanned and the regressions already measured were never reported. "I
+        # could not read this answer" is a refusal about one image, not a zero and not a crash.
+        self._stub(scanner=(True, json.dumps({"Metadata": {"OS": {"Family": "debian"}},
+                                              "Results": [{"Target": "t",
+                                                           "Vulnerabilities": [{}]}]}), ""))
+        findings, error = scan.scan_one("img@sha256:" + "a" * 64)
+        self.assertIsNone(findings)
+        self.assertIn("unexpected shape", error)
+
+    def test_a_vulnerability_list_of_the_wrong_type_refuses_this_image_only(self) -> None:
+        self._stub(scanner=(True, json.dumps({"Metadata": {"OS": {"Family": "debian"}},
+                                              "Results": [{"Vulnerabilities": "oops"}]}), ""))
+        findings, error = scan.scan_one("img@sha256:" + "a" * 64)
+        self.assertIsNone(findings)
+        self.assertIn("unexpected shape", error)
+
+    def test_a_target_with_no_vulnerabilities_is_a_clean_count(self) -> None:
+        # The positive control for the two above: a real scan of a real image with nothing wrong
+        # reports targets and no vulnerabilities, and must still be counted as zero.
+        self._stub(scanner=(True, json.dumps({"Results": [{"Target": "usr/bin/x"}]}), ""))
+        findings, error = scan.scan_one("img@sha256:" + "a" * 64)
+        self.assertEqual(findings, {})
         self.assertIsNone(error)
 
     def test_a_recognised_os_with_nothing_found_is_a_clean_count(self) -> None:
