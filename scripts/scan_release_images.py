@@ -60,7 +60,8 @@ CACHE = str(pathlib.Path(
 # gets to move.
 #
 # It was left to the default, and the default is `/root/.cache/trivy` while CACHE was mounted at
-# `/root/.cache` -- so the database landed one directory deeper than DB_META looked. Measured on
+# `/root/.cache` -- so the database landed one directory deeper than the freshness check looked.
+# Measured on
 # 2026-12-21: with a one-hour-old database on disk at CACHE/trivy/db/metadata.json, every run
 # printed "no local database yet; this run will download one" and handed the scanner `bridge`.
 # db_usable_offline() returned False on every run of every image for ever, which means the
@@ -73,9 +74,19 @@ MAX_DB_AGE_HOURS = 48
 # Worst-first, so a repeated advisory keeps its worst severity rather than its last one. Only
 # CRITICAL and HIGH are requested, but an unknown string must not outrank a known one.
 SEVERITY = {"CRITICAL": 2, "HIGH": 1}
-# Derived from the mount above, not written out again. tests/test_scan_release_images.py asserts
-# this path sits directly under what the container is given, so the two cannot drift apart again.
-DB_META = pathlib.Path(CACHE) / "db" / "metadata.json"
+
+
+
+def db_meta():
+    """Where the advisory database's metadata lands on the host, given the mount above.
+
+    A function rather than a constant computed at import: a constant is a SNAPSHOT of CACHE, so the
+    two can disagree the moment CACHE is anything but what it was at import -- the same class of
+    drift that having this path written out separately caused in the first place. Derived on each
+    call, the mount and the freshness check cannot point at different directories, and the test
+    beside this can prove it by moving CACHE.
+    """
+    return pathlib.Path(CACHE) / "db" / "metadata.json"
 
 
 def run(cmd, timeout=1800):
@@ -229,10 +240,11 @@ def db_usable_offline():
     It reads the metadata and not the database itself: that the directory is ours and private is
     prepare_cache's question, answered before this is called.
     """
-    if not DB_META.is_file():
+    meta = db_meta()
+    if not meta.is_file():
         return False
     try:
-        stamp = json.loads(DB_META.read_text()).get("UpdatedAt") or ""
+        stamp = json.loads(meta.read_text()).get("UpdatedAt") or ""
         when = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
     except (ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError, OSError):
         return False
@@ -246,15 +258,45 @@ def db_usable_offline():
 
 def db_age():
     """How old the advisory database is. A stale database gives a stale answer and says nothing."""
-    if not DB_META.exists():
-        return f"unknown (nothing at {DB_META}; this run will download one)"
+    meta = db_meta()
+    if not meta.exists():
+        return f"unknown (nothing at {meta}; this run will download one)"
     try:
-        stamp = json.loads(DB_META.read_text()).get("UpdatedAt") or ""
+        stamp = json.loads(meta.read_text()).get("UpdatedAt") or ""
         when = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         hours = (datetime.datetime.now(datetime.timezone.utc) - when).total_seconds() / 3600
+        # Converted, not just labelled: an offset-bearing timestamp formatted as-is prints a
+        # local wall clock with `UTC` beside it. The scanner writes `Z` today, so the label
+        # happens to be right; it would stop being right without anything changing here.
+        when = when.astimezone(datetime.timezone.utc)
         return f"{when:%Y-%m-%d %H:%M UTC} ({hours:.0f}h old)"
     except (ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError, OSError) as e:
         return f"unreadable ({e})"
+
+
+def read_baseline(path):
+    """(baseline, why). baseline is None when it cannot be trusted, and `why` says what is wrong.
+
+    Every value decides whether a piece passes, so a value that is not a count is not a permissive
+    default -- it is a comparison that silently never fires. `json.loads` accepts `NaN` and
+    `Infinity`, and a plain JSON literal of `1e999` decodes to `inf` with no extension needed; any
+    integer compares false against those, so one edited value turns the ratchet off for that piece
+    while the run still prints that nothing is worse. `True` is an `int` in Python, so booleans are
+    excluded by name rather than by type.
+    """
+    try:
+        doc = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError, ValueError) as e:
+        return None, f"it does not read as JSON ({e})"
+    if not isinstance(doc, dict):
+        return None, f"the top level is {type(doc).__name__}, not an object of piece: count"
+    for key, value in doc.items():
+        if value is None:
+            continue  # a piece with no package database: recorded, not counted
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None, (f"{key!r} is {value!r}, which is not a count -- every comparison "
+                          f"against it would be false, and the run would report nothing worse")
+    return doc, None
 
 
 def main():
@@ -262,10 +304,14 @@ def main():
     ap.add_argument("--release", default="release.yaml", type=pathlib.Path)
     ap.add_argument("--baseline", type=pathlib.Path,
                     help="JSON of per-piece fixable counts. The run fails if any piece is WORSE "
-                         "than its baseline. Absent, every count is reported and no COUNT fails "
-                         "the run -- an image that could not be scanned still does.")
+                         "than its baseline, and when a piece it names was not scanned. Absent, "
+                         "every count is reported and no COUNT fails the run -- an image that "
+                         "could not be scanned still does.")
     ap.add_argument("--write-baseline", action="store_true",
                     help="Write this run's fixable counts to --baseline and exit.")
+    ap.add_argument("--allow-worse", action="store_true",
+                    help="With --write-baseline, accept a count that is HIGHER than the current "
+                         "allowance. Without it the write is refused and the pieces are named.")
     ap.add_argument("--only", action="append", default=[],
                     help="Scan only images whose name contains this. Repeatable.")
     args = ap.parse_args()
@@ -360,6 +406,9 @@ def main():
         for short, image, error in unscannable:
             print(f"    {short}: {error}")
 
+    uncountable = {w.split(".")[-1] for _, image in no_db for w in by_image[image]}
+    counted = {r["piece"] for r in rows}
+
     if args.write_baseline:
         if not args.baseline:
             print("\n--write-baseline needs --baseline <path>", file=sys.stderr)
@@ -368,49 +417,53 @@ def main():
             print("\nrefusing to write a baseline from a run that could not scan every image",
                   file=sys.stderr)
             return 2
-        # A piece this run produced no row for is a piece nobody looked at, and the file being
-        # written REPLACES the committed one -- so every piece left out loses its allowance in
-        # silence and the ratchet stops holding it, while the run still exits 0. Measured before
-        # this guard existed: `--only busybox --write-baseline` wrote `{}` over a twelve-piece
-        # baseline and exited 0. `unscannable` cannot catch it, because an image --only filtered
-        # out was never attempted and so never failed.
         if not rows:
             # Separate from the coverage check below, which counts a no-package-database image as
             # looked at -- correctly, or a full run could never write one. When EVERY image lands
-            # there, coverage is satisfied and the file written is `{}`: a baseline that holds
-            # nothing. That is not a baseline that passes everything -- an allowance of 0 makes
-            # the next run red -- it is one that has silently lost the missing-piece check, which
-            # is the half nothing else performs. Found by the test beside this, against the first
-            # version of this guard.
+            # there, coverage is satisfied and the file written holds no counts at all. That is
+            # not a baseline that passes everything -- an allowance of 0 makes the next run red --
+            # it is one that has silently lost the missing-piece check, which is the half nothing
+            # else performs. Found by the test beside this, against the first version of this
+            # guard.
             print("\nrefusing to write a baseline: this run produced no counts at all",
                   file=sys.stderr)
             return 2
-        covered = {r["piece"] for r in rows}
-        for _, image in no_db:
-            covered |= {w.split(".")[-1] for w in by_image[image]}
-        uncovered = sorted(every_piece - covered)
+        # A piece this run produced neither a count nor a no-package-database line for is a piece
+        # nobody looked at, and the file being written REPLACES the committed one -- so every piece
+        # left out loses its allowance in silence while the run still exits 0. Measured before this
+        # guard existed: `--only busybox --write-baseline` wrote `{}` over a twelve-piece baseline
+        # and exited 0. `unscannable` cannot catch it, because an image --only filtered out was
+        # never attempted and so never failed. A filter that happens to cover every piece is
+        # accepted: the guard is about coverage, not about the flag.
+        uncovered = sorted(every_piece - counted - uncountable)
         if uncovered:
-            print(f"\nrefusing to write a baseline: this run produced no row for "
+            print(f"\nrefusing to write a baseline: this run produced nothing for "
                   f"{len(uncovered)} of the {len(every_piece)} piece(s) {args.release} pins: "
                   f"{', '.join(uncovered)}", file=sys.stderr)
             print("the baseline replaces the file, so a piece left out of it silently loses its "
-                  "allowance. Write one from a full run, without --only.", file=sys.stderr)
+                  "allowance.", file=sys.stderr)
             return 2
+        # null, not absent, for a piece with no package database. Counting it as covered and then
+        # leaving it out of the file is how an image the scanner CANNOT UNDERSTAND disappears from
+        # the baseline during an otherwise complete write -- coverage is satisfied, the key is
+        # gone, and nothing afterwards says the piece exists. Recorded as null it is visible, and
+        # a piece that HAD a count and can no longer be scanned is refused below rather than
+        # quietly becoming null.
+        proposed = {p: None for p in uncountable}
+        proposed.update({r["piece"]: r["fixable"] for r in rows})
+
         if args.baseline.exists():
-            # The coverage check above asks whether this run looked at everything the RELEASE
-            # pins. This asks the other half: whether the file about to be replaced holds a piece
-            # the new one would not. They are different questions -- a piece that has since become
-            # unscannable, or a release.yaml with a smaller piece set, satisfies coverage and
-            # still disappears from the baseline. A piece dropped from the file is not ratcheted
-            # by anything afterwards, and the missing-piece check cannot see it either, because
-            # that check reads the same file.
-            try:
-                existing = json.loads(args.baseline.read_text())
-            except (json.JSONDecodeError, OSError) as e:
+            # The coverage check asks whether this run looked at everything the RELEASE pins. This
+            # asks the other half: whether the file about to be replaced holds something the new
+            # one would not. Different questions -- a smaller release.yaml satisfies coverage and
+            # still drops pieces -- and the missing-piece check cannot see it either, because that
+            # check reads this same file.
+            existing, why = read_baseline(args.baseline)
+            if existing is None:
                 print(f"\nrefusing to write: the baseline already at {args.baseline} cannot be "
-                      f"read, so what this would replace is unknown ({e})", file=sys.stderr)
+                      f"trusted, so what this would replace is unknown -- {why}", file=sys.stderr)
                 return 2
-            dropped = sorted(set(existing) - {r["piece"] for r in rows})
+            dropped = sorted(set(existing) - set(proposed))
             if dropped:
                 print(f"\nrefusing to write a baseline that drops {len(dropped)} piece(s) the "
                       f"current one holds: {', '.join(dropped)}", file=sys.stderr)
@@ -418,35 +471,119 @@ def main():
                       "missing-piece check reads this same file, so nothing would say so.",
                       file=sys.stderr)
                 return 2
+            blinded = sorted(k for k, v in existing.items()
+                             if isinstance(v, int) and proposed.get(k, 0) is None)
+            if blinded:
+                print(f"\nrefusing to write: {len(blinded)} piece(s) had a count and this run "
+                      f"could not scan them at all: {', '.join(blinded)}", file=sys.stderr)
+                print("that is a loss of coverage, not a new baseline. Find out why the scanner "
+                      "stopped recognising the image before recording it as unscannable.",
+                      file=sys.stderr)
+                return 2
+            # A baseline is a ratchet. Writing a LOOSER one is how it stops being one, and the
+            # documentation already said this flag is for a bump that lowers a count -- nothing
+            # enforced it, so an allowance of 1 became 100 and the next ordinary run passed.
+            looser = sorted((k, existing[k], proposed[k]) for k in proposed
+                            if isinstance(existing.get(k), int)
+                            and isinstance(proposed[k], int)
+                            and proposed[k] > existing[k])
+            if looser and not args.allow_worse:
+                print(f"\nrefusing to raise the allowance for {len(looser)} piece(s):",
+                      file=sys.stderr)
+                for name, was, now in looser:
+                    print(f"  {name}: {was} fixable at baseline, {now} now", file=sys.stderr)
+                print("pass --allow-worse to accept these deliberately. A baseline that follows "
+                      "the numbers upward is a record, not a ratchet.", file=sys.stderr)
+                return 2
+
+        # Written through a temporary file in the same directory and renamed over the target:
+        # write_text truncates first, so an interrupted or out-of-disk write leaves no baseline at
+        # all where there used to be a valid one.
         args.baseline.parent.mkdir(parents=True, exist_ok=True)
-        args.baseline.write_text(json.dumps(
-            {r["piece"]: r["fixable"] for r in rows}, indent=2, sort_keys=True) + "\n")
+        body = json.dumps(proposed, indent=2, sort_keys=True) + "\n"
+        # mkstemp rather than a fixed `.tmp` name: it opens with O_CREAT|O_EXCL, so it cannot
+        # follow a symlink or an existing file planted at a predictable path, and two runs of this
+        # script in one checkout cannot land on the same temporary and clobber each other.
+        tmp = None
+        try:
+            fd, name = tempfile.mkstemp(dir=args.baseline.parent,
+                                        prefix=args.baseline.name + ".", suffix=".tmp")
+            tmp = pathlib.Path(name)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(body)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, args.baseline)
+        except OSError as e:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+            print(f"\ncould not write {args.baseline}: {e}", file=sys.stderr)
+            print("the existing baseline is untouched.", file=sys.stderr)
+            return 2
         print(f"\nbaseline written to {args.baseline}")
         return 0
 
-    if unscannable:
+    if not args.baseline:
+        # No baseline to compare against. A count fails nothing; an image nobody could scan still
+        # does, which is why this is not simply `return 0`.
+        return 2 if unscannable else 0
+
+    if not args.baseline.exists():
+        print(f"\nno baseline at {args.baseline}: write one with --write-baseline", file=sys.stderr)
+        return 2
+    base, why = read_baseline(args.baseline)
+    if base is None:
+        print(f"\nthe baseline at {args.baseline} cannot be trusted -- {why}", file=sys.stderr)
+        print("every verdict below would be measured against it, so this run makes no claim.",
+              file=sys.stderr)
         return 2
 
-    if args.baseline:
-        if not args.baseline.exists():
-            print(f"\nno baseline at {args.baseline}: write one with --write-baseline", file=sys.stderr)
-            return 2
-        base = json.loads(args.baseline.read_text())
-        worse = [(r["piece"], base.get(r["piece"]), r["fixable"]) for r in rows
-                 if r["fixable"] > base.get(r["piece"], 0)]
-        # An image in the baseline that this run did not produce a row for is not "unchanged": it is
-        # an image nobody looked at, and the baseline is the only place saying it should exist.
-        missing = sorted(set(base) - {r["piece"] for r in rows})
-        if missing:
-            print(f"\nthe baseline names {len(missing)} image(s) this run never scanned: "
-                  f"{', '.join(missing)}", file=sys.stderr)
-            return 2
-        if worse:
-            print("\nWORSE THAN BASELINE:", file=sys.stderr)
-            for name, was, now in worse:
-                print(f"  {name}: {was} fixable at baseline, {now} now", file=sys.stderr)
-            return 1
-        print("\nno image is worse than its baseline")
+    # Every diagnostic is printed and THEN the exit status is chosen. Returning at the first
+    # problem meant a run with an unscannable image, or a baseline naming a piece nobody scanned,
+    # reported only that -- and never the regression it had already computed.
+    worse = [(r["piece"], base[r["piece"]], r["fixable"]) for r in rows
+             if isinstance(base.get(r["piece"]), int) and r["fixable"] > base[r["piece"]]]
+    # Over everything this run LOOKED AT, countable or not. Computed from the rows alone, a piece
+    # that is both unscannable and absent from the baseline is held by nothing and says nothing.
+    unheld = sorted((counted | uncountable) - set(base))
+    # An image in the baseline that this run produced nothing for is not "unchanged": it is an
+    # image nobody looked at, and the baseline is the only place saying it should exist.
+    missing = sorted(set(base) - counted - uncountable)
+    # The mirror: the baseline says the scanner cannot speak about this piece, and this run
+    # counted it. Good news, and still a baseline that no longer describes the release.
+    recovered = sorted(r["piece"] for r in rows if base.get(r["piece"], 0) is None)
+    # The write path refuses to turn a count into null. Nothing refused it HERE, so a piece with
+    # an allowance of 3 that the scanner can no longer parse at all passed as "not worse" and the
+    # run printed that nothing was wrong -- the same hole this commit closes on the write side,
+    # left open on the read side. Only a piece recorded as null may be uncountable.
+    blinded = sorted(p for p in uncountable if isinstance(base.get(p), int))
+
+    if worse:
+        print("\nWORSE THAN BASELINE:", file=sys.stderr)
+        for name, was, now in worse:
+            print(f"  {name}: {was} fixable at baseline, {now} now", file=sys.stderr)
+    if unheld:
+        print(f"\n{len(unheld)} piece(s) are not in the baseline at all, so nothing holds them: "
+              f"{', '.join(unheld)}", file=sys.stderr)
+    if missing:
+        print(f"\nthe baseline names {len(missing)} image(s) this run never scanned: "
+              f"{', '.join(missing)}", file=sys.stderr)
+    if recovered:
+        print(f"\nthe baseline records {len(recovered)} piece(s) as unscannable that this run "
+              f"counted: {', '.join(recovered)}. Refresh it with --write-baseline.",
+              file=sys.stderr)
+    if blinded:
+        print(f"\n{len(blinded)} piece(s) have a counted allowance and this run could not scan "
+              f"them at all: {', '.join(blinded)}", file=sys.stderr)
+        print("their allowances are not being held by anything. Find out why the scanner stopped "
+              "recognising the image.", file=sys.stderr)
+
+    if unscannable or missing or unheld or recovered or blinded:
+        return 2
+    if worse:
+        return 1
+    print("\nno image is worse than its baseline")
     return 0
 
 

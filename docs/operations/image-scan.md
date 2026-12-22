@@ -39,7 +39,9 @@ totals, opposite meaning.
 ## The baseline is a ratchet
 
 `security/image-baseline.json` records the fixable count per piece. The run fails if any piece is
-worse than its baseline, and says nothing when a count falls. It is deliberately not zero: a check
+worse than its baseline, and says nothing when a count falls. It reports **every** problem it found
+before choosing an exit status — a run with an unscannable image used to report only that, and never
+the regression it had already measured. It is deliberately not zero: a check
 that is red on the day it lands is a check somebody deletes.
 
 It is keyed by **piece** — `api`, `ui`, `postgres` — and not by digest, because every release
@@ -47,10 +49,27 @@ re-pins digests and a digest-keyed baseline would report every image as unscanne
 release. A piece in the baseline that a run did not scan is an error, not a pass: it means nobody
 looked at something the baseline says exists.
 
-Update it with `--write-baseline` after a bump that genuinely lowers a count. It refuses to write
-one from a run that could not scan every image, and equally from a run that did not *look* at every
-image — a `--only` run, or one where nothing produced a row. The file is replaced rather than
-merged, so a piece left out of it would lose its allowance in silence.
+A piece with **no package database** is recorded as `null` rather than left out. Counting it as
+looked-at and then omitting it is how an image the scanner cannot understand disappears from the
+baseline during an otherwise complete write — coverage satisfied, key gone, nothing afterwards
+saying the piece exists. A piece that *had* a count and can no longer be scanned is refused, not
+quietly turned into `null`: that is a loss of coverage, not a new baseline.
+
+Update it with `--write-baseline` after a bump that genuinely lowers a count. The file is replaced
+rather than merged, so it refuses to write one:
+
+- from a run that could not scan every image;
+- from a run that produced nothing for a piece the release pins — which `--only` usually means, but
+  the guard is about **coverage**, so a filter that happens to cover every piece is accepted;
+- that would drop a piece the current file holds;
+- that would **raise** an allowance. A baseline following the numbers upward is a record, not a
+  ratchet, so a higher count names the pieces and refuses. Pass `--allow-worse` to accept them
+  deliberately.
+
+Every value must be a non-negative whole number or `null`. That is checked before anything is
+compared against it, because `1e999` is valid JSON that decodes to infinity — and every comparison
+against infinity is false, so one edited value switches the ratchet off for that piece while the run
+still reports that nothing is worse.
 
 ## What it cannot tell you
 
