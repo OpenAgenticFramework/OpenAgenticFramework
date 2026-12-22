@@ -1685,6 +1685,12 @@ operation, error code or graph rule changes.
      for its version rows with no stored trio, are read in one lookup for the page, so there is still
      no query per row. A stored trio needs no lookup. If that lookup fails, the effects it would have
      given cannot be read and count as `read` (item 2), and the page still answers.
+   - **Which credential reads them**: the caller's, the one `listWorkflows` was called with. M05's
+     `describe_tool` admits session, api_key and run (M05 section 2), and M05's admission does not
+     change. A caller whose credential M05 does not admit for reads (a `delegation`, which
+     `listWorkflows` admits) therefore has every tool effect counted as `read`, as for a failed
+     lookup: its draft rows and its version rows with no stored trio may show PROCESS `tool` where a
+     session sees OUTPUT `external`. Stored trios are unaffected, because publish computes them.
 4. **Trios already stored: no backfill, no rewrite.** A stored trio was computed by the rule in force
    when its version was published, and a version is immutable, so its row is not rewritten. A version
    row with no stored trio, and every draft, take the new rule at their next read; a published
