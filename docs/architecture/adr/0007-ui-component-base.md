@@ -5,7 +5,7 @@
 **Accepted on approval of the architecture document (approved 2026-10-29, merged as #31).** Phase 0, 2026-10-29; revised 2026-10-29 (fix round 1: licence list, component stack inventory,
 manual screen-reader pass; fix round 2: the checks ADR 0008 relies on). Decided on paper, without a
 spike. Points 1 and 8 corrected 2026-12-05 (#816) to record what was built rather than what was
-planned.
+planned. Point 6 amended 2026-12-22 (#193): one exception to the icon set.
 
 ## Question
 
@@ -73,6 +73,11 @@ starting point.**
    lint rule rejects literal user-facing strings in JSX (8.2: strings shown to users go through
    translation). Error messages use the API's translation keys (8.2).
 6. **Icons:** `lucide-react` (ISC).
+
+   *Amended 2026-12-22 (#193): one exception. The input, process and output header on workflow
+   cards (M08's amendment of 2026-12-22, OpenAgenticFramework#193) draws its symbols from its own
+   small SVG sprite, written in `oaf-ui`, with no new dependency. `lucide-react` stays the icon set
+   everywhere else, and a new screen uses it unless an amendment here says otherwise.*
 7. **Accessibility checks, per phase as 6.14 requires:** every design-system component has a test
    that runs `axe-core` (MPL-2.0, used as a test dependency, not shipped) and a keyboard walk;
    end-to-end tests run axe on each screen. **The token script** checks, in both themes: every
