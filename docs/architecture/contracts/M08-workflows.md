@@ -485,7 +485,10 @@ saves do.
 **Response models.** `Workflow(id, name, description, state: "draft" | "published", published_version:
 int | None, revision: int, graph: WorkflowGraph, settings: WorkflowSettings, lock: Lock | None, problems:
 list[GraphProblem], created_by, team_id: str | None, created_at, updated_at)` with `ETag: <revision>`;
-`WorkflowSummary` is the same without `graph` and `problems`; `WorkflowVersion(workflow_id, version,
+`WorkflowSummary(id, name, description, state, published_version, revision, settings, lock, created_by,
+team_id, created_at, updated_at, trio: WorkflowTrio | None)` (amended 2026-12-22,
+OpenAgenticFramework#193: `Workflow` without `graph`, `problems`, `first_published_at`,
+`last_live_version`, `unpublished_changes` and `last_test`, plus `trio`); `WorkflowVersion(workflow_id, version,
 frozen: FrozenWorkflow, published_by, published_at, tests_overridden: bool)`; `Lock` as M06's;
 `NodeKind(slug, version, group, step: "platform" | "box", default_mode, modes, inputs, outputs,
 settings_schema, label_key, deprecated: bool)`; `PinnedSample(id, workflow_id, node_id, source_run_id,
@@ -1500,3 +1503,101 @@ The workflow half of M06 *Amendments (2026-12-10, OpenAgenticFramework#35)*. Rul
    - `test_no_upgrade_step_migrates_a_workflow`.
 5. **What must be added.** `oaf-api`: the operation, route, `generations_in_use`, audit actions and
    the section 7 names with 0 skipped. `oaf-ui`: the entry point, with M06's. `oaf-kernel`: the code.
+
+## Amendments (2026-12-22, OpenAgenticFramework#193)
+
+**A workflow says how it starts, what it does and what it produces.** A card in the workflow list
+shows a name, a description and a state, and `listWorkflows` answers no graph, so the list could not
+tell a person which workflows run on a schedule or wait for their approval without one `getWorkflow`
+per card. `WorkflowSummary` gains a three-slot summary derived from the graph alone, by a fixed rule,
+with no model call. Additive: no operation, code, graph rule or `Workflow` field changes.
+
+1. **`WorkflowSummary.trio: WorkflowTrio | None`** (section 3 *Response models*), where
+   `WorkflowTrio(input: TrioInput, process: TrioProcess, output: TrioOutput)` and each slot is one slug
+   of a closed set:
+   - `TrioInput`: `manual`, `schedule`, `api`, `email`, `feed`, `event`, `form`, `chat`, `file`,
+     `unclassified`;
+   - `TrioProcess`: `approval`, `agent`, `tool`, `decision`, `loop`, `wait`, `transform`,
+     `unclassified`;
+   - `TrioOutput`: `notify`, `document`, `api`, `record`, `external`, `handoff`, `report`,
+     `unclassified`.
+
+   `chat`, `file` and `report` are **reserved**: no source in catalogue version 1 gives them, and they
+   are in the sets now so that a later source adds no enum value clients read. `unclassified` is the
+   value of a slot that nothing matched. The field is optional in the schema: a server that implements this
+   amendment fills it on every row, and a client reading an older server sees it absent and shows
+   nothing for it.
+2. **The rule** (`trio_of(graph) -> WorkflowTrio`) is a pure function of one graph: the draft's
+   `WorkflowGraph`, or a version's frozen graph. It reads only node kinds, edges, `trigger.watcher`'s
+   `source`, and `tool.call`'s `settings.tool.tool_id` and `settings.tool.package`. A tool id below matches only when
+   `settings.tool.package` is absent or `oaf/builtin`. **No model or provider is called**, and the same
+   graph always gives the same trio.
+   - **INPUT**, from the trigger nodes. When several match, the first in this order wins, so an
+     automatic trigger wins over a manual one:
+
+     | Slug | Source |
+     |---|---|
+     | `schedule` | `trigger.schedule` |
+     | `api` | `trigger.webhook`, `trigger.api` |
+     | `email` | `trigger.email`; `trigger.watcher` whose `source.kind` is `gmail.new_message` or `imap.new_message` |
+     | `feed` | `trigger.watcher` whose `source` is `rss` or `http_poll` |
+     | `event` | `trigger.workflow`; `trigger.watcher` whose `source.kind` is `github.new_issue` |
+     | `form` | `trigger.manual` with an edge to a `human.form` node |
+     | `manual` | any other `trigger.manual` |
+
+   - **PROCESS**, from the nodes that are not triggers: the first present in this order. Human approval
+     comes first because the workflow stops and waits for a person, which is what that person most needs
+     to see.
+
+     | Order | Slug | Source |
+     |---|---|---|
+     | 1 | `approval` | `human.approval`, `human.form` |
+     | 2 | `agent` | `agent.published`, `agent.quick` |
+     | 3 | `tool` | `tool.call`, except a tool id OUTPUT reads and `memory.read` |
+     | 4 | `decision` | `logic.if`, `logic.switch` |
+     | 5 | `loop` | `logic.loop` |
+     | 6 | `wait` | `logic.wait` |
+     | 7 | `transform` | `data.set`, `data.map`, `data.filter`, `data.sort`, `data.aggregate`, `data.code`, `logic.merge` |
+
+   - **OUTPUT**, from every node of the graph: the first present in this order. The output that reaches
+     a person wins over a document or a record, and a record counts only when nothing else matched.
+
+     | Order | Slug | Source |
+     |---|---|---|
+     | 1 | `notify` | `output.message`; `tool.call` of `gmail.send` or `email.send` |
+     | 2 | `document` | `output.write_file`, `output.artifact`; `tool.call` of `files.save_artifact` |
+     | 3 | `api` | `output.respond_webhook`, `output.webhook` |
+     | 4 | `external` | `tool.call` of `http.request`, `calendar.create_event`, `github.create_issue` or `github.comment` |
+     | 5 | `handoff` | `logic.subworkflow` with no outgoing edge other than one from its `error` port |
+     | 6 | `record` | `tool.call` of `memory.save` |
+
+   - **Kinds no slot reads**: `logic.stop_error`; `logic.subworkflow` with an outgoing edge other than
+     `error`; and `tool.call` of `memory.read`. With the three tables this covers every one of the
+     thirty kinds of catalogue version 1 (section 2): the seven `trigger.*` kinds in INPUT, and every
+     other kind in PROCESS, in OUTPUT or in this list. A kind added to the catalogue later reads as no
+     slot until the rule names it.
+3. **When it is computed.**
+   - **At publish**, from the frozen graph, and stored with the version in the transaction that writes
+     the version row. A version is immutable, so its trio never changes.
+   - A version published before this amendment has none stored. It is derived from its frozen graph when
+     read, by the same rule, so it answers the trio a publish would have stored. No version row is
+     rewritten.
+   - **A draft** is derived from its draft graph when read. `listWorkflows` already reads the graph,
+     so this adds no query per row.
+   - **Which graph a row shows**: a workflow with a `published_version` shows that version's trio,
+     even while its draft has unpublished changes, because that version is the one that runs. A
+     workflow with none (never published, or stopped) shows its draft's.
+4. **Section 7 gains**, held by oaf-api's own tests and not by the shared suite, because oaf-kernel
+   defines no `WorkflowSummary` model and its fake does not implement `listWorkflows` (as *Amendments (2026-11-28,
+   OpenAgenticFramework#657)* holds its names outside it):
+   - `test_trio_rule_names_every_catalogue_kind`: every slug of `CATALOGUE_V1` is mapped to a slot or
+     listed in item 2's *Kinds no slot reads*, and the test fails on a kind that is neither;
+   - `test_trio_order_rules`: an automatic trigger wins over `trigger.manual`; `human.approval` wins
+     over an agent; `gmail.send` wins over `output.write_file` and `memory.save`; a graph with only a
+     trigger answers `unclassified` for PROCESS and OUTPUT;
+   - `test_published_workflow_lists_its_published_versions_trio`: after a draft change that would
+     change the trio, `listWorkflows` still answers the published version's.
+5. **What must be added.** `oaf-api`: the rule, the stored trio at publish, the field on
+   `WorkflowSummary`, its OpenAPI document (additive only under the gate) and the section 7 names with
+   0 skipped. `oaf-ui`: the header on each workflow card, which draws its symbols from its own SVG
+   sprite (ADR 0007 point 6). No change in `oaf-kernel`, `oaf-orchestrator`, `oaf-box` or the broker.
