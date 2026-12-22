@@ -89,8 +89,11 @@ MARKER = re.compile(r"^EXIT-LINE (PASS|FAIL|NOT RUN) ([0-9]+)(?: (.*))?$")
 
 # Plan amendment A6 (1): the checks `main` must require, wherever the repository runs them.
 REQUIRED_WHERE_RUN = ("guard", "db-tests", "isolation", "test")
-# Release pieces and the repository each is built in. A piece that is a third-party image (postgres)
-# has no repository of ours.
+# Release pieces and the repository each is built in, for the checks `main` must require there.
+# `runner-check` and `caddy` are public third-party images with no repository of ours. `postgres`
+# does have one now (oaf-postgres) and is still absent here deliberately: that repository builds an
+# image and runs no suite, so it has none of REQUIRED_WHERE_RUN's checks to require. Adding it needs
+# those checks to exist there first (OpenAgenticFramework#197).
 PIECE_REPOS = {
     "api": "oaf-api",
     "ui": "oaf-ui",

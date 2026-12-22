@@ -56,8 +56,10 @@ names one, as `uv` writes for a `rev` pin), the value is `<version>+<commit>`
 (OpenAgenticFramework#201); the CI `dependents` job then checks the version part is the highest
 kernel tag that commit descends from, and a person corrects it when it is not. An installed kernel
 with no recorded git commit fails the proposal: without provenance there is no value to write, and a
-person pins that piece by hand from the image's build. A third-party piece (postgres) is never
-moved; a person changes it in its own reviewed pull request.
+person pins that piece by hand from the image's build. The pieces in `NEVER_MOVED` -- `postgres`,
+`runner-check` and `caddy` -- are refused by name, in every direction: a no-argument run skips them,
+naming one is an error, and `--check` rejects a proposal that changed one. A person changes any of
+them in its own reviewed pull request.
 
 Nothing else in the file may change, and `--check` proves it line by line: same line count, and
 every differing line is the value of `version`, `commit`, `image` or `kernel` inside a piece this
@@ -100,6 +102,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_compose import LIBRARY_PIECES, ManifestError, parse_manifest  # noqa: E402
 
 REGISTRY = "ghcr.io"
+#: Pieces this script never moves, whatever registry they are in.
+#:
+#: Keyed by NAME, not by registry, and that is the whole point. Eligibility used to be
+#: `org_repo(image)` alone, which was the same question as "is this ours to bump" only while every
+#: piece of ours was on ghcr and every piece that must not move was not. #191 broke that: it moved
+#: `postgres` to ghcr.io/openagenticframework/oaf-postgres, which silently made the DATABASE pin
+#: movable by a no-argument run. It is a no-op today only because that package carries no `vX.Y.Z`
+#: tag for the resolver to find -- so the guard was luck, and it would have ended the first time
+#: anybody tagged that repository.
+#:
+#: `runner-check` and `caddy` are public third-party images. `postgres` is ours and publishes by
+#: commit sha with no version series, so there is nothing to resolve even when it is reachable.
+NEVER_MOVED = frozenset({"postgres", "runner-check", "caddy"})
 ORG = "openagenticframework"
 ORG_IMAGE = re.compile(
     rf"{re.escape(REGISTRY)}/{ORG}/(?P<repo>[a-z0-9][a-z0-9._-]*)(:[^@]+)?@sha256:[0-9a-f]{{64}}"
@@ -359,6 +374,9 @@ def resolve(manifest: dict, registry, named: dict[str, str], allow_downgrade: bo
             if _by_commit(want) is None:
                 raise ProposeError(f"piece {name} is a library with no image tags: name its commit, "
                                    f"{name}=<commit> or {name}=X.Y.Z+<commit>")
+        elif name in NEVER_MOVED:
+            raise ProposeError(f"piece {name} is never moved by this script; change it by hand "
+                               f"in its own reviewed pull request")
         elif not org_repo(pieces[name].get("image", "")):
             raise ProposeError(f"piece {name} is not an organization image; change it by hand")
     pins: dict[str, Pin] = {}
@@ -366,7 +384,7 @@ def resolve(manifest: dict, registry, named: dict[str, str], allow_downgrade: bo
         # A library piece names no image and has no registry tags to read: moved only by commit,
         # after the image pieces, because it is read out of the engines image this proposal pins.
         repo = org_repo(fields.get("image", ""))
-        if not repo or (named and name not in named):
+        if not repo or name in NEVER_MOVED or (named and name not in named):
             continue
         by_commit = _by_commit(named[name]) if name in named else None
         pin = (_resolve_commit(name, fields, repo, registry, *by_commit, allow_downgrade)
@@ -552,6 +570,8 @@ def bump(text: str, pins: dict[str, Pin]) -> str:
             continue
         if not DIGEST.fullmatch(pin.digest or ""):
             raise ProposeError(f"piece {name}: {pin.digest!r} is not a sha256 digest; tags are never pinned")
+        if name in NEVER_MOVED:
+            raise ProposeError(f"piece {name}: never moved by this script")
         if name not in manifest["pieces"] or not org_repo(manifest["pieces"][name].get("image", "")):
             raise ProposeError(f"piece {name}: not an organization piece of release.yaml")
     owner = _pieces_spans(text)
@@ -628,6 +648,8 @@ def check_only_pins_changed(old: str, new: str) -> None:
         if ma.group("key") not in PIN_FIELDS:
             raise ProposeError(f"line {i}: {ma.group('key')} is not a version or a digest")
         library = name == BOX_PIECE and name in LIBRARY_PIECES
+        if name in NEVER_MOVED:
+            raise ProposeError(f"line {i}: piece {name} is never moved by this script")
         if not (library or org_repo(before["pieces"][name].get("image", ""))):
             raise ProposeError(f"line {i}: piece {name} is not an organization piece")
         key, value = ma.group("key"), mb.group("value")

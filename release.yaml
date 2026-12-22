@@ -33,22 +33,32 @@ kernel_floor: 0.7.0
 platform_root_fingerprint: sha256:f702dbc33c5d2e5408c38c45cb1377e0884ff7a08ac839f5e214a714b9321fbd
 pieces:
   postgres:
-    version: 0.8.1-pg16
-    image: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
+    version: 16.16-pgvector0.8.1
+    image: ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29
     kernel: none
-    # Postgres 16 with pgvector 0.8.1 (oaf-kernel#185's pins; glue#77's release-pin gate): oaf-api
-    # from oaf-api#459 on creates the `vector` extension at bootstrap, as the administrator, and its
-    # migrations need it, so no api pin at or after that merge runs on plain postgres:16. The same
-    # server major, so an existing pgdata volume is read unchanged. Digest read from the registry
-    # (`docker buildx imagetools inspect pgvector/pgvector:0.8.1-pg16`, the index digest).
+    # PostgreSQL 16.16 with pgvector 0.8.1, now built by OpenAgenticFramework/oaf-postgres rather
+    # than taken from the extension project's convenience image (oaf-kernel#185's pins; glue#77's
+    # release-pin gate). oaf-api from oaf-api#459 on creates the `vector` extension at bootstrap, as
+    # the administrator, and its migrations need it, so no api pin at or after that merge runs on a
+    # plain `postgres` image. Same server major as every previous pin, so an existing pgdata volume
+    # is read unchanged. Digest read from the publishing run's own `docker push` output, and the
+    # package confirmed anonymously pullable before this pin was written.
     #
-    # Bumped from 0.8.0-pg16 for #191, which measured this as the worst image in the release: 143
-    # advisories, 13 of them critical, 105 with a published fix the image did not carry. This is a
-    # partial answer and the issue stays open: 0.8.1-pg16 is the newest tag and still carries 10
-    # criticals, because nobody is rebuilding these convenience images against current Debian. The
-    # remaining option -- building the database image ourselves from an official `postgres` tag plus
-    # the extension -- changes what every installation runs and is not a pin decision.
-    # Previous pin: pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9.
+    # This closes #191, which measured the old pin as the worst image in the release: 143 advisories
+    # and 13 critical at 0.8.0-pg16, still 101 and 10 at 0.8.1-pg16, because nobody rebuilds those
+    # convenience images against current Debian. Ours is built on `postgres:16-bookworm` and measures
+    # 69 and 4 -- exactly its base, so the pgvector build adds no advisory of its own. The four
+    # criticals have no fix available to anyone: three have no published Debian fix for any suite,
+    # and the fourth is the Go standard library inside `gosu`, which upstream fixes by rebuilding it.
+    #
+    # `-bookworm` and not `postgres:16` is a decision. The default tag is Debian 13, which moves
+    # glibc from 2.36 to 2.41; collation ordering is a glibc property, so that base would require
+    # REINDEX on collation-dependent indexes in every existing installation. It reaches 2 criticals
+    # instead of 4, and the difference between those two numbers is a migration rather than a patch.
+    # oaf-postgres asserts the glibc version in its own self-test, so that move cannot happen by
+    # accident; a pin here that changes it needs the migration written down first.
+    #
+    # Previous pin: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337.
   api:
     version: 0.8.7+467a32f
     commit: 467a32f1188e42c551179213bb973b9855859a07

@@ -237,8 +237,12 @@ class Bump(unittest.TestCase):
                          NEW_COMMIT if "commit" in fields else None,
                          None if fields["kernel"] == "none" else fields["kernel"])
             for name, fields in manifest["pieces"].items()
-            if pr.org_repo(fields.get("image", ""))
+            # Both conditions, and the second is not redundant: since #191 `postgres` is an
+            # organization image that this script must never move, so selecting on the registry
+            # alone builds a pin `bump` is right to refuse.
+            if pr.org_repo(fields.get("image", "")) and name not in pr.NEVER_MOVED
         }
+        self.assertNotIn("postgres", pins)
         # The library piece moves too: by commit, with no image.
         pins["box"] = pr.Pin(f"9.9.9+{NEW_COMMIT[:7]}", None, NEW_COMMIT, NEW_KERNEL)
         new = pr.bump(text, pins)
@@ -255,6 +259,107 @@ class Bump(unittest.TestCase):
         bumped["engines"] = read_descriptor(bumped, descriptor)
         render(bumped)
         self.assertEqual(text.count("\n"), new.count("\n"))
+
+
+class NeverMoved(unittest.TestCase):
+    """The pieces this script must not move, now that one of them is an organization image.
+
+    Eligibility used to be `org_repo(image)` alone. That was the same question as "is this ours to
+    bump" only while every piece that must not move lived outside the organization registry --
+    which the MANIFEST above still encodes, with postgres on Docker Hub. #191 moved postgres to
+    ghcr.io/openagenticframework/oaf-postgres, so on the real release.yaml that test became
+    "is it on ghcr", and the DATABASE pin became movable by a no-argument run.
+
+    It was a no-op in practice only because the published package carries no `vX.Y.Z` tag for the
+    resolver to find. That is luck: it would have ended the first time anybody tagged that
+    repository, and the symptom would have been the database moving underneath a release nobody
+    meant to change. So the fixture here deliberately gives postgres a release tag in the registry
+    -- a test built from the old assumption cannot disprove it.
+    """
+
+    ORG_PG = MANIFEST.replace(
+        f"    image: postgres:16@{OLD}",
+        f"    image: ghcr.io/openagenticframework/oaf-postgres@{OLD}")
+
+    def registry_with_a_tagged_postgres(self):
+        reg = registry()
+        reg._tags["oaf-postgres"] = ["v1.0.0", "v2.0.0"]
+        reg._digests[("oaf-postgres", "v2.0.0")] = NEW_UI
+        return reg
+
+    def test_the_fixture_really_does_offer_a_newer_postgres(self):
+        """The positive control. Without it, every assertion below passes on a registry that simply
+        had nothing to offer, and the suite would report the guard working while it was absent."""
+        reg = self.registry_with_a_tagged_postgres()
+        self.assertIn("v2.0.0", reg.tags("oaf-postgres"))
+        self.assertEqual(pr.org_repo(parse_manifest(self.ORG_PG)["pieces"]["postgres"]["image"]),
+                         "oaf-postgres")
+
+    def test_a_no_argument_run_does_not_move_it(self):
+        reg = self.registry_with_a_tagged_postgres()
+        pins = pr.resolve(parse_manifest(self.ORG_PG), reg, named={})
+        self.assertNotIn("postgres", pins)
+        self.assertIn("api", pins)          # the sweep still did its job
+        # Never even asked the registry about it.
+        self.assertNotIn("oaf-postgres", [repo for repo, _ in reg.inspected])
+
+    def test_naming_it_is_refused(self):
+        for want in ("2.0.0", "v2.0.0"):
+            with self.subTest(want=want), self.assertRaisesRegex(pr.ProposeError, "never moved"):
+                pr.resolve(parse_manifest(self.ORG_PG), self.registry_with_a_tagged_postgres(),
+                           named={"postgres": want})
+
+    def test_naming_it_is_refused_even_with_allow_downgrade(self):
+        with self.assertRaisesRegex(pr.ProposeError, "never moved"):
+            pr.resolve(parse_manifest(self.ORG_PG), self.registry_with_a_tagged_postgres(),
+                       named={"postgres": "1.0.0"}, allow_downgrade=True)
+
+    def test_a_pin_for_it_is_refused_at_the_point_it_would_be_written(self):
+        """`bump` refuses it before writing anything, and this asserts THAT gate rather than any
+        refusal.
+
+        `bump` ends by calling `check_only_pins_changed` on its own output, which carries the same
+        rule, so a plain "does it raise" assertion passes with `bump`'s own guard deleted -- which
+        is what a mutation sweep showed. The two messages differ: the early gate says
+        `piece <name>:` and the late one says `line <n>: piece <name>`. Matching the early form is
+        what keeps the early guard from rotting behind the late one, and the early one is worth
+        having because it fails before a single line is rewritten.
+        """
+        with self.assertRaisesRegex(pr.ProposeError, r"^piece postgres: never moved"):
+            pr.bump(self.ORG_PG, {"postgres": pr.Pin("2.0.0", NEW_UI, None, None)})
+
+    def test_the_late_gate_also_holds_on_its_own(self):
+        """The other half: `check_only_pins_changed` refuses it independently, so neither guard is
+        the only thing standing between a proposal and a moved database pin."""
+        moved = self.ORG_PG.replace(f"oaf-postgres@{OLD}", f"oaf-postgres@{NEW_UI}")
+        with self.assertRaisesRegex(pr.ProposeError, r"^line \d+: piece postgres is never moved"):
+            pr.check_only_pins_changed(self.ORG_PG, moved)
+
+    def test_check_rejects_a_proposal_that_moved_it(self):
+        moved = self.ORG_PG.replace(f"oaf-postgres@{OLD}", f"oaf-postgres@{NEW_UI}")
+        self.assertNotEqual(moved, self.ORG_PG)
+        with self.assertRaisesRegex(pr.ProposeError, "never moved"):
+            pr.check_only_pins_changed(self.ORG_PG, moved)
+
+    def test_every_never_moved_piece_is_refused_by_name(self):
+        """By name, so adding a piece to the set is enough and no caller has to remember a second
+        rule. caddy and runner-check are not in this fixture, so they are checked through the set
+        itself rather than through a manifest."""
+        self.assertEqual(pr.NEVER_MOVED, frozenset({"postgres", "runner-check", "caddy"}))
+        for name in pr.NEVER_MOVED:
+            manifest = MANIFEST.replace("  postgres:", f"  {name}:", 1).replace(
+                f"    image: postgres:16@{OLD}",
+                f"    image: ghcr.io/openagenticframework/oaf-{name}@{OLD}")
+            with self.subTest(piece=name), self.assertRaisesRegex(pr.ProposeError, "never moved"):
+                pr.resolve(parse_manifest(manifest), registry(), named={name: "2.0.0"})
+
+    def test_the_real_release_pins_postgres_in_the_organization_registry(self):
+        """Ties this class to the thing it is about: if postgres ever goes back to a third-party
+        image, these tests still pass and stop meaning anything, so say out loud that they are
+        guarding an organization image."""
+        image = parse_manifest((ROOT / "release.yaml").read_text())["pieces"]["postgres"]["image"]
+        self.assertEqual(pr.org_repo(image), "oaf-postgres", image)
+        self.assertIn("postgres", pr.NEVER_MOVED)
 
 
 class OnlyPinsChanged(unittest.TestCase):

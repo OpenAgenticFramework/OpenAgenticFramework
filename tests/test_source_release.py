@@ -97,12 +97,22 @@ class SourceReleaseTest(unittest.TestCase):
         self.assertEqual(api["entry_points"], committed["pieces"]["api"]["entry_points"])
         self.assertEqual(m["pieces"]["ui"]["kernel"], "none")
         self.assertNotIn("image", m["pieces"]["box"])
-        # Third-party pins kept; organization images this build did not make are absent.
+        # Unbuilt pins kept; PLATFORM images this build did not make are absent.
         self.assertEqual(m["pieces"]["postgres"], committed["pieces"]["postgres"])
         self.assertNotIn("engines-opencode", m["pieces"])
         self.assertNotIn("runner", m["pieces"])
-        for fields in m["pieces"].values():
-            self.assertNotIn("ghcr.io/", fields.get("image", ""))
+        # Checked as a SET rather than as "no ghcr.io anywhere", which is what this used to assert.
+        # #191 made `postgres` an organization image (oaf-postgres) that this script keeps and does
+        # not build, so the blanket form would have had to be deleted for the pin to land. The
+        # failure actually worth catching is a PLATFORM piece surviving unbuilt -- an operator
+        # building from source would then silently run a prebuilt api, ui or runner -- and naming
+        # the permitted set catches that while a blanket absence no longer can.
+        org = {n for n, f in m["pieces"].items() if "ghcr.io/" in f.get("image", "")}
+        self.assertEqual(org, {"postgres"},
+                         "an organization image this build did not make is in the result")
+        for name in source_release.KEPT_UNBUILT:
+            if name in committed["pieces"]:
+                self.assertEqual(m["pieces"][name], committed["pieces"][name], name)
 
     def test_descriptor_names_the_built_digest_and_drops_engines_not_built(self):
         self.assertEqual(self.run_main(*self.built()), 0)

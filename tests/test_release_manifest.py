@@ -4872,10 +4872,25 @@ class PlatformRoot(unittest.TestCase):
         self.assertRegex(gen.load(str(ROOT / "release.yaml"))["platform_root_fingerprint"],
                          r"^sha256:[0-9a-f]{64}$")
 
+    #: Images known to carry the pgvector extension. Ours is first; the extension project's own
+    #: convenience image stays listed because reverting to it is a pin change, not a code change.
+    PGVECTOR_IMAGES = ("ghcr.io/openagenticframework/oaf-postgres@", "pgvector/pgvector:")
+
     def test_the_repository_release_runs_pgvector(self):
-        # oaf-api from #459 on creates the `vector` extension at bootstrap (glue#77's gate).
+        """oaf-api from #459 on creates the `vector` extension at bootstrap (glue#77's gate), so a
+        database image without it makes every api pin from that merge on fail to start.
+
+        This asserts the image is one of a known list rather than that its NAME contains pgvector.
+        #191 moved the database to an image we build, whose name says nothing about the extension,
+        and the old assertion read the name — so the guard would have had to be deleted to make the
+        pin land, which is how a guard stops guarding. What proves the extension is actually in
+        there is oaf-postgres's own self-test, which runs `CREATE EXTENSION vector`, a real distance
+        query and an hnsw index build on every pull request and before every publish. A manifest
+        test cannot pull an image, so a known-good list is the strongest check available here, and
+        it still fails on a plain `postgres:` pin, which is the mistake worth catching."""
         image = gen.load(str(ROOT / "release.yaml"))["pieces"]["postgres"]["image"]
-        self.assertTrue(image.startswith("pgvector/pgvector:"), image)
+        self.assertTrue(image.startswith(self.PGVECTOR_IMAGES),
+                        f"{image} is not a known pgvector-carrying image")
 
 
 class RunnerCheckHostPorts(unittest.TestCase):
