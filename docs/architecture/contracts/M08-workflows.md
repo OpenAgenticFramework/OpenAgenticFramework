@@ -1528,6 +1528,10 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
    value of a slot that nothing matched. The field is optional in the schema: a server that implements this
    amendment fills it on every row, and a client reading an older server sees it absent and shows
    nothing for it; a client treats `null` the same way.
+
+   `TrioInput`, `TrioProcess` and `TrioOutput` are contract names only, not OpenAPI component names:
+   oaf-kernel's schema-name check refuses component names ending in `Input` or `Output`. `oaf-api` serves
+   the three slots as inline enums under the one component `WorkflowTrio`.
 2. **The rule** (`trio_of(graph) -> WorkflowTrio`) is a pure function of one graph: the draft's
    `WorkflowGraph`, or a version's frozen graph. It reads only node kinds, edges, `trigger.watcher`'s
    `source`, and `tool.call`'s `settings.tool.tool_id` and `settings.tool.package`. A tool id below matches only when
