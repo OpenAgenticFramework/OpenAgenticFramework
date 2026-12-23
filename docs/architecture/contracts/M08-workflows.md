@@ -1737,4 +1737,5 @@ the agent repeat its input.
 5. **Section 7**: `test_agent_kinds_declare_source_only_when_kept` (the shape of both kinds with the
    setting on, off and absent) and `test_keep_source_must_be_a_boolean`.
 6. **What must be added.** `oaf-kernel`: the setting, the variant and the recipe text. `oaf-orchestrator`:
-   M09's part. `oaf-api`: the kernel pin. `oaf-ui`: the setting's label. No change in `oaf-box`.
+   M09's part. `oaf-api`: the kernel pin. `oaf-ui`: the setting's label, `Keep the original item` (en) and
+   `Conservar el elemento original` (es). No change in `oaf-box`.

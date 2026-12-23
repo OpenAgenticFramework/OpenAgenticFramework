@@ -3376,7 +3376,8 @@ oaf-orchestrator#9)*) says which item each answer came from.
    `run.step.started` input stays the mapped items.
 4. **An error item is unchanged**: `{error}` with its `item_index`, and no `source`.
 5. **Size.** `source` counts toward the item-reference threshold like the rest of the output, so a node
-   that keeps large items can end `step.output_too_large`. Nothing is cut to fit.
+   that keeps large items can end `step.output_too_large`. That is found once every child has ended, and
+   fails the run whatever the node's `on_error` says, as today. Nothing is cut to fit.
 6. **The frontier** keeps the delivered items only for an agent node with the setting on. A frontier
    stored by an earlier version has none; such a step completes without `source` rather than failing.
 7. **Section 7** (held by oaf-orchestrator's tests):
@@ -3387,4 +3388,4 @@ oaf-orchestrator#9)*) says which item each answer came from.
    `test_source_over_several_edges_is_each_edges_own_item`,
    `test_child_input_never_holds_the_source`, and
    `test_kept_sources_over_the_threshold_fail_output_too_large`.
-8. **What must be added.** `oaf-orchestrator` only.
+8. **What must be added** for this part: `oaf-orchestrator` only. M08's amendment lists the rest.

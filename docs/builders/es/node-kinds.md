@@ -145,10 +145,17 @@ Un paso de **Agente** o **Agente rápido** produce exactamente un elemento por r
 de trabajo y su versión, y el nombre del propio paso.
 
 La respuesta no dice de qué elemento salió. Para conservarlo, activa **Conservar el elemento original**:
-cada elemento de salida lleva además `source`, el elemento tal como llegó al paso, antes del mapeo
-de la conexión. Sirve para clasificar cada entrada de un feed y armar un solo resumen: un paso posterior
-lee el tema como `item.data.topic` y el enlace como `item.source.link`, o `item.source.item.link` justo
-después de un **Vigilante** de feeds. Está desactivado mientras no lo actives.
+cada respuesta lleva además `source`, el elemento tal como llegó al paso, antes del mapeo de la conexión.
+Un elemento que falló no lleva `source`. Está desactivado mientras no lo actives.
+
+Úsalo cuando una ejecución tiene muchos elementos: por ejemplo, un paso que produce un elemento por cada
+entrada de un feed, luego un **Agente** que clasifica cada una y luego un paso que arma un solo resumen. Si
+el formato de salida del agente tiene un campo `topic`, el último paso lee el tema como `item.data.topic` y
+el enlace como `item.source.link`. Un **Agente rápido** no tiene formato de salida: su respuesta es
+`item.answer`.
+
+Un **Vigilante** de feeds inicia una ejecución por cada entrada, así que no sirve para un solo resumen de
+muchas entradas. En esa ejecución, el enlace de la entrada es `item.source.item.link`.
 
 ## Qué rechaza la publicación
 
