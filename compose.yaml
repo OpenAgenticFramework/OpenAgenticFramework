@@ -105,7 +105,7 @@ services:
       - source: engines-descriptor
         target: /run/oaf/engines.json
     labels:
-      org.openagenticframework.engines-descriptor-sha256: "73abe0960ec2324917a62a671a91074fa92eca7b370d5fb3a2336380ee32cd58"
+      org.openagenticframework.engines-descriptor-sha256: "ee5e943eead0c0ad0fa8396240cd0645dc2b6645e1b6517e76541f33dddfa7d9"
     networks: [internal]
     restart: "no"
 
@@ -269,7 +269,7 @@ services:
       OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
       OAF_TRUSTED_PROXIES: ${OAF_TRUSTED_PROXIES:-}
       OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
-      OAF_RELEASE_PIECES: '{"release":"2026.12.37","pieces":[{"name":"postgres","version":"16.16-pgvector0.8.1","image":"ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29"},{"name":"api","version":"0.8.7+167bffd","image":"ghcr.io/openagenticframework/oaf-api@sha256:bfa3452c7cf0bc114b4feb799994289ecdb9c6636f2b9c3105662fa538f22e98"},{"name":"ui","version":"0.2.23+f2a1a7d","image":"ghcr.io/openagenticframework/oaf-ui@sha256:cedd225cd130c989b9245dc43bd9d6d76705c058626030507802dd26ff68a711"},{"name":"runner","version":"0.0.1+90dafd5","image":"ghcr.io/openagenticframework/oaf-runner@sha256:a31af89d13f04833b9efa4c9ed91874f5e8270a1b6a67af686b86f4a2980b6cc"},{"name":"engines-minimal","version":"0.5.0+751d935","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752"},{"name":"engines-opencode","version":"0.5.0+751d935","image":"ghcr.io/openagenticframework/oaf-engines-opencode@sha256:1a8e4ef3d7c92344ecb97dccddd93a7ea3fda1cd58f15c7c364d2bcfa3c1e4e6"},{"name":"orchestrator","version":"0.0.1+da518c5","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:e9cb782c1596f1499cf899efa880b9a878b14916d7f02c080979ccdcd09ace6e"},{"name":"triggers","version":"0.0.1+e220134","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:963db3fcc42593ffb52afeb7de5470b3ae0eec8923ff39b4acf49d3f30f0beb7"},{"name":"box-diagnostic","version":"0.1.0+7ba26c2","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d7f217f8f6125c053ebb95769bf0c58c969f6db72103dd3c3d90357fcbd555d1"},{"name":"box-ingestion","version":"0.5.0+751d935","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:861624b7f2f12263f8ece5e4f607a1807f0b7ce67d8cbf51876bac3ba182fab1"},{"name":"box-workflow","version":"0.11.0+7ba26c2","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:9b1ac3986f6f92b5f7c22e9f5db1c276c863b50273ae243626611696bc5a6650"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.11-alpine","image":"caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"}]}'
+      OAF_RELEASE_PIECES: '{"release":"2026.12.37","pieces":[{"name":"postgres","version":"16.16-pgvector0.8.1","image":"ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29"},{"name":"api","version":"0.8.7+167bffd","image":"ghcr.io/openagenticframework/oaf-api@sha256:bfa3452c7cf0bc114b4feb799994289ecdb9c6636f2b9c3105662fa538f22e98"},{"name":"ui","version":"0.2.23+f2a1a7d","image":"ghcr.io/openagenticframework/oaf-ui@sha256:cedd225cd130c989b9245dc43bd9d6d76705c058626030507802dd26ff68a711"},{"name":"runner","version":"0.0.1+90dafd5","image":"ghcr.io/openagenticframework/oaf-runner@sha256:a31af89d13f04833b9efa4c9ed91874f5e8270a1b6a67af686b86f4a2980b6cc"},{"name":"engines-minimal","version":"0.5.0+275e22d","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3"},{"name":"engines-opencode","version":"0.5.0+275e22d","image":"ghcr.io/openagenticframework/oaf-engines-opencode@sha256:f2000282662a498436e9cf8ab96037118521e1284466ed4925bb798bd7258e93"},{"name":"orchestrator","version":"0.0.1+da518c5","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:e9cb782c1596f1499cf899efa880b9a878b14916d7f02c080979ccdcd09ace6e"},{"name":"triggers","version":"0.0.1+e220134","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:963db3fcc42593ffb52afeb7de5470b3ae0eec8923ff39b4acf49d3f30f0beb7"},{"name":"box-diagnostic","version":"0.1.0+3464643","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:139605bc9af8d5d7f07f0795906ab4cbf4aad7305c3d869459b35cc617c32bd3"},{"name":"box-ingestion","version":"0.5.0+275e22d","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:5089c38b799cd778b1c74b5220dbe5968be3fbdbe9e4b13339da240d2641727e"},{"name":"box-workflow","version":"0.11.1+3464643","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:65cb4c97cdfba0f5789b470edc8272af076a160e054014b5ed224b0b8a1f4291"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.11-alpine","image":"caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"}]}'
       OAF_FILES_DIR: /var/lib/oaf/files
     volumes:
       - type: volume
@@ -308,7 +308,7 @@ services:
       - source: engines-descriptor
         target: /run/oaf/engines.json
     labels:
-      org.openagenticframework.engines-descriptor-sha256: "73abe0960ec2324917a62a671a91074fa92eca7b370d5fb3a2336380ee32cd58"
+      org.openagenticframework.engines-descriptor-sha256: "ee5e943eead0c0ad0fa8396240cd0645dc2b6645e1b6517e76541f33dddfa7d9"
     ports:
       - "${OAF_API_BIND_ADDR:-${OAF_BIND_ADDR:-0.0.0.0}}:${OAF_API_PORT:-8000}:8000"
     networks: [internal, edge]
@@ -582,7 +582,7 @@ services:
       OAF_API_INTERNAL_URL: http://api-internal:9000
       OAF_BIND_ADDRESS: ${OAF_RUNNER_ADDRESS:-172.28.0.10}
       OAF_EGRESS_PLATFORM_NETWORKS: '["172.28.0.0/16","172.30.0.0/16"]'
-      OAF_ALLOWED_BOX_IMAGES: '["ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752", "ghcr.io/openagenticframework/oaf-engines-opencode@sha256:1a8e4ef3d7c92344ecb97dccddd93a7ea3fda1cd58f15c7c364d2bcfa3c1e4e6", "ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d7f217f8f6125c053ebb95769bf0c58c969f6db72103dd3c3d90357fcbd555d1", "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:861624b7f2f12263f8ece5e4f607a1807f0b7ce67d8cbf51876bac3ba182fab1", "ghcr.io/openagenticframework/oaf-workflow@sha256:9b1ac3986f6f92b5f7c22e9f5db1c276c863b50273ae243626611696bc5a6650"]'
+      OAF_ALLOWED_BOX_IMAGES: '["ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3", "ghcr.io/openagenticframework/oaf-engines-opencode@sha256:f2000282662a498436e9cf8ab96037118521e1284466ed4925bb798bd7258e93", "ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:139605bc9af8d5d7f07f0795906ab4cbf4aad7305c3d869459b35cc617c32bd3", "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:5089c38b799cd778b1c74b5220dbe5968be3fbdbe9e4b13339da240d2641727e", "ghcr.io/openagenticframework/oaf-workflow@sha256:65cb4c97cdfba0f5789b470edc8272af076a160e054014b5ed224b0b8a1f4291"]'
       OAF_BROKER_CONTAINER_LABELS: '["com.docker.compose.project=${COMPOSE_PROJECT_NAME}","com.docker.compose.service=broker"]'
       OAF_BROKER_CONTROL_URL: http://${OAF_BROKER_ADDRESS:-172.28.0.11}:8090
       OAF_BOX_BROKER_URL: http://broker:8080
@@ -708,9 +708,9 @@ services:
       OAF_BOX_BROKER_URL: http://broker:8080
       OAF_BOX_API_URL: http://broker:8081
       OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
-      OAF_DIAGNOSTIC_IMAGE: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d7f217f8f6125c053ebb95769bf0c58c969f6db72103dd3c3d90357fcbd555d1
-      OAF_INGESTION_IMAGE: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:861624b7f2f12263f8ece5e4f607a1807f0b7ce67d8cbf51876bac3ba182fab1
-      OAF_WORKFLOW_IMAGE: ghcr.io/openagenticframework/oaf-workflow@sha256:9b1ac3986f6f92b5f7c22e9f5db1c276c863b50273ae243626611696bc5a6650
+      OAF_DIAGNOSTIC_IMAGE: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:139605bc9af8d5d7f07f0795906ab4cbf4aad7305c3d869459b35cc617c32bd3
+      OAF_INGESTION_IMAGE: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:5089c38b799cd778b1c74b5220dbe5968be3fbdbe9e4b13339da240d2641727e
+      OAF_WORKFLOW_IMAGE: ghcr.io/openagenticframework/oaf-workflow@sha256:65cb4c97cdfba0f5789b470edc8272af076a160e054014b5ed224b0b8a1f4291
     volumes:
       - type: volume
         source: oaf-secrets
@@ -728,7 +728,7 @@ services:
       - source: engines-descriptor
         target: /run/oaf/engines.json
     labels:
-      org.openagenticframework.engines-descriptor-sha256: "73abe0960ec2324917a62a671a91074fa92eca7b370d5fb3a2336380ee32cd58"
+      org.openagenticframework.engines-descriptor-sha256: "ee5e943eead0c0ad0fa8396240cd0645dc2b6645e1b6517e76541f33dddfa7d9"
     networks: [internal]
     restart: unless-stopped
 
@@ -779,9 +779,9 @@ services:
       OAF_BOX_BROKER_URL: http://broker:8080
       OAF_BOX_API_URL: http://broker:8081
       OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
-      OAF_DIAGNOSTIC_IMAGE: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d7f217f8f6125c053ebb95769bf0c58c969f6db72103dd3c3d90357fcbd555d1
-      OAF_INGESTION_IMAGE: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:861624b7f2f12263f8ece5e4f607a1807f0b7ce67d8cbf51876bac3ba182fab1
-      OAF_WORKFLOW_IMAGE: ghcr.io/openagenticframework/oaf-workflow@sha256:9b1ac3986f6f92b5f7c22e9f5db1c276c863b50273ae243626611696bc5a6650
+      OAF_DIAGNOSTIC_IMAGE: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:139605bc9af8d5d7f07f0795906ab4cbf4aad7305c3d869459b35cc617c32bd3
+      OAF_INGESTION_IMAGE: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:5089c38b799cd778b1c74b5220dbe5968be3fbdbe9e4b13339da240d2641727e
+      OAF_WORKFLOW_IMAGE: ghcr.io/openagenticframework/oaf-workflow@sha256:65cb4c97cdfba0f5789b470edc8272af076a160e054014b5ed224b0b8a1f4291
     volumes:
       - type: volume
         source: oaf-secrets
@@ -799,7 +799,7 @@ services:
       - source: engines-descriptor
         target: /run/oaf/engines.json
     labels:
-      org.openagenticframework.engines-descriptor-sha256: "73abe0960ec2324917a62a671a91074fa92eca7b370d5fb3a2336380ee32cd58"
+      org.openagenticframework.engines-descriptor-sha256: "ee5e943eead0c0ad0fa8396240cd0645dc2b6645e1b6517e76541f33dddfa7d9"
     networks: [internal]
     restart: unless-stopped
     deploy:
@@ -967,7 +967,7 @@ services:
   # own `--self-test` (the check its publishing workflow runs before the push) makes a
   # broken image fail here rather than in a run. No network, no volume, no secret.
   pull-engines-minimal:
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3
     command: ["--self-test"]
     network_mode: none
     restart: "no"
@@ -979,7 +979,7 @@ services:
   # own `--self-test` (the check its publishing workflow runs before the push) makes a
   # broken image fail here rather than in a run. No network, no volume, no secret.
   pull-engines-opencode:
-    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:1a8e4ef3d7c92344ecb97dccddd93a7ea3fda1cd58f15c7c364d2bcfa3c1e4e6
+    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:f2000282662a498436e9cf8ab96037118521e1284466ed4925bb798bd7258e93
     command: ["--self-test"]
     network_mode: none
     restart: "no"
@@ -988,7 +988,7 @@ services:
   # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
   # volume, no secret.
   pull-box-diagnostic:
-    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:d7f217f8f6125c053ebb95769bf0c58c969f6db72103dd3c3d90357fcbd555d1
+    image: ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:139605bc9af8d5d7f07f0795906ab4cbf4aad7305c3d869459b35cc617c32bd3
     command: ["--self-test"]
     read_only: true
     network_mode: none
@@ -998,7 +998,7 @@ services:
   # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
   # volume, no secret.
   pull-box-ingestion:
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:861624b7f2f12263f8ece5e4f607a1807f0b7ce67d8cbf51876bac3ba182fab1
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:5089c38b799cd778b1c74b5220dbe5968be3fbdbe9e4b13339da240d2641727e
     entrypoint: ["python"]
     command: ["-c", "import oaf_box.ingestion.task"]
     read_only: true
@@ -1009,7 +1009,7 @@ services:
   # (or per runner check) and pulls nothing, so compose names it to pull it. No network, no
   # volume, no secret.
   pull-box-workflow:
-    image: ghcr.io/openagenticframework/oaf-workflow@sha256:9b1ac3986f6f92b5f7c22e9f5db1c276c863b50273ae243626611696bc5a6650
+    image: ghcr.io/openagenticframework/oaf-workflow@sha256:65cb4c97cdfba0f5789b470edc8272af076a160e054014b5ed224b0b8a1f4291
     command: ["oaf-box-diagnostic", "--self-test"]
     tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m,mode=0700,uid=10001"]
     read_only: true
@@ -1107,4 +1107,4 @@ volumes:
 
 configs:
   engines-descriptor:
-    content: '{"engines": [{"engine_id": "minimal", "version": "0.1.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752", "optional_events": ["run.llm_call.completed"], "can_resume": true, "supported_settings": [], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": false, "needs_git_checkout": false}, {"engine_id": "minimal", "version": "0.2.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752", "optional_events": ["run.llm_call.completed", "run.tool_call.completed"], "can_resume": true, "supported_settings": ["git"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.3.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752", "optional_events": ["run.llm_call.completed", "run.tool_call.completed"], "can_resume": true, "supported_settings": ["git", "memory.conversation"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.4.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": true, "supported_settings": ["git", "memory.conversation"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.5.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:0206687cd067edc9fdf916a9a9d5c319196966997fa1454fce0dc08f98399752", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": true, "supported_settings": ["git", "memory.conversation", "reasoning_strategy"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "engine_a.opencode", "version": "0.1.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-opencode@sha256:1a8e4ef3d7c92344ecb97dccddd93a7ea3fda1cd58f15c7c364d2bcfa3c1e4e6", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": false, "supported_settings": [], "supported_provider_protocols": ["openai_chat"], "needs_workspace": true, "needs_git_checkout": false}]}'
+    content: '{"engines": [{"engine_id": "minimal", "version": "0.1.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3", "optional_events": ["run.llm_call.completed"], "can_resume": true, "supported_settings": [], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": false, "needs_git_checkout": false}, {"engine_id": "minimal", "version": "0.2.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3", "optional_events": ["run.llm_call.completed", "run.tool_call.completed"], "can_resume": true, "supported_settings": ["git"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.3.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3", "optional_events": ["run.llm_call.completed", "run.tool_call.completed"], "can_resume": true, "supported_settings": ["git", "memory.conversation"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.4.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": true, "supported_settings": ["git", "memory.conversation"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "minimal", "version": "0.5.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-minimal@sha256:06a5d0c4be716f0e0d0771b6a78715de68ddb60176e5f42940474dd38a5dd3b3", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": true, "supported_settings": ["git", "memory.conversation", "reasoning_strategy"], "supported_provider_protocols": ["anthropic_messages", "gemini", "openai_chat"], "needs_workspace": true, "needs_git_checkout": true}, {"engine_id": "engine_a.opencode", "version": "0.1.0", "image_digest": "ghcr.io/openagenticframework/oaf-engines-opencode@sha256:f2000282662a498436e9cf8ab96037118521e1284466ed4925bb798bd7258e93", "optional_events": ["run.llm_call.completed", "run.progress.reported", "run.tool_call.completed", "run.tool_call.started"], "can_resume": false, "supported_settings": [], "supported_provider_protocols": ["openai_chat"], "needs_workspace": true, "needs_git_checkout": false}]}'
