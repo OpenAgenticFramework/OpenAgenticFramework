@@ -78,8 +78,8 @@ expression ones are listed again in [Expressions](expressions.md#where-you-write
 
 | Step | Kind | Runs in | Mode | Out ports | Settings |
 |---|---|---|---|---|---|
-| **Agent** | `agent.published` | platform | per item or all items (default: per item) | `main` | **Agent**\*, **Conversation key** |
-| **Quick agent** | `agent.quick` | platform | per item or all items (default: per item) | `main` | **Quick agent**\* |
+| **Agent** | `agent.published` | platform | per item or all items (default: per item) | `main` | **Agent**\*, **Conversation key**, **Keep the original item** |
+| **Quick agent** | `agent.quick` | platform | per item or all items (default: per item) | `main` | **Quick agent**\*, **Keep the original item** |
 
 ### Logic (logic)
 
@@ -137,6 +137,18 @@ name are still two files.
 An **Agent** or **Quick agent** step puts out exactly one item per answer:
 `{answer, data, files, run}`. `run` says which definition answered — for a quick agent, this
 workflow and version and the step's own name.
+
+The answer does not say which item it came from. To keep that, turn on **Keep the original item**: each
+answer then also has `source`, the item as it reached the step, before the connection's mapping. An item
+that failed has no `source`. It is off unless you turn it on.
+
+Use it when one run holds many items, for example a step that puts out one item per feed entry, then an
+**Agent** that classifies each one, then a step that builds one digest. If the agent's output format has a
+`topic` field, the last step reads the topic as `item.data.topic` and the link as `item.source.link`. A
+**Quick agent** has no output format: its reply is `item.answer`.
+
+A feed **Watcher** starts one run for each entry, so it cannot feed one digest of many entries. In such a
+run the entry's link is `item.source.item.link`.
 
 ## What publishing refuses
 

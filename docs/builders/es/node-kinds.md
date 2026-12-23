@@ -84,8 +84,8 @@ etiqueta el panel; los que aceptan una expresión se listan otra vez en
 
 | Paso | Tipo | Se ejecuta en | Modo | Puertos de salida | Configuración |
 |---|---|---|---|---|---|
-| **Agente** | `agent.published` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente**\*, **Clave de la conversación** |
-| **Agente rápido** | `agent.quick` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente rápido**\* |
+| **Agente** | `agent.published` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente**\*, **Clave de la conversación**, **Conservar el elemento original** |
+| **Agente rápido** | `agent.quick` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente rápido**\*, **Conservar el elemento original** |
 
 ### Lógica (logic)
 
@@ -143,6 +143,19 @@ archivos.
 Un paso de **Agente** o **Agente rápido** produce exactamente un elemento por respuesta:
 `{answer, data, files, run}`. `run` dice qué definición respondió; para un agente rápido, este flujo
 de trabajo y su versión, y el nombre del propio paso.
+
+La respuesta no dice de qué elemento salió. Para conservarlo, activa **Conservar el elemento original**:
+cada respuesta lleva además `source`, el elemento tal como llegó al paso, antes del mapeo de la conexión.
+Un elemento que falló no lleva `source`. Está desactivado mientras no lo actives.
+
+Úsalo cuando una ejecución tiene muchos elementos: por ejemplo, un paso que produce un elemento por cada
+entrada de un feed, luego un **Agente** que clasifica cada una y luego un paso que arma un solo resumen. Si
+el formato de salida del agente tiene un campo `topic`, el último paso lee el tema como `item.data.topic` y
+el enlace como `item.source.link`. Un **Agente rápido** no tiene formato de salida: su respuesta es
+`item.answer`.
+
+Un **Vigilante** de feeds inicia una ejecución por cada entrada, así que no sirve para un solo resumen de
+muchas entradas. En esa ejecución, el enlace de la entrada es `item.source.item.link`.
 
 ## Qué rechaza la publicación
 

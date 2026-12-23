@@ -416,8 +416,8 @@ its required content.
 | `trigger.email` | platform | all_items | — | `main` | M11's `EmailSpec` fields (6.9 inbound email) |
 | `trigger.api` | platform | all_items | — | `main` | `input_schema?`; the entry of a run started by `startRun` |
 | `trigger.workflow` | platform | all_items | — | `main` | `input_schema?`; the entry of a sub-workflow or error-workflow run |
-| `agent.published` | platform | per_item | `main` | `main` | `agent_id` (pinned to its current published version at publish); `thread_key?` (holed, empty = no memory, P4S-10). The incoming mapping builds `{task, fields?}`: `task` is the child's message, and an item whose `task` is absent, null or blank fails `step.agent_message_missing` before its child starts (amended 2026-11-27, OpenAgenticFramework#534); or `{input}`, an object that is the child's structured input for an agent with input fields (amended 2026-11-28, OpenAgenticFramework#645); each output item is exactly `{answer, data, files, run}` |
-| `agent.quick` | platform | per_item | `main` | `main` | `quick_agent: QuickAgent`; output item as `agent.published` |
+| `agent.published` | platform | per_item | `main` | `main` | `agent_id` (pinned to its current published version at publish); `thread_key?` (holed, empty = no memory, P4S-10); `keep_source?` (boolean, default `false`; amended 2026-12-23, oaf-orchestrator#9). The incoming mapping builds `{task, fields?}`: `task` is the child's message, and an item whose `task` is absent, null or blank fails `step.agent_message_missing` before its child starts (amended 2026-11-27, OpenAgenticFramework#534); or `{input}`, an object that is the child's structured input for an agent with input fields (amended 2026-11-28, OpenAgenticFramework#645); each output item is exactly `{answer, data, files, run}`, plus `source` when `keep_source` is on |
+| `agent.quick` | platform | per_item | `main` | `main` | `quick_agent: QuickAgent`; `keep_source?` and the output item as `agent.published` |
 | `logic.if` | platform | per_item | `main` | `true`, `false` | `condition` (CEL, boolean) |
 | `logic.switch` | platform | per_item | `main` | `case_1` … `case_<n>`, `default` | `cases` (1..20 CEL booleans; the first true case wins) |
 | `logic.loop` | platform | all_items | `main`, `loop_back` | `body`, `done` | none; `body` carries one item at a time into the inner section, whose end connects to `loop_back`; `done` carries the collected results in input order |
@@ -1075,7 +1075,7 @@ request like that one works at its first test run.**
    | `trigger.watcher`, `source` `http_poll` or a connector | `{item: <open object>, watcher: {source, item_key}}` |
    | `trigger.schedule` | `{slot}` (`string`, RFC 3339) |
    | `trigger.email` | M11's `InboundEmailRunInput`, from the kernel model |
-   | `agent.published`, `agent.quick` | `{answer, data, files, run}`: `answer` `string` or `null`, `data` open, `files` an array of `FileRef` (amended 2026-12-16, OpenAgenticFramework#37), `run` `string` |
+   | `agent.published`, `agent.quick` | `{answer, data, files, run}`: `answer` `string` or `null`, `data` open, `files` an array of `FileRef` (amended 2026-12-16, OpenAgenticFramework#37), `run` `string`; with `keep_source` on, also `source`, open (amended 2026-12-23, oaf-orchestrator#9) |
    | `logic.subworkflow`, `awaited = false` | `{run}` |
    | every other kind | `null` in this version (follow-up: `trigger.manual`/`api`/`workflow` from `input_schema`, `data.map` from its mapping's keys) |
 
@@ -1713,3 +1713,29 @@ operation, error code or graph rule changes.
    with no stored trio and per page for drafts, and the section 7 names with 0 skipped. No change in
    `oaf-ui` (no new slug), `oaf-kernel` (`ToolDescriptor.effect` exists), `oaf-orchestrator`,
    `oaf-box` or the broker.
+
+## Amendments (2026-12-23, oaf-orchestrator#9)
+
+An agent step's output item names nothing of the item that fed it: the mapping on the incoming edge
+builds `{task, fields?}` or `{input}`, and what the mapping leaves out (a feed entry's link and title)
+is gone from the step's output. "Classify each item, then build one digest" could only work by making
+the agent repeat its input.
+
+1. **A setting on both agent kinds.** `agent.published` and `agent.quick` gain
+   `keep_source: boolean`, default `false`, in catalogue version 1. It is a literal, never an
+   expression. A node that leaves it out behaves as before, so no draft, published version or export
+   changes.
+2. **The output shape** (*Amendments (2026-11-28, OpenAgenticFramework#628)*, item 1). Both kinds gain a
+   variant, `when: {"keep_source": "true"}`, whose shape is `{answer, data, files, run, source}`, with
+   `source` an open object. With the setting off, the shape stays `{answer, data, files, run}`, and
+   `item.source` is `expression.field_missing`.
+3. **What `source` holds** is M09's (*Amendments (2026-12-23, oaf-orchestrator#9)*): the item the
+   incoming edge delivered, before its mapping. For a feed watcher, `item.source.item.link`.
+4. **Why `source` and not `input`.** An `agent.published` node takes an item whose `input` is an object
+   as its structured input (*Amendments (2026-11-28, OpenAgenticFramework#645)*). An agent step with no
+   mapping after one that put out `input` would start its child with the wrong data.
+5. **Section 7**: `test_agent_kinds_declare_source_only_when_kept` (the shape of both kinds with the
+   setting on, off and absent) and `test_keep_source_must_be_a_boolean`.
+6. **What must be added.** `oaf-kernel`: the setting, the variant and the recipe text. `oaf-orchestrator`:
+   M09's part. `oaf-api`: the kernel pin. `oaf-ui`: the setting's label, `Keep the original item` (en) and
+   `Conservar el elemento original` (es). No change in `oaf-box`.

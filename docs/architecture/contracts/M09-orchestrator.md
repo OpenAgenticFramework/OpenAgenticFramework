@@ -1850,7 +1850,8 @@ Design 6.8 rules, made exact at phase 4 start (2026-11-18, glue#81). Each rule c
   mapped `task` gives a message, and fail the others `step.agent_message_missing` (amended 2026-11-27,
   OpenAgenticFramework#534),
   with the node's `thread_key` when set (P4S-10); output item exactly `{answer, data, files, run}`, with
-  `files` the child's files as `FileRef`s (amended 2026-12-16, OpenAgenticFramework#37). A quick
+  `files` the child's files as `FileRef`s (amended 2026-12-16, OpenAgenticFramework#37), plus `source`
+  when the node's `keep_source` is on (amended 2026-12-23, oaf-orchestrator#9). A quick
   agent's runs are `DefinitionRef(kind="quick_agent", id=<workflow>, version=<version>, node_id=<node>)`
   (or the test snapshot's id). A failed child is a failed item for the node's `on_error`.
 - **Sub-workflows:** a child run of the pinned version, awaited (output = the child's output items) or
@@ -3360,3 +3361,31 @@ with nobody asked, and the run still says `succeeded`. Design: glue#55's web acc
     A workspace with no row anywhere in M9 has never run anything and reads `ask` like a new one. A
     run frozen with no mode, from before this point, still means `listed_only`. `oaf-orchestrator`
     only.
+
+## Amendments (2026-12-23, oaf-orchestrator#9)
+
+An agent node whose `keep_source` setting is `true` (M08 *Amendments (2026-12-23,
+oaf-orchestrator#9)*) says which item each answer came from.
+
+1. **The output item** is `{answer, data, files, run, source}`. `source` is the item as the incoming
+   edge delivered it, **before** that edge's mapping; with no mapping it is the item the node was
+   given. With the setting off or absent the item is exactly `{answer, data, files, run}`, as before.
+2. **Each answer carries its own item**, by input index: when earlier items failed their mapping, their
+   settings or their start, or children ended out of order, and when several edges deliver to the node.
+3. **The child never sees it.** The child run's input is the mapped item, unchanged, and the node's
+   `run.step.started` input stays the mapped items.
+4. **An error item is unchanged**: `{error}` with its `item_index`, and no `source`.
+5. **Size.** `source` counts toward the item-reference threshold like the rest of the output, so a node
+   that keeps large items can end `step.output_too_large`. That is found once every child has ended, and
+   fails the run whatever the node's `on_error` says, as today. Nothing is cut to fit.
+6. **The frontier** keeps the delivered items only for an agent node with the setting on. A frontier
+   stored by an earlier version has none; such a step completes without `source` rather than failing.
+7. **Section 7** (held by oaf-orchestrator's tests):
+   `test_agent_item_carries_its_source_when_kept`,
+   `test_agent_item_has_no_source_by_default`,
+   `test_source_is_the_item_before_the_edge_mapping`,
+   `test_source_stays_with_its_answer_when_another_item_failed`,
+   `test_source_over_several_edges_is_each_edges_own_item`,
+   `test_child_input_never_holds_the_source`, and
+   `test_kept_sources_over_the_threshold_fail_output_too_large`.
+8. **What must be added** for this part: `oaf-orchestrator` only. M08's amendment lists the rest.
