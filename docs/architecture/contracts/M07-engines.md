@@ -840,7 +840,7 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    both approved, made two agents.
 2. **The approval stays unspent.** If the model repeats the call, it is answered with the first one's
    result again, never made on the leftover approval.
-3. **A copy asked for later is made.** The same create proposed in a later input's turn is a new call, with
+3. **A copy asked for later is made.** The same write, a create or any other, proposed in a later input's turn is a new call, with
    its own approval where one is needed. A resumed box never answers it with an earlier turn's result.
    An input that only carries an approval asks for nothing new, so there a repeat is still answered with
    the first one's result.
@@ -857,8 +857,10 @@ What the minimal engine does when a new box takes over a run. No interface, even
    made the write twice.
 2. **A write the box was stopped in is asked about again**, under its own key, before the model is called.
    M09 decides: reconcile, ask a person, or refuse. The engine never decides that it may be sent again.
+   This also holds when the input being retaken is an approval M09 now lists empty because it was used.
 3. **A large input is recorded shortened** and marked so. It is shown to the model and never sent. A
-   summary-only run records no input for this, so its next box works as before.
+   summary-only run records no input for this, so its next box works as before. When the box was stopped
+   in such a write, the model is told that nobody knows whether it was made.
 4. **Without a memory binding, the turns a box skips are rebuilt** from the run's inputs and the answers in
    its `run.output.produced` events. The model is not asked for them again.
 5. **An input is answered only when its own `run.output.produced` follows its acceptance** (rule 2).
