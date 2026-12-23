@@ -78,8 +78,8 @@ expression ones are listed again in [Expressions](expressions.md#where-you-write
 
 | Step | Kind | Runs in | Mode | Out ports | Settings |
 |---|---|---|---|---|---|
-| **Agent** | `agent.published` | platform | per item or all items (default: per item) | `main` | **Agent**\*, **Conversation key** |
-| **Quick agent** | `agent.quick` | platform | per item or all items (default: per item) | `main` | **Quick agent**\* |
+| **Agent** | `agent.published` | platform | per item or all items (default: per item) | `main` | **Agent**\*, **Conversation key**, **Keep the original item** |
+| **Quick agent** | `agent.quick` | platform | per item or all items (default: per item) | `main` | **Quick agent**\*, **Keep the original item** |
 
 ### Logic (logic)
 
@@ -137,6 +137,12 @@ name are still two files.
 An **Agent** or **Quick agent** step puts out exactly one item per answer:
 `{answer, data, files, run}`. `run` says which definition answered — for a quick agent, this
 workflow and version and the step's own name.
+
+The answer does not say which item it came from. To keep that, turn on **Keep the original item**: each
+output item then also has `source`, the item as it reached the step, before the connection's mapping.
+Use it to classify each entry of a feed and build one digest: a later step reads the topic as
+`item.data.topic` and the link as `item.source.link`, or `item.source.item.link` straight after a
+feed **Watcher**. It is off unless you turn it on.
 
 ## What publishing refuses
 

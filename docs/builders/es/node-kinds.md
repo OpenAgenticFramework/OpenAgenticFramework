@@ -84,8 +84,8 @@ etiqueta el panel; los que aceptan una expresión se listan otra vez en
 
 | Paso | Tipo | Se ejecuta en | Modo | Puertos de salida | Configuración |
 |---|---|---|---|---|---|
-| **Agente** | `agent.published` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente**\*, **Clave de la conversación** |
-| **Agente rápido** | `agent.quick` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente rápido**\* |
+| **Agente** | `agent.published` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente**\*, **Clave de la conversación**, **Conservar el elemento original** |
+| **Agente rápido** | `agent.quick` | plataforma | por elemento o todos (predeterminado: por elemento) | `main` | **Agente rápido**\*, **Conservar el elemento original** |
 
 ### Lógica (logic)
 
@@ -143,6 +143,12 @@ archivos.
 Un paso de **Agente** o **Agente rápido** produce exactamente un elemento por respuesta:
 `{answer, data, files, run}`. `run` dice qué definición respondió; para un agente rápido, este flujo
 de trabajo y su versión, y el nombre del propio paso.
+
+La respuesta no dice de qué elemento salió. Para conservarlo, activa **Conservar el elemento original**:
+cada elemento de salida lleva además `source`, el elemento tal como llegó al paso, antes del mapeo
+de la conexión. Sirve para clasificar cada entrada de un feed y armar un solo resumen: un paso posterior
+lee el tema como `item.data.topic` y el enlace como `item.source.link`, o `item.source.item.link` justo
+después de un **Vigilante** de feeds. Está desactivado mientras no lo actives.
 
 ## Qué rechaza la publicación
 
