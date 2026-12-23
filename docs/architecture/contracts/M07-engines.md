@@ -840,6 +840,6 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    both approved, made two agents.
 2. **The approval stays unspent.** If the model repeats the call, it is answered with the first one's
    result again, never made on the leftover approval.
-3. **A copy asked for later is made.** The same create proposed in a later input's turn, and approved, is
-   run as before.
+3. **A copy asked for later is made.** The same create proposed in a later input's turn is a new call, with
+   its own approval where one is needed. A resumed box never answers it with an earlier turn's result.
 4. **Every other tool is unchanged.** Two identical approved writes of another tool are both made.
