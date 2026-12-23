@@ -829,3 +829,19 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    OpenAgenticFramework#34)*), so the check and the frozen object name one release. No publish or test
    snapshot reads the file. Ruling **U6-11**. Nothing
    else in this contract changes on this date.
+
+## Amendments (2026-12-23, oaf-engines#26)
+
+1. **A second identical create is not run.** A resumed box runs the calls M09 holds an unspent approval
+   for, from M09's copy. When that call is `agents.create` or `workflows.create`, and M09 holds a call of
+   the same tool, schema version and `args_digest` as `succeeded` that was proposed in the **same input's
+   turn**, the minimal engine does not run it. It gives the model the first call's stored result instead,
+   and reports it in `run.progress.reported`. Before this, a model that proposed the same create twice,
+   both approved, made two agents.
+2. **The approval stays unspent.** If the model repeats the call, it is answered with the first one's
+   result again, never made on the leftover approval.
+3. **A copy asked for later is made.** The same create proposed in a later input's turn is a new call, with
+   its own approval where one is needed. A resumed box never answers it with an earlier turn's result.
+   An input that only carries an approval asks for nothing new, so there a repeat is still answered with
+   the first one's result.
+4. **Every other tool is unchanged.** Two identical approved writes of another tool are both made.
