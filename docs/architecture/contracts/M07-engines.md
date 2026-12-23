@@ -845,3 +845,23 @@ release generation; this amendment makes the descriptors readable from it. Rulin
    An input that only carries an approval asks for nothing new, so there a repeat is still answered with
    the first one's result.
 4. **Every other tool is unchanged.** Two identical approved writes of another tool are both made.
+
+## Amendments (2026-12-23, oaf-engines#28 and #29)
+
+What the minimal engine does when a new box takes over a run. No interface, event or error code changes.
+
+1. **The interrupted turn is shown its own writes.** Before a write/act call runs, the engine records the
+   call (key, tool, input) in its own marker on the run's stream. A box that takes the interrupted input
+   again reads those markers, reads each result from M09 with `getOperation`, and gives the model the calls
+   and results **after** the message they answer. Before this, a model that worded the call differently
+   made the write twice.
+2. **A write the box was stopped in is asked about again**, under its own key, before the model is called.
+   M09 decides: reconcile, ask a person, or refuse. The engine never decides that it may be sent again.
+3. **A large input is recorded shortened** and marked so. It is shown to the model and never sent. A
+   summary-only run records no input for this, so its next box works as before.
+4. **Without a memory binding, the turns a box skips are rebuilt** from the run's inputs and the answers in
+   its `run.output.produced` events. The model is not asked for them again.
+5. **An input is answered only when its own `run.output.produced` follows its acceptance** (rule 2).
+   `run.run.paused` proves nothing about it.
+6. **Not covered.** Earlier reads and the model's own words are not replayed: a read may be made again. An
+   agent used as a tool is matched only by an identical request.
