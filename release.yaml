@@ -60,9 +60,9 @@ pieces:
     #
     # Previous pin: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337.
   api:
-    version: 0.8.7+39b1760
-    commit: 39b1760744642c9e861c947d966d0922e8f7a087
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    version: 0.8.7+20cd78d
+    commit: 20cd78d8474fdc06e6087168942c6c6cdc7a4c12
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:

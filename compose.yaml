@@ -61,7 +61,7 @@ services:
   # password file per login (0400, directory 0700). A later `up` finds the install complete
   # and changes nothing. It prints the oaf_maint password once, on the first run only.
   bootstrap:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,7 +84,7 @@ services:
   # With an engine descriptor, then `oaf-release-record` (this release's generation) and
   # `oaf-frozen-generation-backfill` (that generation on versions published before it).
   migrate-api:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -209,7 +209,7 @@ services:
   # holds every token volume whole and writable -- it creates the files the readers mount
   # by subpath -- and no token of its own, because it calls nobody.
   first-boot:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -238,7 +238,7 @@ services:
     restart: "no"
 
   api:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     user: "0:0"
     depends_on:
       migrate-api:
@@ -269,7 +269,7 @@ services:
       OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
       OAF_TRUSTED_PROXIES: ${OAF_TRUSTED_PROXIES:-}
       OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
-      OAF_RELEASE_PIECES: '{"release":"2026.12.34","pieces":[{"name":"postgres","version":"16.16-pgvector0.8.1","image":"ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29"},{"name":"api","version":"0.8.7+39b1760","image":"ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903"},{"name":"ui","version":"0.2.23+bb0a17a","image":"ghcr.io/openagenticframework/oaf-ui@sha256:eaaadfd5eba3f9c161b40d30886a6918cd52d4592797581a4ff2a5fb0ee5bf82"},{"name":"runner","version":"0.0.1+90dafd5","image":"ghcr.io/openagenticframework/oaf-runner@sha256:a31af89d13f04833b9efa4c9ed91874f5e8270a1b6a67af686b86f4a2980b6cc"},{"name":"engines-minimal","version":"0.5.0+92192cc","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:98949ced513a0d25363da34af1e8cf4e2980ce25007271426c65633b7b0939e6"},{"name":"engines-opencode","version":"0.5.0+92192cc","image":"ghcr.io/openagenticframework/oaf-engines-opencode@sha256:1ef2e61156ffee4cb4678fb5985048ac3090627e7fcaa59a26aad74e23470bf1"},{"name":"orchestrator","version":"0.0.1+7fbb476","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:ed0668cec0ed472f7e9f5303a65208005135b7e46bbe000fffb1f33c8188c29b"},{"name":"triggers","version":"0.0.1+e220134","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:963db3fcc42593ffb52afeb7de5470b3ae0eec8923ff39b4acf49d3f30f0beb7"},{"name":"box-diagnostic","version":"0.1.0+696fced","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:c37935b58d698b0b280b3caef554a5eed64c5a6c4f43fdbb40216465b35c553b"},{"name":"box-ingestion","version":"0.5.0+92192cc","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:71a7438fcc5f0ea2bb0ebe7c31984bca8e07a2d28d0e2da205227c3639c902b0"},{"name":"box-workflow","version":"0.10.1+696fced","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:a448a1fd1d298a0047b283bb71fa2b008be3c70fdfd55208912ee0879479ab60"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.11-alpine","image":"caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"}]}'
+      OAF_RELEASE_PIECES: '{"release":"2026.12.34","pieces":[{"name":"postgres","version":"16.16-pgvector0.8.1","image":"ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29"},{"name":"api","version":"0.8.7+20cd78d","image":"ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6"},{"name":"ui","version":"0.2.23+bb0a17a","image":"ghcr.io/openagenticframework/oaf-ui@sha256:eaaadfd5eba3f9c161b40d30886a6918cd52d4592797581a4ff2a5fb0ee5bf82"},{"name":"runner","version":"0.0.1+90dafd5","image":"ghcr.io/openagenticframework/oaf-runner@sha256:a31af89d13f04833b9efa4c9ed91874f5e8270a1b6a67af686b86f4a2980b6cc"},{"name":"engines-minimal","version":"0.5.0+92192cc","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:98949ced513a0d25363da34af1e8cf4e2980ce25007271426c65633b7b0939e6"},{"name":"engines-opencode","version":"0.5.0+92192cc","image":"ghcr.io/openagenticframework/oaf-engines-opencode@sha256:1ef2e61156ffee4cb4678fb5985048ac3090627e7fcaa59a26aad74e23470bf1"},{"name":"orchestrator","version":"0.0.1+7fbb476","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:ed0668cec0ed472f7e9f5303a65208005135b7e46bbe000fffb1f33c8188c29b"},{"name":"triggers","version":"0.0.1+e220134","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:963db3fcc42593ffb52afeb7de5470b3ae0eec8923ff39b4acf49d3f30f0beb7"},{"name":"box-diagnostic","version":"0.1.0+696fced","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:c37935b58d698b0b280b3caef554a5eed64c5a6c4f43fdbb40216465b35c553b"},{"name":"box-ingestion","version":"0.5.0+92192cc","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:71a7438fcc5f0ea2bb0ebe7c31984bca8e07a2d28d0e2da205227c3639c902b0"},{"name":"box-workflow","version":"0.10.1+696fced","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:a448a1fd1d298a0047b283bb71fa2b008be3c70fdfd55208912ee0879479ab60"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.11-alpine","image":"caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"}]}'
       OAF_FILES_DIR: /var/lib/oaf/files
     volumes:
       - type: volume
@@ -326,7 +326,7 @@ services:
   # the secrets volume but its own login's file. The gateway forwards `/v1/auth/` to it on
   # the internal network, so it publishes no port.
   auth:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -384,7 +384,7 @@ services:
   # creates no key: the image's entry point sets the directory's mode on every start and
   # probes that a file can be made in it, and refuses a read-only mount at the mode.
   api-internal:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     user: "0:0"
     depends_on:
       migrate-api:
@@ -449,7 +449,7 @@ services:
   # mints the `job` credential each one runs under (R38, C9, C53) — no table grant, no
   # listener of its own and so no port.
   worker:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -490,7 +490,7 @@ services:
   # definers and no table grant; each job takes an advisory lock, so a second sweeper is
   # safe. No listener and no port.
   sweeper:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -518,7 +518,7 @@ services:
   # `oaf_files_maintenance`, which may execute exactly the purge's definers, and the
   # object volume, whose bytes it deletes. No token, no vault, no listener and no port.
   files-maintenance:
-    image: ghcr.io/openagenticframework/oaf-api@sha256:2be9ed9bc0a956debbcaeb76c7359a35b8b259a21a3ef77fbe1daa42ba884903
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bd80f9abc7effd72d1042f38d5b7f58b8d646a741b6313c6b5cf57de55370fb6
     depends_on:
       migrate-api:
         condition: service_completed_successfully
