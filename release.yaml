@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.36
+release: 2026.12.37
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -60,9 +60,9 @@ pieces:
     #
     # Previous pin: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337.
   api:
-    version: 0.8.7+abc7688
-    commit: abc7688e8e27fba7151b46b7fd9b690646de0ebb
-    image: ghcr.io/openagenticframework/oaf-api@sha256:664f471a1f7dc51b2696e8f21000c3a6544f4bde5f9abc8c5f67b4f69c072a92
+    version: 0.8.7+167bffd
+    commit: 167bffd7fd3c2dccd26a0f2e8e19e266c4bfccb7
+    image: ghcr.io/openagenticframework/oaf-api@sha256:bfa3452c7cf0bc114b4feb799994289ecdb9c6636f2b9c3105662fa538f22e98
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -312,7 +312,7 @@ pieces:
     #
     # Image run 45407917510, `headSha` confirmed as 99561aa, digest from the `image` job's own log
     # and asserted distinct from the ui's below.
-    kernel: 0.10.0+f5e86bb8be94e60689a31c4020ae9bec7b75ccb8
+    kernel: 0.10.0+a44d8bf1bb569367c5e0da6757b58e513c6655c6
     # oaf-api main at 7217f60 (oaf-api#579). **A run may add a tool and may never grant an
     # unattended one.** oaf-api#488 refused every `tools` write from a run credential, which
     # blocked `agents.add_tool` outright -- and the assistant's job is building an agent, so an
@@ -608,9 +608,9 @@ pieces:
     #   and refuses any other role; it holds no token, no vault login and no master key.
     entry_points: firstboot auth internal worker sweeper files
   ui:
-    version: 0.2.23+bb0a17a
-    commit: bb0a17a8a245704389772e7eaec4efed08f3a59f
-    image: ghcr.io/openagenticframework/oaf-ui@sha256:eaaadfd5eba3f9c161b40d30886a6918cd52d4592797581a4ff2a5fb0ee5bf82
+    version: 0.2.23+f2a1a7d
+    commit: f2a1a7dba6dd37f925be312e0df50fcfeb6335a5
+    image: ghcr.io/openagenticframework/oaf-ui@sha256:cedd225cd130c989b9245dc43bd9d6d76705c058626030507802dd26ff68a711
     # oaf-ui main at 3402ee7; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47633807123. Earlier pin:
     # oaf-ui main at ed333d2: the publish card follows the platform's test result and says how to get out without overriding (#779, oaf-ui#218); the six policy checks run through tsx (oaf-ui#217). Image run 47270773742. Earlier pin:
     # oaf-ui main at ee99df7: a refused quick-agent publish names the step, setting and rule, in English and Spanish (#769, oaf-ui#216). Image run 47218928989. Earlier pin:
