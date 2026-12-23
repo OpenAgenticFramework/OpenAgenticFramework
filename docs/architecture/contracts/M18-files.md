@@ -683,3 +683,31 @@ M01 needs no new rule: a `run` credential's `own_run` scope already admits a run
 `Target.parents` names the caller's run (M01 *How `authorize` decides*, step 1), and M18 decides the
 child itself, from M9's answer.
 
+
+## Amendments (2026-12-23, oaf-box#16)
+
+A person uploads a file for an agent (owner kind `agent`) and starts a run of it with the file in the
+input, as a `FileRef` (`{"$file": ...}`). Rule 7 gives the run only its own run's files, so the run's
+tools were refused (`file.not_found`) and the agent answered with nothing. Measured on the hosted
+install on v2026.12.35 with `files.read_text`.
+
+**A person's start hands the files of its input to the run.** A new internal operation,
+`grant_run_files` (`GrantRunFiles {run_id, file_ids}` answered `RunFilesGranted`), for caller
+`orchestrator` under a `session` or `api_key` credential only. M9 calls it when a person starts an
+agent or a workflow run whose input names files, before the run's row exists. M18 admits each file
+only if that credential may read it now (`getFile` under it) and it is `stored`: `file.not_found` for
+any other (another tenant's, one it cannot see, a deleted one, none at all), `file.not_uploaded` for a
+pending one, and then nothing is granted (all or none). At most `MAX_GRANTED_RUN_FILES` (20) files. A
+repeat grants nothing new, so the operation is not deduplicated.
+
+**What the grant gives.** The internal `get_file` and `issue_download_link`, and the public `getFile`
+and `createDownloadLink` under the run's credential, answer that run for those files as for its own.
+Nothing else changes: the file keeps its owner and expiry, no other run gains it, and creating, upload
+links, pinning, deleting and retention stay on the run's own files. Rows live in
+`m18_files.run_file_grants`, behind the `file_links` wall, and go with their file (`ON DELETE
+CASCADE`), so the tenant purge empties them unchanged.
+
+**Who cannot grant.** A `run`, a `job` or a `delegation` credential. So a trigger's start (a webhook
+body, an email) and an assistant's test run hand nothing, even when the input names a file of the
+tenant: no person checked it. A workflow's agent node does not pass the workflow run's grants on to
+its child runs.
