@@ -1524,19 +1524,25 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
      `unclassified`.
 
    `chat`, `file` and `report` are **reserved**: no source in catalogue version 1 gives them, and they
-   are in the sets now so that a later source adds no enum value clients read. `unclassified` is the
-   value of a slot that nothing matched. The field is optional in the schema: a server that implements this
-   amendment fills it on every row, and a client reading an older server sees it absent and shows
-   nothing for it; a client treats `null` the same way.
+   are in the sets now so that a later source adds no enum value clients read (amended by *Amendments
+   (2026-12-22, OpenAgenticFramework#199)* item 1: OUTPUT's fallback gives `report`, so only `chat` and
+   `file` stay reserved). `unclassified` is the
+   value of a slot that nothing matched (since *Amendments (2026-12-22, OpenAgenticFramework#199)*
+   item 1 the rule derives it nowhere; it stays in the sets for compatibility). The field is
+   optional in the schema: a server that implements this amendment fills it on every row, and a
+   client reading an older server sees it absent and shows nothing for it; a client treats `null`
+   the same way.
 
    `TrioInput`, `TrioProcess` and `TrioOutput` are contract names only, not OpenAPI component names:
    oaf-kernel's schema-name check refuses component names ending in `Input` or `Output`. `oaf-api` serves
    the three slots as inline enums under the one component `WorkflowTrio`.
 2. **The rule** (`trio_of(graph) -> WorkflowTrio`) is a pure function of one graph: the draft's
    `WorkflowGraph`, or a version's frozen graph. It reads only node kinds, edges, `trigger.watcher`'s
-   `source`, and `tool.call`'s `settings.tool.tool_id` and `settings.tool.package`. A tool id below matches only when
-   `settings.tool.package` is absent, `null` or `oaf/builtin`. **No model or provider is called**, and the same
-   graph always gives the same trio.
+   `source`, and `tool.call`'s `settings.tool.tool_id` and `settings.tool.package` (amended by
+   *Amendments (2026-12-22, OpenAgenticFramework#199)* item 3: also each tool's declared effect,
+   frozen at publish). A tool id below matches only when `settings.tool.package` is absent, `null`
+   or `oaf/builtin`. **No model or provider is called**, and the same graph always gives the same
+   trio.
    - **INPUT**, from the trigger nodes. When several match, the first in this order wins, so an
      automatic trigger wins over a manual one:
 
@@ -1602,10 +1608,108 @@ with no model call. Additive: no operation, code, graph rule or `Workflow` field
      listed in item 2's *Kinds no slot reads*, and the test fails on a kind that is neither;
    - `test_trio_order_rules`: an automatic trigger wins over `trigger.manual`; `human.approval` wins
      over an agent; `gmail.send` wins over `output.write_file` and `memory.save`; a graph with only a
-     trigger answers `unclassified` for PROCESS and OUTPUT;
+     trigger answers `transform` for PROCESS and `report` for OUTPUT (amended by *Amendments
+     (2026-12-22, OpenAgenticFramework#199)* item 5; was `unclassified` for both);
    - `test_published_workflow_lists_its_published_versions_trio`: after a draft change that would
      change the trio, `listWorkflows` still answers the published version's.
 5. **What must be added.** `oaf-api`: the rule, the stored trio at publish, the field on
    `WorkflowSummary`, its OpenAPI document (additive only under the gate) and the section 7 names with
    0 skipped. `oaf-ui`: the header on each workflow card, which draws its symbols from its own SVG
    sprite (ADR 0007 point 6). No change in `oaf-kernel`, `oaf-orchestrator`, `oaf-box` or the broker.
+
+## Amendments (2026-12-22, OpenAgenticFramework#199)
+
+**The trio always says something true, and a tool that writes is an output.** Under *Amendments
+(2026-12-22, OpenAgenticFramework#193)* a slot that nothing matched answers `unclassified`, which
+ordinary drafts reach (an empty graph, a trigger alone, a graph that ends in `data.map`), and a
+`tool.call` of a package or imported tool that writes counts only as a PROCESS `tool`. This amendment
+adds a fallback to each slot and reads the effect M05 declares for each tool. No enum value, field,
+operation, error code or graph rule changes.
+
+1. **The rule never answers `unclassified`.** Each slot of item 2 of that amendment gains a fallback,
+   used only when its table matched nothing:
+   - **INPUT**: `manual`. Only a draft reaches this: publish refuses a graph with no trigger (graph
+     rule 4, `no_entry_trigger`), and every trigger kind and watcher source M11 allows has a row, so
+     only a draft's trigger with no `source` chosen yet matches nothing.
+   - **PROCESS**: no node of the PROCESS table gives `transform`.
+   - **OUTPUT**: the **terminal steps** decide. A terminal step is a node with no outgoing edge from a
+     port other than `error`, whatever the number of its `error` edges.
+
+     | Terminal kind | Gives |
+     |---|---|
+     | `agent.published`, `agent.quick` | `report` |
+     | `data.set`, `data.map`, `data.filter`, `data.sort`, `data.aggregate`, `data.code`, `logic.merge`, `logic.if`, `logic.switch`, `logic.loop`, `logic.wait`, `human.approval`, `human.form`, `tool.call` | `record` |
+     | `trigger.*`, `logic.stop_error`, and any kind this table does not name | no answer of its own |
+
+     When the terminal steps give both, `report` wins: it is the one a person reads. When they give
+     neither (an empty graph, a trigger with no step after it, only `logic.stop_error`, or no terminal
+     step at all), the answer is `report`: the run's own result, shown in the run view. The
+     `output.*` kinds and a terminal `logic.subworkflow` never reach this fallback, because the OUTPUT
+     table matched them already. With the table this decides every one of the thirty kinds of
+     catalogue version 1. A terminal `tool.call` of `memory.read`, which no slot of that amendment
+     reads, gives `record` here like any other terminal `tool.call`.
+
+   `unclassified` **stays** in `TrioInput`, `TrioProcess` and `TrioOutput`, for compatibility: a trio
+   stored before this amendment may hold it (item 4), and a client that reads it keeps working. A
+   client must still accept it; a server implementing this amendment derives it nowhere.
+2. **A tool is classified by its declared effect** (M05 `ToolDescriptor.effect`, `read` or
+   `write_act`):
+   - A `tool.call` whose tool id a table names, with `settings.tool.package` absent, `null` or
+     `oaf/builtin`, keeps that table's slot: the name is the more specific answer. A built-in
+     `memory.read` keeps its place in *Kinds no slot reads*, whatever its effect.
+   - Any other `tool.call`, whatever its package: effect `write_act` gives OUTPUT `external` (row 4),
+     and is not a PROCESS `tool`, as the named output tools are not; effect `read` is a PROCESS
+     `tool` (row 3), as before. A tool whose effect cannot be read (none chosen yet in a draft, or a
+     tool M05 no longer describes) counts as `read`.
+   - A package tool is never matched by its name, so a package cannot claim `notify` or `document`.
+     A more specific slug for one needs its own row in a table, by amendment.
+
+   PROCESS row 3 therefore reads: *`tool.call`, except a built-in tool id named in the OUTPUT table
+   (whichever OUTPUT slug wins), a built-in `memory.read`, and any other tool whose effect is
+   `write_act`*, where built-in means `settings.tool.package` absent, `null` or `oaf/builtin`.
+   OUTPUT row 4 gains: *a `tool.call` that no table names whose tool's effect is `write_act`*.
+3. **Where the effect comes from, so a version's trio stays a function of the version.** Item 2's
+   *reads only* clause becomes: the rule reads node kinds, edges, `trigger.watcher`'s `source`,
+   `tool.call`'s `settings.tool.tool_id` and `settings.tool.package`, **and the effect of each
+   `tool.call`'s tool**, passed in by the caller: `trio_of(graph, effects) -> WorkflowTrio`, with
+   `effects` mapping a node id to `read` or `write_act`. Still no model or provider call.
+   - **A version**: the effects of its pinned tool versions (`FrozenWorkflow.tool_pins`), read with
+     `M05.describe_tool` when the trio is computed at publish and kept in the stored trio. A pinned
+     schema version's descriptor never changes, so the effect is **frozen at publish** with the
+     version. `FrozenWorkflow`, `PinnedTool` and `WorkflowVersion` do not change.
+   - **A version row with no stored trio** is derived from its pins' effects the same way when read.
+   - **A draft**: the effect M05 declares now for the tool its node names (the schema version the
+     node names, or the tool's current one when it names none). A draft node with no tool chosen has
+     no entry in `effects`.
+   - **One lookup per page.** The effects that one page of `listWorkflows` needs, for its drafts and
+     for its version rows with no stored trio, are read in one lookup for the page, so there is still
+     no query per row. A stored trio needs no lookup. If that lookup fails, the effects it would have
+     given cannot be read and count as `read` (item 2), and the page still answers.
+   - **Which credential reads them**: the caller's, the one `listWorkflows` was called with. M05's
+     `describe_tool` admits session, api_key and run (M05 section 2), and M05's admission does not
+     change. A caller whose credential M05 does not admit for reads (a `delegation`, which
+     `listWorkflows` admits) therefore has every tool effect counted as `read`, as for a failed
+     lookup: its draft rows and its version rows with no stored trio may show PROCESS `tool` where a
+     session sees OUTPUT `external`. Stored trios are unaffected, because publish computes them.
+4. **Trios already stored: no backfill, no rewrite.** A stored trio was computed by the rule in force
+   when its version was published, and a version is immutable, so its row is not rewritten. A version
+   row with no stored trio, and every draft, take the new rule at their next read; a published
+   workflow takes it at its next publish. A stored trio that holds `unclassified` stays valid until
+   then, which is why the value stays in the sets (item 1).
+5. **Section 7** (held by oaf-api's tests, as for #193):
+   - `test_trio_order_rules` changes its last case: a graph with only a trigger answers `transform` for
+     PROCESS and `report` for OUTPUT (was `unclassified` for both);
+   - `test_trio_never_answers_unclassified`: the empty graph, a one-node graph of every kind of
+     catalogue version 1, and that node after a trigger, each answer a slug other than `unclassified`
+     in every slot;
+   - `test_trio_terminal_steps_decide_output`: a graph ending in `data.map` answers `record`, one
+     ending in `agent.quick` answers `report`, and one with both answers `report`;
+   - `test_trio_reads_the_tools_declared_effect`: a package tool with effect `write_act` answers OUTPUT
+     `external` and is not PROCESS `tool`; with `read` it answers PROCESS `tool`; a named built-in keeps
+     its table slot;
+   - `test_published_trio_keeps_the_effect_pinned_at_publish`: a newer schema version of the tool with
+     another effect does not change the published version's trio.
+6. **What must be added.** `oaf-api`: the fallbacks, the effect read at publish, for a version row
+   with no stored trio and per page for drafts, and the section 7 names with 0 skipped. No change in
+   `oaf-ui` (no new slug), `oaf-kernel` (`ToolDescriptor.effect` exists), `oaf-orchestrator`,
+   `oaf-box` or the broker.
