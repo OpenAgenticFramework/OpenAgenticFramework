@@ -867,3 +867,17 @@ What the minimal engine does when a new box takes over a run. No interface, even
    `run.run.paused` proves nothing about it.
 6. **Not covered.** Earlier reads and the model's own words are not replayed: a read may be made again. An
    agent used as a tool is matched only by an identical request.
+
+## Amendments (2026-12-23, OpenAgenticFramework#69)
+
+**An answer made from nothing is not a success.** A one-shot run of the minimal engine whose agent
+has a web read (`rss.read`, `web.fetch`, `http.get`), and in which no tool or child agent answered:
+
+1. Fails `engine.gave_up`, with the reason in `run.engine.failed`, when its input held no text at all,
+   or nothing but web addresses. Numbers and booleans in the input do not count as text.
+2. Finishes, with one `run.progress.reported` saying the page was not read, when a web address came
+   with other words. Those words may be all the task needs.
+3. In a run bound to a thread, never fails for this. An address there gets the note of point 2.
+
+The forced call that shapes a structured answer is not a tool call here. Long-lived runs, and agents
+with no web read, are not judged.
