@@ -834,10 +834,12 @@ release generation; this amendment makes the descriptors readable from it. Rulin
 
 1. **A second identical create is not run.** A resumed box runs the calls M09 holds an unspent approval
    for, from M09's copy. When that call is `agents.create` or `workflows.create`, and M09 holds a call of
-   the same tool, schema version and `args_digest` in this run as `succeeded`, the minimal engine does not
-   run it. It gives the model the first call's stored result instead, and reports it in
-   `run.progress.reported`. Before this, a model that proposed the same create twice, both approved, made
-   two agents.
-2. **The approval stays unspent.** If the model then asks for that same create itself, the call goes under
-   the row already approved and is made.
-3. **Every other tool is unchanged.** Two identical approved writes of another tool are both made.
+   the same tool, schema version and `args_digest` as `succeeded` that was proposed in the **same input's
+   turn**, the minimal engine does not run it. It gives the model the first call's stored result instead,
+   and reports it in `run.progress.reported`. Before this, a model that proposed the same create twice,
+   both approved, made two agents.
+2. **The approval stays unspent.** If the model repeats the call, it is answered with the first one's
+   result again, never made on the leftover approval.
+3. **A copy asked for later is made.** The same create proposed in a later input's turn, and approved, is
+   run as before.
+4. **Every other tool is unchanged.** Two identical approved writes of another tool are both made.

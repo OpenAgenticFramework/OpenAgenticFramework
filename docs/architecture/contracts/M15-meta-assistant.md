@@ -2010,12 +2010,15 @@ approval the person gave is the one that is used.
    `workflows.request_publish`, `agents.request_test_run` or `workflows.request_test_run`, until the
    model has made a call with that `action_id`. The call is answered as the tool's error
    `pending_action.changed_since_approval`, whose message names the action to use first. Nothing reaches
-   M09 or the box for it, and it spends none of the turn's budget.
+   M09 or the box for it, and it spends none of the turn's budget. A box resumed after a card was
+   answered applies the rule from the start, for the card whose stored answer it shows the model: the
+   input that carries the approval comes after the one it is finishing.
 2. **It never blocks a fix.** Whatever the call with that `action_id` answers, a refusal included, edits
    are open again. So does the person's next message.
 3. **While a card is still open** nothing changes: the run is `waiting`, and M09 already refuses every new
    call from it.
 4. **What it does not cover.** A person who edits the draft by hand after approving still makes that
-   approval stale. A box that resumes the approval's own turn does not apply the rule again.
+   approval stale. A box restarted part way through the approval's own turn does not apply the rule
+   again.
 5. **What must be added.** `oaf-engines`: the rule in the turn guard, with a test of an edit made before
    the approved call. Nothing in `oaf-kernel`, `oaf-orchestrator` or `oaf-api`.
