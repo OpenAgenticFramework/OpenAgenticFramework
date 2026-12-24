@@ -361,6 +361,7 @@ Codes appear in `run.engine.failed` payloads and in `validate_settings` refusals
 | `engine.provider_unsupported` | 400 | This engine cannot use that provider. | Este motor no puede usar ese proveedor. |
 | `engine.cannot_resume` | 409 | This engine cannot resume a paused run. | Este motor no puede reanudar una ejecución en pausa. |
 | `engine.gave_up` | 422 | The agent stopped without finishing the task. | El agente se detuvo sin terminar la tarea. |
+| `engine.page_not_read` | 422 | The agent did not read the page it was given. In its instructions, tell it to read the address. | El agente no leyó la página que recibió. En sus instrucciones, dile que lea la dirección. |
 | `engine.limit_max_steps` | 422 | The run stopped: it reached its maximum number of steps. | La ejecución se detuvo: alcanzó su número máximo de pasos. |
 | `engine.limit_max_spend` | 422 | The run stopped: it reached its maximum spend. | La ejecución se detuvo: alcanzó su gasto máximo. |
 | `engine.refusal_loop` | 422 | The agent asked for the same thing and was refused the same way too many times. | El agente pidió lo mismo y fue rechazado de la misma forma demasiadas veces. |
@@ -874,7 +875,8 @@ What the minimal engine does when a new box takes over a run. No interface, even
 whose agent has a web read (`rss.read`, `web.fetch`, `http.get`), and in which no tool or child agent
 gave a result. A refused or failed call gives none, and neither does `files.save_artifact`.
 
-1. It fails `engine.gave_up`, with the reason in `run.engine.failed`, when its input held web addresses
+1. It fails `engine.page_not_read` (`engine.gave_up` until oaf-engines#72), with the reason in
+   `run.engine.failed`, when its input held web addresses
    and nothing else. Any other word, number or switch may be what the answer was made from.
 2. It finishes, with one `run.progress.reported` saying nothing was read, when that is not certain: a
    web address came with something else, or there was no input at all.
@@ -884,6 +886,14 @@ gave a result. A refused or failed call gives none, and neither does `files.save
 The forced call that shapes a structured answer is not a tool call here. A run that fails anyway for
 an empty or cut-off answer keeps that reason. Not judged: long-lived runs, agents with no web read,
 and a run in which an earlier box made write calls, since what that box read is not kept.
+
+## Amendments (2026-12-23, oaf-engines#72)
+
+A run that was given only web addresses and read none of them now fails `engine.page_not_read`, a new
+code in section 5, instead of `engine.gave_up`. The run page shows a person the words of the code and
+never the engine's own message, so the shared code could not say that the page was not read or what to
+change. When a web read was called and every call failed, the run still fails `engine.gave_up`: the agent
+did try, and telling it to read the address would not help. Which runs fail does not change.
 
 ## Amendments (2026-12-23, oaf-engines#24)
 
