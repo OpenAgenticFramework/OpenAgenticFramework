@@ -245,7 +245,7 @@ this keeps working; it simply cannot resume a summary-only run with its record i
 
 1. **Report** the required events above, in order: `started` first; then any others; then exactly one of `finished` or `failed` (or the run is stopped by M09).
 2. **Inputs one at a time.** A long-lived run handles one input at a time in sequence order and emits `run.input.accepted` with its `seq` before working on it (6.6). **Its `max_steps` is per input** (amended 2026-11-26, oaf-runner#94): the engine's own step count restarts at 0 when it accepts an input the run has not accepted since M9 queued it, and a resumed box counts the steps since the acceptance that started the input it is finishing, as M09 defines it (the first `run.input.accepted` of that `seq` after M9's `run.input.received` for it), never the run's total. The broker's per-input count (M10 section 3 *Model limits*) is the limit; this is the first line, and an engine that counted per run would stop a conversation the platform still allows.
-3. **Failed tool calls go back to the agent** as a tool result carrying the error; the engine continues. The run fails only when the agent gives up (`engine.gave_up`) or a limit is hit (6.6).
+3. **Failed tool calls go back to the agent** as a tool result carrying the error; the engine continues. The run fails only when the agent gives up (`engine.gave_up`, `engine.page_not_read`) or a limit is hit (6.6).
 4. **Write/act tool calls** follow M09's ledger: `beginOperation` before the call, `completeOperation` after; an unknown outcome is never retried blindly — M09 answers `reconcile` if the tool has one, otherwise it creates the pending action itself (6.10, ADR 0013). **Approval has one gate, M09's `beginOperation`** (6.5): when approval is required it answers `await_approval` and creates the `tool_approval` pending action; the engine creates none, reports nothing more and waits (the run goes `waiting`); after the answer the engine calls `beginOperation` again with the same step and item and gets `proceed` (approved) or `rejected`, which it returns to the agent as a tool error (rule 3) with the code **`pending_action.not_approved`** (M09's catalogued code; no other contract has a closer one), and the tool never runs (amended 2026-11-18, oaf-kernel#166).
    **An unknown outcome is a field, not a message** (amended 2026-11-28, OpenAgenticFramework#629):
    a result whose `ToolResult.outcome_unknown` is true (M05 section 2) is completed `outcome_unknown`,
@@ -361,6 +361,7 @@ Codes appear in `run.engine.failed` payloads and in `validate_settings` refusals
 | `engine.provider_unsupported` | 400 | This engine cannot use that provider. | Este motor no puede usar ese proveedor. |
 | `engine.cannot_resume` | 409 | This engine cannot resume a paused run. | Este motor no puede reanudar una ejecución en pausa. |
 | `engine.gave_up` | 422 | The agent stopped without finishing the task. | El agente se detuvo sin terminar la tarea. |
+| `engine.page_not_read` | 422 | The agent did not read the page it was given. In its instructions, tell it to read the address. | El agente no leyó la página que recibió. En sus instrucciones, dile que lea la dirección. |
 | `engine.limit_max_steps` | 422 | The run stopped: it reached its maximum number of steps. | La ejecución se detuvo: alcanzó su número máximo de pasos. |
 | `engine.limit_max_spend` | 422 | The run stopped: it reached its maximum spend. | La ejecución se detuvo: alcanzó su gasto máximo. |
 | `engine.refusal_loop` | 422 | The agent asked for the same thing and was refused the same way too many times. | El agente pidió lo mismo y fue rechazado de la misma forma demasiadas veces. |
@@ -874,8 +875,9 @@ What the minimal engine does when a new box takes over a run. No interface, even
 whose agent has a web read (`rss.read`, `web.fetch`, `http.get`), and in which no tool or child agent
 gave a result. A refused or failed call gives none, and neither does `files.save_artifact`.
 
-1. It fails `engine.gave_up`, with the reason in `run.engine.failed`, when its input held web addresses
-   and nothing else. Any other word, number or switch may be what the answer was made from.
+1. It fails, with the reason in `run.engine.failed`, when its input held web addresses and nothing
+   else: `engine.page_not_read` when the agent called no tool, `engine.gave_up` when it called one that
+   gave nothing (*Amendments (2026-12-23, oaf-engines#72)*). Any other word, number or switch may be what the answer was made from.
 2. It finishes, with one `run.progress.reported` saying nothing was read, when that is not certain: a
    web address came with something else, or there was no input at all.
 3. It never fails for this in a run bound to a thread, or when a knowledge search of the run found
@@ -884,6 +886,16 @@ gave a result. A refused or failed call gives none, and neither does `files.save
 The forced call that shapes a structured answer is not a tool call here. A run that fails anyway for
 an empty or cut-off answer keeps that reason. Not judged: long-lived runs, agents with no web read,
 and a run in which an earlier box made write calls, since what that box read is not kept.
+
+## Amendments (2026-12-23, oaf-engines#72)
+
+A run that was given only web addresses, and whose agent called no tool to read them, now fails
+`engine.page_not_read`, a new code in section 5, instead of `engine.gave_up`. Saving a file, or calling a
+tool the agent does not have, is not trying to read them. The run page shows a person the words of the code and
+never the engine's own message, so the shared code could not say that the page was not read or what to
+change. When the agent called a tool or a child agent and it gave nothing, the run still fails
+`engine.gave_up`: telling the agent to read the address would not help, and M9 names a refused site only
+under that code (M09 *Amendments*, web access, point 10). Which runs fail does not change.
 
 ## Amendments (2026-12-23, oaf-engines#24)
 
