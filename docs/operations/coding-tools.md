@@ -1,8 +1,8 @@
 # Coding tools
 
-An install can run agents on ACP coding tools besides the built-in engines. The release knows two:
-`qwen-code` (Qwen Code, OpenAI chat protocol) and `claude-code` (Claude Code, Anthropic messages
-protocol). Run every command from the folder that holds `compose.yaml`. You need Docker; nothing
+An install can run agents on ACP coding tools besides the built-in engines. The release knows
+three: `qwen-code` (Qwen Code, OpenAI chat protocol), `pi` (Pi, OpenAI chat protocol) and
+`claude-code` (Claude Code, Anthropic messages protocol). Run every command from the folder that holds `compose.yaml`. You need Docker; nothing
 else is installed on the host.
 
 ```bash
