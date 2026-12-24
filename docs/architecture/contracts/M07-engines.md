@@ -891,14 +891,17 @@ A box that takes the interrupted input again is also given what the earlier box 
 answered, each at its place among the writes. No interface, event or error code changes.
 
 1. **Reads come from `run.tool_call.completed`.** A call with no `ledger_key`, of a tool the run still
-   offers and that writes nothing, is shown with its recorded result and is not made again. A record that
+   offers and that writes nothing, is shown with its recorded result and is not made again. A result that
    was cut to fit an event is left out, so the model reads the page again: part of a page is never shown as
-   the page. A read whose `untrusted` is not known is outside content.
+   the page. It still counts as read when the run is judged for having read nothing. A read whose
+   `untrusted` is not known is outside content. A file saved by `files.save_artifact` before the restart
+   stays in the run's `file_ids`.
 2. **An agent used as a tool is reached again, not started again.** What it was asked is recorded in the
    engine's marker before the child starts. The next box calls `startRun` with the same
    `Idempotency-Key`, waits for that child, and gives the model its answer. Only an exact copy is sent. If
    the question was too large to record whole, the model is told nobody knows whether it was made.
-3. **A new message asks an agent anew.** The same question in a later input starts a new child.
+3. **A new message asks an agent anew.** The same question in a later input starts a new child. Repeated
+   word for word in the interrupted input, it is answered once by the child it already has.
 4. **Not covered.** The model's own words. Reads of a run with a checkout, which each box clones afresh,
    and of an assistant conversation, whose drafts change: those are made again. A summary-only run, which
    keeps neither results nor questions.
