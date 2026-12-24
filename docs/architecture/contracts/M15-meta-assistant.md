@@ -2022,3 +2022,12 @@ approval the person gave is the one that is used.
    again.
 5. **What must be added.** `oaf-engines`: the rule in the turn guard, with a test of an edit made before
    the approved call. Nothing in `oaf-kernel`, `oaf-orchestrator` or `oaf-api`.
+
+## Amendments (2026-12-23, OpenAgenticFramework#68)
+
+**`agents.request_publish` needs a test run.** An agent whose draft never had a test run gets no
+publish card (`test_not_passed`), and an approval given earlier is not used until a test succeeds.
+In a `build_workflow` or `change_workflow` conversation it is not needed: the agent is a step, M08
+refuses to test the workflow until the agent is published, and that required test runs it. The mode is
+read from the run's own input (`{mode, target}`), and any other or missing mode needs the test.
+M06's `publishAgent` is unchanged: a person may still publish an untested agent.
