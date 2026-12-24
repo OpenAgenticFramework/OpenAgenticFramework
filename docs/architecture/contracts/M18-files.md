@@ -710,4 +710,24 @@ CASCADE`), so the tenant purge empties them unchanged.
 **Who cannot grant.** A `run`, a `job` or a `delegation` credential. So a trigger's start (a webhook
 body, an email) and an assistant's test run hand nothing, even when the input names a file of the
 tenant: no person checked it. A workflow's agent node does not pass the workflow run's grants on to
-its child runs.
+its child runs. (The `run` credential and the agent node were changed by *Amendments (2026-12-23,
+oaf-orchestrator#40)*.)
+
+## Amendments (2026-12-23, oaf-orchestrator#40)
+
+A workflow started with a file could read it in its own tool steps, but an agent step could not: the
+agent runs as a child run, which had no grant, so `files.read_text` answered `file.not_found`.
+
+**A run may hand on a file it may read.** `grant_run_files` now also admits a `run` credential, for
+caller `orchestrator` as before. Each file must be one that run may read itself: its own, one of a
+child it awaited, or one handed to it. Any other is `file.not_found`, and all or none still holds. A
+`job` or a `delegation` credential still cannot grant.
+
+**A workflow run hands its children the files their input names.** M9 calls the operation under the
+parent run's credential before the child's row exists, for every child a workflow run starts. A file
+the parent may not read, or one still pending, is left out and the child starts without it. Any other
+refusal fails the step. Only the first `MAX_GRANTED_RUN_FILES` (20) files named are handed.
+
+**What stays refused.** A trigger's start and an assistant's test run still hand nothing, so a file
+their input names is one the workflow cannot read and so cannot hand on. An agent that starts another
+agent hands no files. A child gets only the files its own input names, never all of its parent's.
