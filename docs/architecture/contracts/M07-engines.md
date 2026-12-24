@@ -872,7 +872,7 @@ What the minimal engine does when a new box takes over a run. No interface, even
 
 **An answer made from nothing is not a success.** This is about a one-shot run of the minimal engine
 whose agent has a web read (`rss.read`, `web.fetch`, `http.get`), and in which no tool or child agent
-gave a result. A refused or failed call gives none.
+gave a result. A refused or failed call gives none, and neither does `files.save_artifact`.
 
 1. It fails `engine.gave_up`, with the reason in `run.engine.failed`, when its input held web addresses
    and nothing else. Any other word, number or switch may be what the answer was made from.
