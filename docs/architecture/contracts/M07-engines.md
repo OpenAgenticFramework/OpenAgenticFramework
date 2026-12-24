@@ -865,8 +865,8 @@ What the minimal engine does when a new box takes over a run. No interface, even
    its `run.output.produced` events. The model is not asked for them again.
 5. **An input is answered only when its own `run.output.produced` follows its acceptance** (rule 2).
    `run.run.paused` proves nothing about it.
-6. **Not covered.** Earlier reads and the model's own words are not replayed: a read may be made again. An
-   agent used as a tool is matched only by an identical request.
+6. **Not covered.** The model's own words are not replayed. Reads and agents used as tools: see
+   *Amendments (2026-12-23, oaf-engines#24)*.
 
 ## Amendments (2026-12-23, OpenAgenticFramework#69)
 
@@ -884,3 +884,21 @@ gave a result. A refused or failed call gives none, and neither does `files.save
 The forced call that shapes a structured answer is not a tool call here. A run that fails anyway for
 an empty or cut-off answer keeps that reason. Not judged: long-lived runs, agents with no web read,
 and a run in which an earlier box made write calls, since what that box read is not kept.
+
+## Amendments (2026-12-23, oaf-engines#24)
+
+A box that takes the interrupted input again is also given what the earlier box read and what its agents
+answered, each at its place among the writes. No interface, event or error code changes.
+
+1. **Reads come from `run.tool_call.completed`.** A call with no `ledger_key`, of a tool the run still
+   offers and that writes nothing, is shown with its recorded result and is not made again. A record that
+   was cut to fit an event is left out, so the model reads the page again: part of a page is never shown as
+   the page. A read whose `untrusted` is not known is outside content.
+2. **An agent used as a tool is reached again, not started again.** What it was asked is recorded in the
+   engine's marker before the child starts. The next box calls `startRun` with the same
+   `Idempotency-Key`, waits for that child, and gives the model its answer. Only an exact copy is sent. If
+   the question was too large to record whole, the model is told nobody knows whether it was made.
+3. **A new message asks an agent anew.** The same question in a later input starts a new child.
+4. **Not covered.** The model's own words. Reads of a run with a checkout, which each box clones afresh,
+   and of an assistant conversation, whose drafts change: those are made again. A summary-only run, which
+   keeps neither results nor questions.
