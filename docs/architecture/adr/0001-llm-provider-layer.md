@@ -111,7 +111,7 @@ and inside boxes (through the broker, with a broker token).**
    many dimensions. Anthropic has no embeddings endpoint of its own; whether OpenRouter offers one was
    not verified. A tenant whose providers cannot embed still gets knowledge retrieval (ADR 0005).
 6. **No fallback, no retry across models, inside the layer.** The adapter retries only the same call
-   to the same model on transport errors and provider 429/5xx, with a bounded count. Falling back to
+   to the same model on transport errors and provider 408/429/5xx, with a bounded count. Falling back to
    another model is done only by the engine, only when the agent's own settings allow it (6.4), and is
    a separate, recorded LLM call.
 7. **Usage has one source of record: the broker** (Ruling, fix round 1). For every call from a box,
