@@ -259,6 +259,9 @@ class WorkflowsLive(unittest.TestCase):
         done = subprocess.run(
             ["docker", "run", "--rm", "-i", "--name", f"gate-browser-{step}-{uuid.uuid4().hex[:6]}",
              "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+             # The browser must not see Docker's own network changes (OpenAgenticFramework#137).
+             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--security-opt",
+             f"seccomp={ROOT / 'e2e' / 'first_run' / 'no-network-events.seccomp.json'}",
              "-v", f"{ROOT / 'e2e' / 'first_run'}:/e2e:ro", "-v", f"{HERE}:/live:ro", "-w", "/tmp",
              PLAYWRIGHT_IMAGE, "sh", "-c", script],
             input=json.dumps(cfg).encode(), capture_output=True, timeout=1800)
