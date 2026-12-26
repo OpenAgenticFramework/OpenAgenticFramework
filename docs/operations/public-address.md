@@ -29,8 +29,8 @@ So an install first set up with `http://` origins behind an HTTPS proxy records 
 The result is a sign-in that appears to work and silently never persists, because the session
 cookie is issued for an origin the browser is not on. Nothing names the cause.
 
-If you have already created the first administrator with the wrong origins, the environment will not
-fix it. Use `PUT /v1/operator/origins` or the `oaf_maint` write described in
+If you have already created the first administrator with the wrong origins, the environment alone will
+not fix it. Correct `.env`, then record the new address with `oaf-admin set-origins`, as in
 [Restore onto a different address](backup-restore.md#restore-onto-a-different-address).
 
 ## Worked example: `app.openagenticframework.com`

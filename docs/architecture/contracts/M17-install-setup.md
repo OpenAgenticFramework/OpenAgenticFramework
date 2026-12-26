@@ -458,3 +458,14 @@ access.
    *Running* column. Glue: nothing in the compose file.
 6. **Done when**, on a real install: every row shows *Matches* (services) or *On host* (boxes and
    engines) on a fresh install, and a service whose image is swapped by hand shows *Differs*.
+
+## Amendments (2026-12-26, OpenAgenticFramework#108)
+
+1. **`oaf-admin set-origins --api <origin> --ui <origin>…`** (section 2b). An operator command under
+   the maintenance credential. It replaces the recorded origins in `install_settings`, for an install
+   restored onto another address, whose operator cannot reach the old one to call `setPublicOrigins`.
+   Same checks as `setPublicOrigins` (`setup.origin_invalid`, `request.validation`; exit status 2) and
+   the same audit action, `setup.origins_recorded`, with both pairs, in the same transaction. It
+   refuses (exit status 1) while no origins are recorded.
+2. **The recorded origins still win over the environment.** No restart changes them; only
+   `setPublicOrigins` and this command do.

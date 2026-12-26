@@ -489,6 +489,9 @@ created, and says so; the page's own description of that is above. If it instead
 restored objects could not be removed, it tells you to start again from an empty database and an
 empty object store, and that is the instruction to follow rather than a retry of step 3.
 
+If this install has a different address from the one in the backup, record the new one now
+([Restore onto a different address](#restore-onto-a-different-address)).
+
 **6. Close the maintenance session** as above, **then start the install as usual:**
 
 ```bash
@@ -506,38 +509,69 @@ restore onto the wrong volume produces.
 
 ### Restore onto a different address
 
-**The environment cannot change the origins of a restored install.** The backup is an unfiltered
-whole-database dump, so the restore brings back the **old host's recorded origins**, and the
-database, not the environment, decides from then on. `setup_state.completed_at` also comes back
-non-NULL, so setup cannot be run again to record new ones. Of the origin variables in
-[Install](install.md), only `OAF_API_BASE_URL` still has an effect on a restored install (it is what
-the browser is told). Setting `OAF_UI_ORIGIN`, `OAF_ALLOWED_ORIGINS` or `OAF_API_PUBLIC_ORIGIN`
-before `docker compose up -d` does nothing here. This is filed as
-[#108](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/108).
+A restored install trusts the **old** address until you change it. The backup holds the origins the
+old install recorded, and the recorded ones win over the environment on purpose: they decide which
+address may sign in, so an edited or outdated `.env` must not change them on a restart. Setup cannot
+record them again either, because the backup says it is finished.
 
-There are two real recovery paths:
+Change them with `oaf-admin set-origins`, which comes with the first release after v2026.12.41.
+Check that `oaf-admin --help` lists it.
 
-1. **Through the API**, if you can still sign in: `PUT /v1/operator/origins` with the new
-   `api_public_origin` and `ui_origins`. It needs an operator session with a recent second factor,
-   15 minutes by default, so confirm the code again just before the call. The window is the
-   installation's `operator_step_up_window`, which an operator may have shortened. If the old address is
-   the only one the browser can reach, you cannot sign in to do this; use the second path.
-2. **Directly in the database**, as `oaf_maint`, in a maintenance session
-   ([Open a maintenance session](#open-a-maintenance-session)). The role is granted `SELECT`,
-   `INSERT` and `UPDATE` on `m17_setup.install_settings` on purpose, so this is a supported write:
+**1. Set the new address in `.env`**, before step 1 of the restore, all four variables. The sign-in
+service, and the links in files and messages, read these and not the recorded origins, so the change
+needs both:
 
-   ```sql
-   UPDATE m17_setup.install_settings
-      SET api_public_origin = 'https://app.example.com',
-          ui_origins = ARRAY['https://app.example.com']
-    WHERE id = 1;
-   ```
+```bash
+OAF_UI_ORIGIN=https://app.example.com
+OAF_ALLOWED_ORIGINS=["https://app.example.com"]
+OAF_API_BASE_URL=https://app.example.com
+OAF_API_PUBLIC_ORIGIN=https://app.example.com
+```
 
-   Use the `https://` origin you intend people to type, with no trailing slash and no path. Check
-   with `SELECT * FROM m17_setup.install_settings;`, close the session, and start the install.
+If you use the bundled proxy, also set `OAF_PUBLIC_DOMAIN`
+([Reach it at a real address over HTTPS](public-address.md)).
 
-To avoid this, bring up the restore host at the address it will keep, and read
-[Reach it at a real address over HTTPS](public-address.md#set-the-https-origin-by-hand-before-setup).
+**2. Do steps 1 to 5 of the restore**, and keep the maintenance session open.
+
+**3. Record the new address**, in that session. It asks for the `oaf_maint` password:
+
+```bash
+oaf-admin set-origins --api https://app.example.com --ui https://app.example.com
+```
+
+`--api` is the address browsers use for the API, the same as `OAF_API_PUBLIC_ORIGIN`. `--ui` is the
+address people type, the same as in `OAF_ALLOWED_ORIGINS`; repeat it for each one, with the main one
+first, because links use the first. Each is a scheme, a name and a port if it is not the default,
+with no path and no trailing slash. A bad address is refused and changes nothing. The list replaces
+the old one, so the old address is no longer trusted unless you name it again. The change is
+written to the installation audit log.
+
+**4. Go on with steps 6 and 7 of the restore**: close the session, run `docker compose up -d`, and
+verify. The API must answer with the new address in `origins`:
+
+```bash
+curl -s https://app.example.com/v1/setup
+```
+
+If the install is already running, open a maintenance session, run step 3, close the session, set
+`.env` and run `docker compose up -d`, which restarts the services whose settings changed. An
+operator who can still sign in at the old address can use `PUT /v1/operator/origins`, with a
+recent second factor, in place of step 3; `.env` still has to change.
+
+**What else still has the old address.** Nothing on the server needs another command, but some
+things live outside it:
+
+- **OAuth apps**, at each provider (Google, Microsoft and so on). Add the new redirect addresses to
+  the app: `<API address>/v1/connections/oauth/callback` for connections, and
+  `<API address>/v1/auth/callback/<provider>` for each sign-in provider. Until then the provider
+  refuses the sign-in. Connections that already work keep working.
+- **Webhooks.** Every service that calls a workflow or agent still calls the old address. Replace
+  the scheme, name and port there; the rest of the address stays the same.
+- **API and MCP clients** that name the old address. Their keys stay valid.
+- **Links already sent**: invitations, password resets, approvals and file downloads. Send new ones.
+
+People sign in again, because the browser keeps its session cookie for the old address only.
+Passwords and two-factor codes stay valid; neither is tied to an address, and there are no passkeys.
 
 ### Why `oaf_maint` is a member of every owner role
 
