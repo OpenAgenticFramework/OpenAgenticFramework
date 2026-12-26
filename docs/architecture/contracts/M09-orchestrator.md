@@ -1067,8 +1067,7 @@ class StepAssignment(BaseModel):
                                               # a list aligned with `items` when any setting is a per-item
                                               # expression (per_item mode, and data.sort / data.aggregate keys),
                                               # one dict otherwise; an ItemsRef when `items` is one (P4S-25)
-    tool: ToolPin | None                      # tool.call, output.message: the frozen pin; output.webhook: the
-                                              # workflow image's built-in HTTP request tool (package None)
+    tool: ToolPin | None                      # tool.call, output.message, output.webhook: the frozen pin
     code: CodeSource | None                   # data.code
     attempt: int                              # 1 for the first, +1 per retry
     timeout_s: int                            # data.code: per invocation (default 30, at most 300, P4S-20);
@@ -1825,7 +1824,7 @@ Design 6.8 rules, made exact at phase 4 start (2026-11-18, glue#81). Each rule c
   never evaluates an expression): tool nodes through M5's tool library with every `write_act` through the
   ledger; `data.set` merges, `data.map` replaces, `data.filter` keeps items whose `keep` is true,
   `data.sort` is stable, `data.aggregate` runs once for all items; `output.webhook` is a JSON POST
-  through the workflow image's built-in HTTP request tool and the broker, `output.message` sends through
+  to a path under its connection, through its pinned `http.request` and the broker, `output.message` sends through
   the pinned email or Gmail tool (P4S-12), `output.write_file` and `output.artifact` write an M18 run file
   and add its `FileRef` to the item. **Every output node is a ledgered write** (P4S-35):
   `output.webhook` and `output.message` through their tool's pin; `output.write_file` and
@@ -2988,8 +2987,8 @@ The assistant starts or stops a published workflow's triggers through `workflows
      set, so M5 and M18 admit the mounts) and the route bindings of its `bound_connections`, both by the
      functions an agent box uses. No package and no bound connection makes no M05 call, so a workflow
      without them starts exactly as before.
-   - **`StepAssignment`** gains `tool` (the node's own `tool_pins` entry; `output.webhook` stays null
-     in this slice) and `routes: list[StepRoute]`, default empty: the box routes of **the node's
+   - **`StepAssignment`** gains `tool` (the node's own `tool_pins` entry; `output.webhook` was null
+     in this slice and has its pin since *Amendments (2026-12-25, oaf-api#17)*) and `routes: list[StepRoute]`, default empty: the box routes of **the node's
      `connection_id`** and no other, names and broker addresses only. `StepRoute {route, base_url,
      connection_id}` is M9's own model (M07's `BoxRoute` imports M9, so M9 cannot name it). A node with none gets an empty
      list: no credential-free route is given in this slice, so a web tool with no connection fails
@@ -3389,3 +3388,11 @@ oaf-orchestrator#9)*) says which item each answer came from.
    `test_child_input_never_holds_the_source`, and
    `test_kept_sources_over_the_threshold_fail_output_too_large`.
 8. **What must be added** for this part: `oaf-orchestrator` only. M08's amendment lists the rest.
+
+## Amendments (2026-12-25, oaf-api#17)
+
+1. **`output.webhook` has a pin.** `StepAssignment.tool` is the node's own `tool_pins` entry, as for
+   `tool.call`, and `routes` are those of its `connection_id` and no other. A version published before
+   this date has no pin for it: `tool` stays null and the step fails `no_tool_pinned`.
+2. **Approval** reads `approval_off` and `safe_after_untrusted` from the node, as for `tool.call`.
+3. M08 *Amendments (2026-12-25, oaf-api#17)* has the settings and what each repository adds.

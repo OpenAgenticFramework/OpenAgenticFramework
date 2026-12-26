@@ -145,7 +145,7 @@ SLOTS: dict[str, tuple[tuple[str, str], ...]] = {
     "human.approval": (("description", "holed"), ("deadline", "cel")),
     "human.form": (("description", "holed"), ("deadline", "cel")),
     "output.respond_webhook": (("body", "mapping_or_cel"),),
-    "output.webhook": (("url", "holed"), ("body", "mapping")),
+    "output.webhook": (("path", "holed"), ("body", "mapping")),
     "output.write_file": (("name", "holed"), ("content", "cel")),
     "output.artifact": (("name", "holed"), ("content", "cel")),
     "output.message": (("to", "holed"), ("subject", "holed"), ("body", "holed")),

@@ -128,7 +128,7 @@ etiqueta el panel; los que aceptan una expresión se listan otra vez en
 | Paso | Tipo | Se ejecuta en | Modo | Puertos de salida | Configuración |
 |---|---|---|---|---|---|
 | **Responder al webhook** | `output.respond_webhook` | plataforma | todos | `main` | **Código de estado**, **Encabezados**, **Cuerpo** |
-| **Enviar un webhook** | `output.webhook` | la caja | por elemento o todos (predeterminado: por elemento) | `main` | **Dirección (URL)**\*, **Conexión**, **Cuerpo** |
+| **Enviar un webhook** | `output.webhook` | la caja | por elemento o todos (predeterminado: por elemento) | `main` | **Conexión**\*, **Ruta en la dirección de la conexión**\*, **Cuerpo**, **Ejecutar sin pedir aprobación**, **Seguro después de una entrada no confiable** |
 | **Escribir un archivo** | `output.write_file` | la caja | por elemento o todos (predeterminado: por elemento) | `main` | **Nombre**\*, **Tipo de contenido**\*, **Contenido**\* |
 | **Guardar un artefacto** | `output.artifact` | la caja | por elemento o todos (predeterminado: por elemento) | `main` | **Nombre**\*, **Tipo de contenido**\*, **Contenido**\* |
 | **Enviar un mensaje** | `output.message` | la caja | por elemento o todos (predeterminado: por elemento) | `main` | **Herramienta**\*, **Conexión**, **Para**\*, **Asunto**\*, **Cuerpo**\* |

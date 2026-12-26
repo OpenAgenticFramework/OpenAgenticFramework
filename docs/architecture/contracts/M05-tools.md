@@ -1764,7 +1764,7 @@ and what happens meanwhile, is item 10.
    | **Pasted keys** caught at save, publish and in chat | nothing is caught, as today |
    | **Names in exports** | exports carry connection ids, as today; an import assigns nothing |
    | **`http_basic`, any path under an address** | `http_basic` has no route; a secret reaches only its exact `limits`, as today |
-   | **Other tool steps in a workflow**: `output.webhook`, web tools on allowed hosts, imported APIs, MCP tools | they fail, as today (M09 amendment of this date, item 1) |
+   | **Other tool steps in a workflow**: `output.webhook` (until M08 *Amendments (2026-12-25, oaf-api#17)*), web tools on allowed hosts, imported APIs, MCP tools | they fail, as today (M09 amendment of this date, item 1) |
 
 **Screens** (oaf-ui, release 2): a secret's page lists *Who may use this* (who assigned it, when, first
 used, Add, Remove) and *What it may be used for* (the exact method and path entries of `limits`, which

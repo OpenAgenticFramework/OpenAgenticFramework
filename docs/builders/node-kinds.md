@@ -122,7 +122,7 @@ expression ones are listed again in [Expressions](expressions.md#where-you-write
 | Step | Kind | Runs in | Mode | Out ports | Settings |
 |---|---|---|---|---|---|
 | **Respond to webhook** | `output.respond_webhook` | platform | all items | `main` | **Status code**, **Headers**, **Body** |
-| **Send a webhook** | `output.webhook` | the box | per item or all items (default: per item) | `main` | **Address (URL)**\*, **Connection**, **Body** |
+| **Send a webhook** | `output.webhook` | the box | per item or all items (default: per item) | `main` | **Connection**\*, **Path under the connection's address**\*, **Body**, **Run without asking for approval**, **Safe after untrusted input** |
 | **Write a file** | `output.write_file` | the box | per item or all items (default: per item) | `main` | **Name**\*, **Content type**\*, **Content**\* |
 | **Save an artifact** | `output.artifact` | the box | per item or all items (default: per item) | `main` | **Name**\*, **Content type**\*, **Content**\* |
 | **Send a message** | `output.message` | the box | per item or all items (default: per item) | `main` | **Tool**\*, **Connection**, **To**\*, **Subject**\*, **Body**\* |
