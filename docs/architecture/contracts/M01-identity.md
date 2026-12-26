@@ -320,6 +320,14 @@ class Authorizer(Protocol):
                                 targets: Sequence[Target]) -> list[Target]:
         """Batch form for list pages: the subset of targets the caller may act on."""
 
+    # In oaf-api only, not in the kernel's Protocol and not served as an internal call.
+    # Amended 2026-12-26, oaf-api#131.
+    async def reach(self, ctx: TenantContext, action: str, kind: str) -> frozenset[str] | None:
+        """The ids of `kind` the caller may take `action` on now, or None for every one of them. A list
+        puts this in its query before it pages, so neither a page nor its cursor depends on a row the
+        caller may not see. It only narrows: the list still asks `filter_authorized` about each row.
+        For a kind whose targets have no `parents`."""
+
     async def register_resource(self, ctx: TenantContext, ref: TargetRef) -> None:
         """Record a new shareable thing with ctx.actor as its creator (kept to its creator by default)."""
 
