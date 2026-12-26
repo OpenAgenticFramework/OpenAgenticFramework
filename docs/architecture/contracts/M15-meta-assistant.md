@@ -2031,3 +2031,11 @@ In a `build_workflow` or `change_workflow` conversation it is not needed: the ag
 refuses to test the workflow until the agent is published, and that required test runs it. The mode is
 read from the run's own input (`{mode, target}`), and any other or missing mode needs the test.
 M06's `publishAgent` is unchanged: a person may still publish an untested agent.
+
+## Amendments (2026-12-25, OpenAgenticFramework#27)
+
+**A `tool_approval` card of an assistant run shows the call it gates**, as any other run's does
+(M09 *Amendments (2026-12-25, OpenAgenticFramework#27)*): each argument the assistant would send, as
+plain text. A builder holds its cards from `listPendingActions`, which never carries the call, so it
+reads the one action. The card of a published target's change still names the changed fields without
+their old values: those are draft content, which a member who may not edit the target may not read.
