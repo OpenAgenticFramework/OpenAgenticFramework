@@ -509,7 +509,9 @@ class AgentSlice(test_first_run.FirstRun):
             # The link is the in-flight turn's: the model stub holds its answer 3 s, so it is there.
             chat.get_by_role("link", name="Open the run").click()
             expect(page).to_have_url(re.compile(r"/runs/run_[A-Za-z0-9_-]+$"))
-            expect(page.get_by_test_id("run-heading")).to_contain_text(QUESTION)
+            # The heading names what ran; the question is the header's Input row (oaf-ui#280).
+            expect(page.get_by_test_id("run-heading")).to_contain_text(AGENT_NAME)
+            expect(page.get_by_test_id("run-io-input-value")).to_have_text(QUESTION)
             path = urlparse(page.url).path
             self.assertRegex(path, r"^/runs/run_[A-Za-z0-9_-]+$")
             run_id = path.rsplit("/", 1)[1]
