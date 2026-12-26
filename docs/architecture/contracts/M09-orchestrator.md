@@ -218,7 +218,8 @@ the caller's `TenantContext`; none takes a tenant id (rules 1). Internal HTTP pa
   `approved_by_kind` are never both set, and `authorises()` is true for a `waived_by: "setting"`
   entry or one approved by `session`, `api_key` or `approval_link`;
   `OperationOutcome(state: succeeded|failed|outcome_unknown|reconciled, result, error)`; `PendingAction` carries
-  every section 1 `pending_actions` column under the same names; filters and summaries use the section 3 query
+  every section 1 `pending_actions` column under the same names, `tool_id`, and `proposed_call`
+  (*Amendments (2026-12-25, OpenAgenticFramework#27)*); filters and summaries use the section 3 query
   parameters. Limits: run cap default 10, installation maximum 1,000; an event payload is at most 65,536 bytes
   of JSON (`run.event_too_large`).
 
@@ -531,9 +532,10 @@ class PendingActions(Protocol):
         # M15 via the public API). A run may create only `assistant_change`, `workflow_approval` and `form`
         # actions for itself (engine A's question is a `form`).
     async def get_pending_action(self, ctx: TenantContext, action_id: str) -> PendingAction:
-        """One pending action the caller may see."""
+        """One pending action the caller may see; a `tool_approval` with the call it gates."""
+        # `proposed_call` only for session, api_key and delegation (amended 2026-12-25).
     async def list_pending_actions(self, ctx: TenantContext, filters: PendingActionFilter, page: PageParams) -> Page[PendingAction]:
-        """Pending actions in the tenant, filterable by status, kind and run."""
+        """Pending actions in the tenant, filterable by status, kind and run; never with a call."""
     async def answer_pending_action(self, ctx: TenantContext, action_id: str, answer: PendingActionAnswer) -> PendingAction:
         """Approve, reject or submit once; never by its creator; resumes or fails the waiting run."""
         # Kinds: session, api_key, delegation, approval_link (M13's chat and email links, ruling R16: only
@@ -1569,6 +1571,8 @@ Run against the fake, the in-process implementation and the HTTP adapter (rules 
 - `test_starter_may_answer_action_created_by_their_run` (fix I5)
 - `test_on_behalf_of_user_may_answer_the_assistants_action`
 - `test_one_approval_gate_creates_tool_approval_in_begin_operation` (fix I6)
+- `test_tool_approval_shows_its_approver_the_call_it_gates`
+- `test_tool_approval_shows_no_call_its_run_does_not_keep`
 - `test_rejected_tool_approval_returns_rejected_decision`
 - `test_run_cannot_create_tool_approval_or_unknown_outcome_directly`
 - `test_consume_approved_action_once_for_its_call_only` (R14)
@@ -3388,6 +3392,38 @@ oaf-orchestrator#9)*) says which item each answer came from.
    `test_child_input_never_holds_the_source`, and
    `test_kept_sources_over_the_threshold_fail_output_too_large`.
 8. **What must be added** for this part: `oaf-orchestrator` only. M08's amendment lists the rest.
+
+## Amendments (2026-12-25, OpenAgenticFramework#27)
+
+A `tool_approval` shows the person who answers it the exact call it gates.
+
+1. **`PendingAction.proposed_call: ApprovalCall | None`**, with
+   `ApprovalCall(tool_id: str, schema_version: int ≥ 1, arguments: str, args_digest: str,
+   masked: bool = false)`. Only a `tool_approval` has one. It is left out of the JSON when null, because
+   the type forbids unknown fields.
+2. **`arguments` is text**: the canonical JSON whose SHA-256 is `args_digest`, the digest the approval is
+   bound to. It is not an object, because a client that reads JSON numbers as doubles would show a long
+   id with other digits. A stored call that does not hash to the entry's digest, or names another
+   schema version than its pin, is not shown.
+3. **It is read from the ledger entry** whose `gate_action_id` is this action, while that entry is
+   `intended` and the approval is unused. Nothing new is stored. Once the call proceeds, it is gone.
+4. **Who is sent it**: a `session`, an `api_key` or a `delegation`, from `getPendingAction` and from the
+   answer to an approve or reject. The first two already read the same arguments in the run's events
+   under the same tenant wall. **Who is not**: an `approval_link`, which reads no event; a `run`, which
+   has `getOperation`; and every row of `listPendingActions`. No `run.*` event, notification, email,
+   alert or audit row carries it.
+5. **A summary-only run** stores no call, so it shows none. Neither does an engine that sent none.
+6. **Masking.** A platform credential (an `oaf` prefix, the tenant, 64 hex digits) in the arguments is
+   replaced by `[secret]` and `masked` is true. Nothing else is hidden: the approver reads what will be
+   sent. A value with no shape of its own, such as a broker token, cannot be recognised here.
+7. **Clients** show `arguments` as plain text, never as Markdown, HTML or a link, and say when a value is
+   cut or when no call is shown.
+8. **Rollout.** Any order is safe. The services that parse a `PendingAction` read it under a `run` or in
+   a list, and neither carries the field.
+9. **Section 7** adds the two names listed there beside
+   `test_rejected_tool_approval_returns_rejected_decision`.
+10. **What must be added**: `oaf-kernel` (the types and the suite), `oaf-orchestrator` (the read),
+    `oaf-api` (the pin and the published document) and `oaf-ui` (the cards).
 
 ## Amendments (2026-12-25, oaf-api#17)
 
