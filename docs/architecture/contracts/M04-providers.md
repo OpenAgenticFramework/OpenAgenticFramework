@@ -92,8 +92,11 @@ and dropped with a trace note otherwise (rule 2). `ChatResponse` and the `usage`
 Adapter behaviour that is part of the contract:
 
 - **No fallback, no cross-model retry** (rule 6). The adapter retries only the same call to the same
-  model on transport errors and provider 429/5xx, a bounded number of times, then raises
-  `llm.provider_unavailable` or `llm.rate_limited`.
+  model on transport errors and provider 408/429/5xx, a bounded number of times, then raises
+  `llm.provider_unavailable` (no answer from the provider), `llm.provider_timeout` (408),
+  `llm.rate_limited` (429) or `llm.provider_error` (5xx). The last three carry
+  `details.provider_status`. A 5xx the broker made, because it could not reach the provider, is
+  `llm.provider_unavailable` (oaf-kernel#12).
 - **Structured output is always validated** (rule 4); a second failure raises
   `llm.structured_output_invalid`, never an unvalidated answer.
 - **Streams always ask for usage** (e.g. OpenAI `stream_options.include_usage`) (rule 7).
@@ -329,12 +332,15 @@ Codes M4 raises (public API and internal), with their catalogue messages.
 | `provider.base_url_required` | 400 | This provider needs an address. | Este proveedor necesita una dirección. |
 | `provider.key_required` | 400 | This provider needs a key. | Este proveedor necesita una clave. |
 | `provider.key_rejected` | 400 | The provider did not accept this key. | El proveedor no aceptó esta clave. |
+| `provider.conflict` | 409 | The provider refused the request because it conflicts with another one. | El proveedor rechazó la solicitud porque entra en conflicto con otra. |
 | `provider.unreachable` | 502 | The provider could not be reached. Check its address and try again. | No se pudo contactar al proveedor. Revisa su dirección e inténtalo de nuevo. |
 | `provider.in_use` | 409 | This provider is still in use and cannot be deleted. | Este proveedor todavía está en uso y no se puede eliminar. |
 | `model.not_found` | 404 | The model was not found for this workspace. | No se encontró el modelo en este espacio de trabajo. |
 | `model.capability_missing` | 400 | This model does not support what was asked of it. | Este modelo no admite lo que se le pidió. |
 | `usage.run_not_found` | 404 | No usage was found for this run. | No se encontró uso para esta ejecución. |
 | `llm.provider_unavailable` | 502 | The AI provider did not answer. Try again shortly. | El proveedor de IA no respondió. Inténtalo de nuevo en un momento. |
+| `llm.provider_error` | 502 | The AI provider had an error. Try again shortly. | El proveedor de IA tuvo un error. Inténtalo de nuevo en un momento. |
+| `llm.provider_timeout` | 504 | The AI provider took too long. Try again shortly. | El proveedor de IA tardó demasiado. Inténtalo de nuevo en un momento. |
 | `llm.rate_limited` | 429 | The AI provider is limiting requests. Try again shortly. | El proveedor de IA está limitando las solicitudes. Inténtalo de nuevo en un momento. |
 | `llm.structured_output_invalid` | 502 | The AI answer did not match the required format. | La respuesta de la IA no coincidió con el formato requerido. |
 | `llm.capability_missing` | 400 | The model cannot do this (for example, it does not create embeddings). | El modelo no puede hacer esto (por ejemplo, no genera embeddings). |
@@ -355,7 +361,7 @@ schemas), and reports `answered_model` and usage exactly as scripted (including 
 "unknown, never estimated"). Its `structured` validates against the schema like the real layer, so a
 scripted invalid answer followed by a valid one exercises the one repair turn, and two invalid ones
 raise `llm.structured_output_invalid`. It can be told to raise `llm.provider_unavailable`,
-`llm.rate_limited` (after N bounded retries it records), `llm.capability_missing`. It never falls back.
+`llm.provider_timeout`, `llm.provider_error`, `llm.rate_limited` (after N bounded retries it records), `llm.capability_missing`. It never falls back.
 
 **`FakeProviders`** (the service). In-memory dicts keyed by `(tenant_id, …)`, tenant taken from the
 `TenantContext`, so two contexts never see each other's rows. A key "test" succeeds unless the fake is
