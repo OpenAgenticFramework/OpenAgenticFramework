@@ -99,12 +99,13 @@ else
     --project "$OAF_SMOKE_PROJECT-drill"
 fi
 
-# The previous release is the newest release tag (v20*, by version) before the commit being gated
-# that pins an oaf-api version other than this one's: a release is a tag on main. Only when there
-# is no release tag before it does the old rule of glue#36 apply: the newest commit on main
-# (origin/main, else main; first-parent history) that did. Either way only an earlier version
-# counts (a later one is a downgrade), and never the commit being gated. OAF_GATE_PREV_REF names
-# another ref instead, refused unless its release.yaml pins an earlier oaf-api. That release is
+# The previous release is the newest release tag (v20*, by version) before the commit being gated:
+# a release is a tag on main, and that is the upgrade most installs take. It may pin the same
+# oaf-api X.Y.Z as this release, told apart by commit, or the very same build, which the line then
+# says (OpenAgenticFramework#215). It is never passed over for an older tag: one that cannot be
+# read, or that pins a later oaf-api X.Y.Z (a downgrade), is NOT RUN with the reason, and so is a
+# checkout with no release tag. OAF_GATE_PREV_REF names another ref instead, under the same two
+# checks. Neither path accepts the commit being gated. That release is
 # brought up and set up to Home by its own first-run E2E
 # (setup finished, as on a real install), this release's bootstrap service runs on it from this
 # release's compose.yaml (the operator's first step: upgrade-check refuses until it has run,
@@ -119,7 +120,7 @@ prev=""
 prev_why="release.yaml names no oaf-api version"
 if [ -n "${OAF_GATE_PREV_REF:-}" ]; then
   prev="$OAF_GATE_PREV_REF"
-  if ! why=$(python3 -I scripts/gate_admin.py earlier "$prev" "$api_version" 2>&1); then
+  if ! why=$(python3 -I scripts/gate_admin.py check-prev "$prev" "$api_version" 2>&1); then
     prev=""; prev_why="OAF_GATE_PREV_REF: $why"
   fi
 elif [ -n "$api_version" ]; then
@@ -132,7 +133,7 @@ if [ -n "$prev" ] && [ "$(git rev-parse -q --verify "$prev^{commit}" 2>/dev/null
   prev_why="$prev is the commit being gated, which is no upgrade"; prev=""
 fi
 # What that upgrade crosses (OpenAgenticFramework#607, ruling U6-6). The previous release is
-# whatever main last pinned, so whether the pair changes the oaf-box build behind `oaf/assistant` or
+# whatever was tagged last, so whether the pair changes the oaf-box build behind `oaf/assistant` or
 # an engine image is luck. Without this text "the upgrade passed" reads as "the upgrade across a box
 # change passed", and that reading is what let #607 reach the beta tester twice. It is never a line
 # of its own: a pair that changes neither has nothing to prove, and a second FAIL for an upgrade

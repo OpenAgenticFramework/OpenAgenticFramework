@@ -35,8 +35,11 @@ happens, run the full chaos on `main` again after the tag (see the last item in 
 - [ ] `restore drill`: `oaf-admin restore-drill` on a throwaway install.
 - [ ] `upgrade from the previous release`: the previous release's install, this release's bootstrap
       on it, then `oaf-admin upgrade-check` on a copy. The previous release is the newest release
-      tag (`v20*`) before the commit being gated that pins an earlier oaf-api; only when no tag
-      exists, the newest commit on `main` that did (ruled on glue#36). It is brought up as its
+      tag (`v20*`) before the commit being gated, also when both pin the same oaf-api X.Y.Z. The
+      line names both releases and their oaf-api builds, and says so when the build is the same and
+      no api migration was crossed. `NOT RUN` with a reason means that tag could not be used: no
+      tag in the checkout, no readable `release.yaml`, or a later oaf-api. `OAF_GATE_PREV_REF`
+      names another ref to start from, under the same checks. It is brought up as its
       customers run it: kept, on **its own platform root** (`OAF_FIRSTRUN_PLATFORM_ROOT=release`),
       so it holds exactly the platform packages that release installs -- none while it pins the
       all-zeros root, its own signed ones once it pins a real root. Changed on 4 Dec 2026 (gate run
