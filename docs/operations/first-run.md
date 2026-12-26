@@ -19,6 +19,8 @@ Setup link (valid 24 hours): http://localhost:8080/setup#<token>
 - **It is a bearer value.** Whoever opens it first creates the operator account. Treat it like a
   password: do not paste it into a chat, a ticket or a shared terminal log.
 - It is valid for **24 hours** and stops working once setup is finished.
+- It stays in the `first-boot` log after that. Once setup is finished,
+  [remove the two logs that held a secret](install.md#keep-the-maintenance-password-now).
 - It names the address in `OAF_UI_ORIGIN` ([Install, Settings](install.md#settings)). If that is not
   an address your browser can reach, fix the setting and get a new link as shown
   [below](#lost-or-expired-setup-link).
