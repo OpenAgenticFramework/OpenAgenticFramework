@@ -181,52 +181,47 @@ class Gate(unittest.TestCase):
 
 
 class PreviousRelease(unittest.TestCase):
-    """The previous release is the release.yaml at the newest commit on main that pinned another
-    oaf-api version (ruled on glue#36), never the gated commit and never a later version."""
+    """Which releases the gated one can be upgraded from (OpenAgenticFramework#215)."""
 
-    def test_the_newest_commit_pinning_another_version_is_chosen(self):
-        history = [("c3", "0.7.0"), ("c2", "0.6.0"), ("c1", "0.6.0"), ("c0", "0.5.0")]
-        self.assertEqual(ga.previous_pin(history, "0.7.0"), "c2")
+    def ok(self, theirs, current):
+        self.assertIsNone(ga.why_not_previous("v1", theirs, current))
 
-    def test_the_same_version_on_every_commit_means_none(self):
-        self.assertIsNone(ga.previous_pin([("c1", "0.7.0"), ("c0", "0.7.0")], "0.7.0"))
+    def refused(self, theirs, current, why):
+        self.assertIn(why, ga.why_not_previous("v1", theirs, current) or "accepted")
 
-    def test_the_gated_commit_is_excluded_whatever_it_pins(self):
-        history = [("head", "0.6.0"), ("c1", "0.5.0")]
-        self.assertEqual(ga.previous_pin(history, "0.7.0", head="head"), "c1")
-        self.assertIsNone(ga.previous_pin([("head", "0.6.0")], "0.7.0", head="head"))
+    def test_an_earlier_version_is_accepted(self):
+        self.ok("0.6.0", "0.7.0")
+        self.ok("0.7.3", "0.8.3+dde4e69")
 
-    def test_a_later_pin_is_a_downgrade_and_is_not_skipped_past(self):
-        # main moved on to 0.8.0 while a branch gates 0.7.0: no quiet pick of an older pin.
-        self.assertIsNone(ga.previous_pin([("c2", "0.8.0"), ("c1", "0.6.0")], "0.7.0"))
+    def test_the_same_xyz_is_accepted_whatever_the_commit(self):
+        self.ok("0.8.7+abc7688", "0.8.7+167bffd")
+        self.ok("0.8.7", "0.8.7+167bffd")
+        self.ok("0.8.7+167bffd", "0.8.7+167bffd")
 
-    def test_an_unreadable_manifest_is_skipped(self):
-        self.assertEqual(ga.previous_pin([("c2", None), ("c1", "0.6.0")], "0.7.0"), "c1")
+    def test_a_later_version_is_a_downgrade(self):
+        self.refused("0.8.8+41bf291", "0.8.7+167bffd", "downgrade")
 
     def test_versions_compare_as_numbers_not_text(self):
-        self.assertEqual(ga.previous_pin([("c1", "0.9.0")], "0.10.0"), "c1")
-        self.assertIsNone(ga.previous_pin([("c1", "0.10.0")], "0.9.0"))
+        self.ok("0.9.0", "0.10.0")
+        self.refused("0.10.0", "0.9.0", "downgrade")
+
+    def test_what_cannot_be_read_is_refused_with_its_own_reason(self):
+        self.refused(None, "0.7.0", "no readable release.yaml")
+        self.refused("0.8.3+main", "0.8.3", "v1 pins oaf-api '0.8.3+main'")
+        self.refused("0.8.3", "0.8.3+DDE4E69", "this release's oaf-api version")
 
     def test_the_gate_refuses_a_previous_ref_on_the_gated_commit_on_both_paths(self):
         text = (SCRIPTS / "release_gate.sh").read_text()
         check = text.index('if [ -n "$prev" ] && [ "$(git rev-parse -q --verify "$prev^{commit}"')
         self.assertGreater(check, text.index('gate_admin.py prev-release "$api_version"'))
-        self.assertGreater(check, text.index('gate_admin.py earlier "$prev" "$api_version"'))
+        self.assertGreater(check, text.index('gate_admin.py check-prev "$prev" "$api_version"'))
 
     def test_the_gate_asks_gate_admin_for_the_previous_release(self):
-        # One place decides (release tags, else main's history): the shell does not pick its own.
+        # One place decides (the newest release tag): the shell does not pick its own.
         text = (SCRIPTS / "release_gate.sh").read_text()
         self.assertIn('gate_admin.py prev-release "$api_version"', text)
         self.assertNotIn("git tag", text)
 
-
-    def test_an_untagged_build_orders_by_its_tag_part(self):
-        # `0.8.3+<sha>` is a build on the 0.8.3 line (SemVer 10: build metadata does not order).
-        self.assertEqual(ga.previous_pin([("c1", "0.7.3")], "0.8.3+dde4e69"), "c1")
-        self.assertEqual(ga.previous_pin([("c2", "0.8.3+aaaaaaa"), ("c1", "0.7.3")], "0.8.3+dde4e69"), "c1")
-        self.assertIsNone(ga.previous_pin([("c1", "0.8.4")], "0.8.3+dde4e69"))
-        self.assertIsNone(ga._version("0.8.3+DDE4E69"))
-        self.assertIsNone(ga._version("0.8.3+main"))
 
 
 class UpgradeTarget(unittest.TestCase):
@@ -274,8 +269,8 @@ class UpgradeTarget(unittest.TestCase):
         self.assertIn('${api_commit:+--commit "$api_commit"}', text)
 
 
-class PinHistory(unittest.TestCase):
-    """prev-release against a real git repository: main's history, HEAD refused."""
+class ReleaseTags(unittest.TestCase):
+    """prev-release, check-prev and the line's names against a real git repository."""
 
     def setUp(self):
         import subprocess
@@ -303,34 +298,99 @@ class PinHistory(unittest.TestCase):
         text = re.sub(r"(\n  api:\n(?:    .*\n)*?    version: )[0-9A-Za-z.+]+", lambda m: m.group(1) + version, text, count=1)
         (self.root / "release.yaml").write_text(text)
         self.git("add", "release.yaml")
-        self.git("commit", "-q", "-m", f"pin {version}")
+        self.git("commit", "-q", "--allow-empty", "-m", f"pin {version}")
         return self.git("rev-parse", "HEAD")
 
-    def prev(self, current):
+    def prev(self, current, ref=None):
         import contextlib
         import io
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rc = ga.main(["prev-release", current])
+            rc = ga.main(["check-prev", ref, current] if ref else ["prev-release", current])
         return rc, out.getvalue().strip()
 
-    def test_main_history_gives_the_last_other_pin(self):
-        old = self.pin("0.6.0")
-        self.pin("0.7.0")
-        self.assertEqual(ga.api_version_at("HEAD"), "0.7.0")
-        rc, out = self.prev("0.7.0")
-        self.assertEqual((rc, out), (0, old))
+    def test_the_last_release_wins_when_both_pin_the_same_xyz(self):
+        # The fault: every 0.8.7 build counted as one version, so the gate went back to 0.7.3.
+        self.pin("0.7.3")
+        self.git("tag", "v2026.12.6")
+        self.pin("0.8.7+aaaaaaa")
+        self.git("tag", "v2026.12.36")
+        self.pin("0.8.7+bbbbbbb")
+        self.git("tag", "v2026.12.37")
+        self.pin("0.8.7+ccccccc")
+        self.assertEqual(self.prev("0.8.7+ccccccc"), (0, "v2026.12.37"))
 
-    def test_no_other_pin_is_refused_with_why(self):
-        self.pin("0.7.0")
-        rc, out = self.prev("0.7.0")
-        self.assertEqual(rc, 1)
-        self.assertIn("no commit on main pins an oaf-api version earlier than 0.7.0", out)
+    def test_the_same_holds_when_the_gated_commit_is_tagged(self):
+        self.pin("0.8.7+aaaaaaa")
+        self.git("tag", "v2026.12.36")
+        self.pin("0.8.7+bbbbbbb")
+        self.git("tag", "v2026.12.37")
+        self.assertEqual(self.prev("0.8.7+bbbbbbb"), (0, "v2026.12.36"))
 
-    def test_the_gated_commit_is_never_the_previous_release(self):
+    def test_the_last_release_wins_even_with_the_very_same_build(self):
+        self.pin("0.8.7+aaaaaaa")
+        self.git("tag", "v2026.12.37")
+        self.pin("0.8.8+bbbbbbb")
+        self.git("tag", "v2026.12.38")
+        self.pin("0.8.8+bbbbbbb")
+        self.assertEqual(self.prev("0.8.8+bbbbbbb"), (0, "v2026.12.38"))
+
+    def test_no_release_tag_is_refused_with_why(self):
         self.pin("0.6.0")
-        rc, out = self.prev("0.7.0")  # HEAD itself pins 0.6.0, and HEAD is what is gated
+        self.pin("0.7.0")
+        rc, out = self.prev("0.7.0")
         self.assertEqual(rc, 1)
+        self.assertIn("no release tag (v20*) before HEAD", out)
+
+    def test_only_the_gated_commits_own_tag_is_refused(self):
+        self.pin("0.7.0")
+        self.git("tag", "v2026.12.4")
+        rc, out = self.prev("0.7.0")
+        self.assertEqual(rc, 1)
+        self.assertIn("no release tag (v20*) before HEAD", out)
+
+    def test_a_newest_tag_that_cannot_be_used_is_not_passed_over(self):
+        self.pin("0.6.0")
+        self.git("tag", "v2026.12.3")
+        self.pin("0.8.0")
+        self.git("tag", "v2026.12.4")
+        self.pin("0.7.0")
+        rc, out = self.prev("0.7.0")
+        self.assertEqual(rc, 1)
+        self.assertIn("v2026.12.4 pins oaf-api 0.8.0, later than 0.7.0", out)
+        (self.root / "release.yaml").write_text("not a manifest\n")
+        self.git("commit", "-q", "-am", "broken")
+        self.git("tag", "v2026.12.5")
+        self.pin("0.9.0")
+        rc, out = self.prev("0.9.0")
+        self.assertEqual((rc, out), (1, "v2026.12.5 has no readable release.yaml"))
+
+    def test_the_override_takes_an_older_tag_with_the_same_xyz(self):
+        self.pin("0.8.7+aaaaaaa")
+        self.git("tag", "v2026.12.36")
+        self.pin("0.8.7+bbbbbbb")
+        self.git("tag", "v2026.12.37")
+        self.pin("0.8.7+ccccccc")
+        self.assertEqual(self.prev("0.8.7+ccccccc", "v2026.12.36"), (0, "v2026.12.36"))
+        rc, out = self.prev("0.8.7+ccccccc", "v2026.12.99")
+        self.assertEqual((rc, out), (1, "v2026.12.99 has no readable release.yaml"))
+
+    def test_the_line_names_both_releases_and_their_builds(self):
+        self.pin("0.8.7+aaaaaaa")
+        self.git("tag", "v2026.12.37")
+        self.pin("0.8.7+bbbbbbb")
+        import re
+        release = re.search(r"^release: (\S+)", (ROOT / "release.yaml").read_text(), re.M).group(1)
+        said = ga.releases_crossed("v2026.12.37", "0.8.7+bbbbbbb")
+        self.assertEqual(said, f"v2026.12.37 with oaf-api 0.8.7+aaaaaaa to {release} at "
+                               f"{self.git('rev-parse', '--short', 'HEAD')} with oaf-api 0.8.7+bbbbbbb")
+
+    def test_the_line_says_when_the_api_build_is_the_same(self):
+        self.pin("0.8.8+bbbbbbb")
+        self.git("tag", "v2026.12.38")
+        self.pin("0.8.8+bbbbbbb")
+        self.assertIn("the same api build, so no api migration was crossed",
+                      ga.releases_crossed("v2026.12.38", "0.8.8+bbbbbbb"))
 
     def test_the_newest_release_tag_wins_over_a_newer_untagged_pin(self):
         # The case that failed the gate: main's newest earlier pin was an untagged commit whose own
@@ -358,31 +418,14 @@ class PinHistory(unittest.TestCase):
         self.assertEqual(self.prev("0.7.0"), (0, "v2026.12.4"))
 
     def test_a_tag_not_before_head_does_not_count(self):
-        base = self.pin("0.6.0")
+        self.pin("0.6.0")
+        self.git("tag", "v2026.12.3")
         self.git("checkout", "-q", "-b", "side")
         self.pin("0.6.5")
         self.git("tag", "v2026.12.4")
         self.git("checkout", "-q", "main")
         self.pin("0.7.0")
-        # No tag is an ancestor of HEAD, so main's history decides.
-        self.assertEqual(self.prev("0.7.0"), (0, base))
-
-    def test_a_tag_on_the_same_api_is_passed_over_for_an_earlier_one(self):
-        self.pin("0.6.0")
-        self.git("tag", "v2026.12.3")
-        self.pin("0.7.0")
-        self.git("tag", "v2026.12.4")
-        self.pin("0.7.0+aaaaaaa")
         self.assertEqual(self.prev("0.7.0"), (0, "v2026.12.3"))
-
-    def test_tags_with_none_earlier_are_refused_not_replaced_by_main(self):
-        self.pin("0.6.0")  # main's history would pick this one
-        self.pin("0.7.0")
-        self.git("tag", "v2026.12.4")
-        self.pin("0.7.0+aaaaaaa")
-        rc, out = self.prev("0.7.0")
-        self.assertEqual(rc, 1)
-        self.assertIn("no release tag before HEAD pins an oaf-api version earlier than 0.7.0", out)
 
 
 class MaintenanceOverride(unittest.TestCase):
@@ -1220,8 +1263,8 @@ class UpgradeOrder(unittest.TestCase):
         self.assertEqual(self.upgrade(), 1)
         self.assertNotIn("oaf-admin upgrade-check", self.events)
         self.assertEqual(self.events[-1], "teardown")
-        self.assertTrue(self.out.startswith("FAIL upgrade from the previous release (abc to 0.7.1): the new release's "
-                                            "bootstrap"), self.out)
+        self.assertRegex(self.out, r"^FAIL upgrade from the previous release \(abc with .* with oaf-api 0\.7\.1\): "
+                                   r"the new release's bootstrap")
 
     def test_new_compose_is_required(self):
         import contextlib

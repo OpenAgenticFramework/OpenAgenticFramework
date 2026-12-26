@@ -357,10 +357,13 @@ if sys.argv[1] == "prev-release":
         print(os.environ["FAKE_PREV"])
     else:
         print("main pins no earlier oaf-api"); sys.exit(1)
+elif sys.argv[1] == "check-prev":
+    if os.environ["FAKE_REFUSE"]:
+        print(os.environ["FAKE_REFUSE"]); sys.exit(1)
 elif sys.argv[1] == "drill":
     print("PASS restore drill")
 else:
-    open(os.environ["FAKE_LOG"], "a").write("upgrade ran\\n")
+    open(os.environ["FAKE_LOG"], "a").write(" ".join(sys.argv) + "\\n")
     print("PASS upgrade from the previous release")
 """
 
@@ -396,7 +399,7 @@ class TheGateRun(unittest.TestCase):
                               cwd=self.root, check=True, capture_output=True, text=True,
                               timeout=60).stdout.strip()
 
-    def gate(self, previous: str | None, *, prev: bool = True):
+    def gate(self, previous: str | None, *, prev: bool = True, override: str = "", refuse: str = ""):
         """Run the gate on a release whose previous one has ``previous`` as its release.yaml."""
         (self.root / "compose.yaml").write_text("services: {}\n")
         if previous is not None:
@@ -412,6 +415,9 @@ class TheGateRun(unittest.TestCase):
                "FAKE_PREV": ref if prev else "", "FAKE_LOG": str(self.log)}
         for name in ("OAF_GATE_PREV_REF", "OAF_SMOKE_EXTRA_COMPOSE"):
             env.pop(name, None)
+        env["FAKE_REFUSE"] = refuse
+        if override:
+            env["OAF_GATE_PREV_REF"] = override
         done = subprocess.run(["bash", "scripts/release_gate.sh"], cwd=self.root, env=env,
                               capture_output=True, text=True, timeout=120)
         lines = [x for x in done.stdout.splitlines() if "upgrade from the previous release" in x]
@@ -469,6 +475,21 @@ class TheGateRun(unittest.TestCase):
         self.assert_not_run(done, line)
         self.assertIn("main pins no earlier oaf-api", line)
         self.assertNotIn("coverage", line)
+
+    def test_the_override_is_the_ref_the_upgrade_starts_from(self):
+        done, line = self.gate((ROOT / "release.yaml").read_text(), prev=False, override="HEAD~1")
+        self.assertEqual(line, "PASS upgrade from the previous release; covers: nothing")
+        self.assertIn("--prev-ref HEAD~1 ", self.log.read_text())
+
+    def test_a_refused_override_is_not_run_and_never_falls_back_to_the_tag(self):
+        done, line = self.gate((ROOT / "release.yaml").read_text(), override="HEAD~1", refuse="planted reason")
+        self.assert_not_run(done, line)
+        self.assertIn("OAF_GATE_PREV_REF: planted reason", line)
+
+    def test_an_override_on_the_gated_commit_is_not_run(self):
+        done, line = self.gate((ROOT / "release.yaml").read_text(), override="HEAD")
+        self.assert_not_run(done, line)
+        self.assertIn("HEAD is the commit being gated", line)
 
 
 class AgainstTheRepository(unittest.TestCase):

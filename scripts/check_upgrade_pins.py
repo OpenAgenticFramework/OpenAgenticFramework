@@ -26,8 +26,8 @@ them: it cannot move the stored package or the image a box starts from.
 one box image kept OUT of the allowlist (``scripts/gen_compose.py``, ``RUNNER_CHECK_PIECE``), so no
 run can ask for it and a change to it proves nothing about an upgrade.
 
-**Why the gate needs this.** The release gate upgrades from the previous release (the newest commit
-on main pinning another oaf-api version), and whether that pair happens to change a box or an engine
+**Why the gate needs this.** The release gate upgrades from the previous release (the newest release
+tag before the gated commit), and whether that pair happens to change a box or an engine
 image is luck. Without this line "the upgrade passed" reads as "the upgrade across a box change
 passed", which is the reading that let OpenAgenticFramework#607 ship. With no ``--require`` it never
 fails on what the pair covers: it prints it, including ``covers: nothing``, so the gate's output says

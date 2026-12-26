@@ -191,30 +191,25 @@ def upgrade_to(version: str, image: str, commit: str | None) -> str:
     return label
 
 
-def previous_pin(history: list[tuple[str, str | None]], current: str, head: str | None = None) -> str | None:
-    """The commit whose ``release.yaml`` is the previous release of the one being gated.
+def why_not_previous(ref: str, theirs: str | None, current: str) -> str | None:
+    """Why ``ref``, whose release.yaml pins oaf-api ``theirs``, cannot be the release the gated one
+    (oaf-api ``current``) is upgraded from. None when it can.
 
-    The newest entry of ``history`` that pinned a **different** oaf-api version from ``current``
-    (the gated pin's ``pieces.api.version``). ``history`` is newest first, as ``(ref, api version
-    or None)``: the release tags before HEAD (``release_tags``), or, when there is none, ``main``'s
-    first-parent history of ``release.yaml`` (the rule of glue#36, from before releases were tagged).
-
-    Only a version strictly *earlier* than ``current`` counts: a later one would test a downgrade,
-    which is no upgrade check. The gated commit itself (``head``) is never chosen, whatever it pins.
-    A commit whose manifest could not be read (``None``) is skipped. None when no commit
-    qualifies, which the gate records as NOT RUN.
+    An equal X.Y.Z is no reason: releases in a row often pin builds of one X.Y.Z that differ only
+    by commit, and that is the upgrade most installs take (OpenAgenticFramework#215). `oaf-admin`
+    compares no versions either: `upgrade` asks for a passing `upgrade-check` and its image id.
+    A later X.Y.Z is a downgrade, which is not what this step tests. Two commits of one X.Y.Z are
+    not ordered here, so an api that went back between them is not noticed by this check.
     """
-    now = _version(current)
+    if theirs is None:
+        return f"{ref} has no readable release.yaml"
+    now, then = _version(current), _version(theirs)
     if now is None:
-        return None
-    for commit, version in history:
-        if head and commit == head:
-            continue
-        v = _version(version) if version else None
-        if v is not None and v != now:
-            # The newest different pin decides: a later one is a downgrade, never skipped past to
-            # some older pin, so an out-of-order main shows up as NOT RUN rather than a quiet pick.
-            return commit if v < now else None
+        return f"this release's oaf-api version {current!r} is not X.Y.Z or X.Y.Z+<commit>"
+    if then is None:
+        return f"{ref} pins oaf-api {theirs!r}, which is not X.Y.Z or X.Y.Z+<commit>"
+    if then > now:
+        return f"{ref} pins oaf-api {theirs}, later than {current}: that is a downgrade"
     return None
 
 
@@ -226,8 +221,7 @@ def release_tags(head: str) -> list[str]:
     """The release tags older than ``head``, newest version first.
 
     A tag counts when its commit is an ancestor of ``head`` and is not ``head`` itself: the
-    commit being gated is never its own previous release. Empty when no tag qualifies, and then
-    the previous release falls back to main's history (``previous_pin``).
+    commit being gated is never its own previous release. Empty when no tag qualifies.
     """
     listed = run(["git", "-C", str(ROOT), "tag", "--merged", head, "--sort=-v:refname", "--list",
                   RELEASE_TAG_GLOB], timeout=60, check=True).stdout.split()
@@ -239,29 +233,35 @@ def release_tags(head: str) -> list[str]:
     return tags
 
 
-#: How far back ``main``'s history of release.yaml is read for the previous pin.
-PIN_HISTORY_LIMIT = 200
-
-
-def main_ref() -> str | None:
-    """``origin/main`` when it exists here, else ``main``; None when neither does."""
-    for ref in ("origin/main", "main"):
-        if run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"], timeout=60).returncode == 0:
-            return ref
-    return None
+def _manifest(text: str) -> dict | None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import gen_compose
+    try:
+        manifest = gen_compose.parse_manifest(text)
+        manifest["pieces"]["api"]["version"]  # what every reader here needs
+        return manifest
+    except Exception:
+        return None
 
 
 def api_version_at(ref: str) -> str | None:
     """``pieces.api.version`` of ``release.yaml`` at ``ref``, or None when it cannot be read."""
     shown = run(["git", "-C", str(ROOT), "show", f"{ref}:release.yaml"], timeout=60)
-    if shown.returncode != 0:
-        return None
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import gen_compose
-    try:
-        return str(gen_compose.parse_manifest(shown.stdout)["pieces"]["api"]["version"])
-    except Exception:
-        return None
+    manifest = _manifest(shown.stdout) if shown.returncode == 0 else None
+    return str(manifest["pieces"]["api"]["version"]) if manifest else None
+
+
+def releases_crossed(prev_ref: str, current_api: str) -> str:
+    """Both releases for the result line, each with its oaf-api build. The gated one is named by
+    its release.yaml and its commit, since it has no tag yet."""
+    theirs = api_version_at(prev_ref) or "unreadable"
+    manifest = _manifest((ROOT / "release.yaml").read_text()) or {}
+    head = run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], timeout=60).stdout.strip()
+    said = (f"{prev_ref} with oaf-api {theirs} to {manifest.get('release') or 'an unnamed release'}"
+            f" at {head or 'an unknown commit'} with oaf-api {current_api}")
+    if theirs == current_api:
+        said += ", the same api build, so no api migration was crossed"
+    return said
 
 
 #: The maintenance network the override adds. Postgres sits only on the install's `internal: true`
@@ -1410,64 +1410,44 @@ def main(argv: list[str]) -> int:
                    help="the api piece's commit, required when --to is an untagged build (X.Y.Z+<sha>)")
     u.add_argument("--new-compose", type=Path, required=True,
                    help="this release's compose file, whose bootstrap service runs on the previous install first")
-    pr = sub.add_parser("prev-release", help="print the previous release: the newest release tag before HEAD "
-                        "pinning an earlier oaf-api than CURRENT_API, else (no tag) the newest commit on main "
-                        "that did, or why there is none")
+    pr = sub.add_parser("prev-release", help="print the newest release tag before HEAD, or why it "
+                        "cannot be upgraded from to CURRENT_API")
     pr.add_argument("current_api")
-    er = sub.add_parser("earlier", help="exit 0 when REF's release.yaml pins an oaf-api version before CURRENT_API")
-    er.add_argument("ref")
-    er.add_argument("current_api")
+    cp = sub.add_parser("check-prev", help="exit 0 when REF can be upgraded from to CURRENT_API, else say why not")
+    cp.add_argument("ref")
+    cp.add_argument("current_api")
     for s in (d, u):
         s.add_argument("--api-image", required=True)
         s.add_argument("--project", required=True)
     ns = p.parse_args(argv)
-    if ns.mode == "earlier":
-        theirs = api_version_at(ns.ref)
-        if theirs is None:
-            print(f"{ns.ref} has no readable release.yaml")
-            return 1
-        if previous_pin([(ns.ref, theirs)], ns.current_api) is None:
-            print(f"{ns.ref} pins oaf-api {theirs}, not one before {ns.current_api}")
-            return 1
-        print(theirs)
-        return 0
-    if ns.mode == "prev-release":
+    if ns.mode in ("prev-release", "check-prev"):
         # Exit 0 with the ref on stdout, or exit 1 with why there is none.
-        head = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], timeout=60, check=True).stdout.strip()
-        tags = release_tags(head)
-        if tags:
-            found = previous_pin([(t, api_version_at(t)) for t in tags], ns.current_api)
-            if not found:
-                print(f"no release tag before HEAD pins an oaf-api version earlier than {ns.current_api} "
-                      f"(newest: {tags[0]})")
+        if ns.mode == "check-prev":
+            ref = ns.ref
+        else:
+            head = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], timeout=60, check=True).stdout.strip()
+            tags = release_tags(head)
+            if not tags:
+                print(f"no release tag ({RELEASE_TAG_GLOB}) before HEAD in this checkout: fetch the tags, "
+                      "or name a ref in OAF_GATE_PREV_REF")
                 return 1
-            print(found)
-            return 0
-        ref = main_ref()
-        if ref is None:
-            print("neither origin/main nor main exists in this checkout")
-            return 1
-        commits = run(["git", "-C", str(ROOT), "log", "--first-parent", f"-n{PIN_HISTORY_LIMIT}", "--format=%H",
-                       ref, "--", "release.yaml"], timeout=60, check=True).stdout.split()
-        history = [(c, api_version_at(c)) for c in commits]
-        found = previous_pin(history, ns.current_api, head)
-        if not found:
-            print(f"no commit on {ref} pins an oaf-api version earlier than {ns.current_api} "
-                  f"({len(commits)} commit(s) of release.yaml read)")
-            return 1
-        print(found)
-        return 0
+            # The newest tag or nothing: passing over it to an older one would test an upgrade
+            # nobody asked about under the name of the one that matters.
+            ref = tags[0]
+        why = why_not_previous(ref, api_version_at(ref), ns.current_api)
+        print(why or ref)
+        return 1 if why else 0
     os.chdir(ROOT)
     control = os.environ.get("OAF_GATE_CONTROL", "")
     if ns.mode == "drill":
         label, compose, success = "restore drill", ns.compose, "restore drill passed"
     else:
+        label = f"upgrade from the previous release ({releases_crossed(ns.prev_ref, ns.to)})"
         try:
             ns.to = upgrade_to(ns.to, ns.api_image, ns.commit)
         except GateError as exc:
-            print(f"FAIL upgrade from the previous release ({ns.prev_ref} to {ns.to}): {exc}")
+            print(f"FAIL {label}: {exc}")
             return 1
-        label = f"upgrade from the previous release ({ns.prev_ref} to {ns.to})"
         compose, success = ns.prev_compose, f"upgrade check to {ns.to} passed"
         upgraded = f"upgraded to {ns.to}"
     if control and control not in CONTROLS:
