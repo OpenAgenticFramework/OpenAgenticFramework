@@ -354,6 +354,7 @@ services:
       # A JSON array: the process parses this setting as a list.
       OAF_ALLOWED_ORIGINS: '${OAF_ALLOWED_ORIGINS:-["http://localhost:${OAF_UI_PORT:-8080}"]}'
       OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
+      OAF_TRUSTED_PROXIES: ${OAF_INTERNAL_SUBNET:-172.28.0.0/24},${OAF_EDGE_SUBNET:-172.28.1.0/24}${OAF_TRUSTED_PROXIES:+,${OAF_TRUSTED_PROXIES:-}}
     volumes:
       - type: volume
         source: oaf-secrets

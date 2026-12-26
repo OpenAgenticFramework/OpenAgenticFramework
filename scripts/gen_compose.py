@@ -1259,6 +1259,12 @@ def _service_auth(image: str, tokens: tuple[str, ...]) -> list[str]:
         "      # A JSON array: the process parses this setting as a list.",
         f"      OAF_ALLOWED_ORIGINS: {ALLOWED_ORIGINS}",
         f"      OAF_API_PUBLIC_ORIGIN: {API_PUBLIC_ORIGIN}",
+        # The gateway calls on `internal` and forwards the client address it worked out. When it
+        # could not see past a proxy it forwards that proxy's address, on `edge` or in the
+        # operator's list, and this service logs a trusted address as `unknown` rather than as the
+        # client (OpenAgenticFramework#111). No comma after the subnets when the operator set none.
+        f"      OAF_TRUSTED_PROXIES: {INTERNAL_SUBNET},{EDGE_SUBNET}"
+        "${OAF_TRUSTED_PROXIES:+,${OAF_TRUSTED_PROXIES:-}}",
         "    volumes:",
         *_secret_file("oaf_auth.password"),
         *(_token_file("auth") if token else []),
