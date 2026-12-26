@@ -806,9 +806,9 @@ pieces:
     # oaf-ui#64) brought slices 3-4's S37: the agents list, the agent page with a chat that
     # remembers, the runs list; Try an agent moved to /agents/new.
   runner:
-    version: 0.0.1+62f7ff9
-    commit: 62f7ff9cba3215c3c9f66ad25ca7dda82e42f08b
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:301e654318d6d108d629963004eb3fca17c6d02ec0d3b187956530dbd0cad6e2
+    version: 0.0.1+cbadccf
+    commit: cbadccf25e1c146f00b0130fecdc0768a94fd1c6
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:2c5ff36fe06c4b6648f8164fbefc5ea3a91b5bb4dc0948d2b497f3bdda686ec7
     # oaf-runner main at 2d39cc9, kernel 9e46488 (the post-rewrite c9a5643); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47638888155. Earlier pin:
     # oaf-runner main at 51a2f95: the broker's mail routes, IMAP and SMTP upstream behind four HTTP requests (#668, oaf-runner#119), kernel c9a5643. Image run 46989121047. Earlier pin:
     # oaf-runner main at f435fe3: a failed replacement start changes nothing the live box uses (oaf-runner#115, #118), github.com's host keys pinned (#117), CLA auto-sign (#116). Kernel bfadc21 unchanged. Image run 46967805510. Earlier pin:
@@ -817,7 +817,7 @@ pieces:
     # oaf-runner main at 31dfcb1. Image run 46533683505. Earlier pin:
     # oaf-runner main at c7def8b: the relay admits a box's PUT/GET to its own signed file link (#100, #651). Kernel 6f9bb67. Earlier pin:
     # oaf-runner main at 816fe9b: proxy_fetch admits M11's sample fetch on the watcher route (#612). Kernel 6f9bb67. Earlier pin:
-    kernel: 0.10.0+b5536660a8e787de59445fcfbe93cc3003d3d97e
+    kernel: 0.10.0+3244a38832af759d0961c7fd4ed7da1a8d85e20c
     # oaf-runner main at 6be4e9e (oaf-runner#95, closing oaf-runner#94): kernel bc8b8d7 -> 44295a7
     # (oaf-kernel#278). **The broker counts a long-lived run's steps per input**, moved only by
     # M9 (`BoxSpec.input_seq` at an open, `begin_input` over the control channel); nothing a box

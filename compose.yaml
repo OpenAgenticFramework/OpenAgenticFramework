@@ -115,7 +115,7 @@ services:
   # the owner login like `migrate-api`. Emitted only when `release.yaml` pins a runner,
   # the same gate as the `runner` service, so the pair appear and vanish together.
   migrate-runner:
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:301e654318d6d108d629963004eb3fca17c6d02ec0d3b187956530dbd0cad6e2
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:2c5ff36fe06c4b6648f8164fbefc5ea3a91b5bb4dc0948d2b497f3bdda686ec7
     depends_on:
       migrate-api:
         condition: service_completed_successfully
@@ -269,7 +269,7 @@ services:
       OAF_API_PUBLIC_ORIGIN: ${OAF_API_PUBLIC_ORIGIN:-http://localhost:${OAF_API_PORT:-8000}}
       OAF_TRUSTED_PROXIES: ${OAF_TRUSTED_PROXIES:-}
       OAF_ENGINES_DESCRIPTOR: /run/oaf/engines.json
-      OAF_RELEASE_PIECES: '{"release":"2026.12.41","pieces":[{"name":"postgres","version":"16.16-pgvector0.8.1","image":"ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29"},{"name":"api","version":"0.9.0+a12ee85","image":"ghcr.io/openagenticframework/oaf-api@sha256:f17f18ce410d25757e16f96c8538a923dbed4fbdfd8aae88bffbc0142831b418"},{"name":"ui","version":"0.2.24+b8ca079","image":"ghcr.io/openagenticframework/oaf-ui@sha256:52585c95318f5f64930d112e291f7ee28716a04574a624675948a6b37e54b21e"},{"name":"runner","version":"0.0.1+62f7ff9","image":"ghcr.io/openagenticframework/oaf-runner@sha256:301e654318d6d108d629963004eb3fca17c6d02ec0d3b187956530dbd0cad6e2"},{"name":"engines-minimal","version":"0.5.0+02985c1","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:7f47563791c3b3e3d314638704d77b99b4eb9f76d90ea7f873402df68cc8f47a"},{"name":"engines-opencode","version":"0.5.0+02985c1","image":"ghcr.io/openagenticframework/oaf-engines-opencode@sha256:c5aabdcdaeca2f014239f8f70899ed4bde26383b91b5becdb62113f1a3b9f906"},{"name":"orchestrator","version":"0.0.1+8a18690","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:b5445b756e92834f0228eff4538a84a734d101fbdd561027d26ab578db952495"},{"name":"triggers","version":"0.0.1+e220134","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:963db3fcc42593ffb52afeb7de5470b3ae0eec8923ff39b4acf49d3f30f0beb7"},{"name":"box-diagnostic","version":"0.1.0+7b6fea5","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:c157d21000f0b0b35ee304f74b362d6a74eedd7c6cf171ff7e2c7a7ef2546b2b"},{"name":"box-ingestion","version":"0.5.0+02985c1","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:76aebffaacb20b1fdf81c4f3997d7e238324b67a4b6fc7f74a9cc908696d2677"},{"name":"box-workflow","version":"0.13.0+7b6fea5","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:f65a49ead3f6c8bada74cf6af9aae734709578dd4b932a44c1a340ae168c3610"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.11-alpine","image":"caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"}]}'
+      OAF_RELEASE_PIECES: '{"release":"2026.12.41","pieces":[{"name":"postgres","version":"16.16-pgvector0.8.1","image":"ghcr.io/openagenticframework/oaf-postgres@sha256:c1c5fc7691c9135132a841080b8bc109b008293ee3f3af343e6b12f10b776c29"},{"name":"api","version":"0.9.0+a12ee85","image":"ghcr.io/openagenticframework/oaf-api@sha256:f17f18ce410d25757e16f96c8538a923dbed4fbdfd8aae88bffbc0142831b418"},{"name":"ui","version":"0.2.24+b8ca079","image":"ghcr.io/openagenticframework/oaf-ui@sha256:52585c95318f5f64930d112e291f7ee28716a04574a624675948a6b37e54b21e"},{"name":"runner","version":"0.0.1+cbadccf","image":"ghcr.io/openagenticframework/oaf-runner@sha256:2c5ff36fe06c4b6648f8164fbefc5ea3a91b5bb4dc0948d2b497f3bdda686ec7"},{"name":"engines-minimal","version":"0.5.0+02985c1","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:7f47563791c3b3e3d314638704d77b99b4eb9f76d90ea7f873402df68cc8f47a"},{"name":"engines-opencode","version":"0.5.0+02985c1","image":"ghcr.io/openagenticframework/oaf-engines-opencode@sha256:c5aabdcdaeca2f014239f8f70899ed4bde26383b91b5becdb62113f1a3b9f906"},{"name":"orchestrator","version":"0.0.1+8a18690","image":"ghcr.io/openagenticframework/oaf-orchestrator@sha256:b5445b756e92834f0228eff4538a84a734d101fbdd561027d26ab578db952495"},{"name":"triggers","version":"0.0.1+e220134","image":"ghcr.io/openagenticframework/oaf-triggers@sha256:963db3fcc42593ffb52afeb7de5470b3ae0eec8923ff39b4acf49d3f30f0beb7"},{"name":"box-diagnostic","version":"0.1.0+7b6fea5","image":"ghcr.io/openagenticframework/oaf-box-diagnostic@sha256:c157d21000f0b0b35ee304f74b362d6a74eedd7c6cf171ff7e2c7a7ef2546b2b"},{"name":"box-ingestion","version":"0.5.0+02985c1","image":"ghcr.io/openagenticframework/oaf-engines-minimal@sha256:76aebffaacb20b1fdf81c4f3997d7e238324b67a4b6fc7f74a9cc908696d2677"},{"name":"box-workflow","version":"0.13.0+7b6fea5","image":"ghcr.io/openagenticframework/oaf-workflow@sha256:f65a49ead3f6c8bada74cf6af9aae734709578dd4b932a44c1a340ae168c3610"},{"name":"runner-check","version":"1.36","image":"busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"},{"name":"caddy","version":"2.11-alpine","image":"caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"}]}'
       OAF_FILES_DIR: /var/lib/oaf/files
     volumes:
       - type: volume
@@ -549,7 +549,7 @@ services:
   # for M4's key tests). A separate image, so `release.yaml` pins it and this service
   # exists only when it does. Its listener is internal; the gateway forwards to it.
   runner:
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:301e654318d6d108d629963004eb3fca17c6d02ec0d3b187956530dbd0cad6e2
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:2c5ff36fe06c4b6648f8164fbefc5ea3a91b5bb4dc0948d2b497f3bdda686ec7
     user: "0:0"
     entrypoint: ["python", "-c", "import os, pwd, stat, sys; s = '/var/run/docker.sock'; os.path.exists(s) and stat.S_ISSOCK(os.stat(s).st_mode) or sys.exit(f'runner start: {s} is not a socket, so this service cannot start a box; mount the container engine socket there'); g = os.stat(s).st_gid; u = pwd.getpwnam('oaf'); os.setgroups([g]); os.setgid(u.pw_gid); os.setuid(u.pw_uid); os.environ['HOME'] = u.pw_dir; print(f'runner start: uid {u.pw_uid} with the group of {s} ({g})', flush=True); os.execvp(sys.argv[1], sys.argv[1:])"]
     command: ["oaf-runner"]
@@ -637,7 +637,7 @@ services:
   # its address on that run's network, which the runner attaches it to, so no box-facing
   # port is ever open on a compose network. No published port and no engine socket.
   broker:
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:301e654318d6d108d629963004eb3fca17c6d02ec0d3b187956530dbd0cad6e2
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:2c5ff36fe06c4b6648f8164fbefc5ea3a91b5bb4dc0948d2b497f3bdda686ec7
     depends_on:
       migrate-api:
         condition: service_completed_successfully
