@@ -435,7 +435,7 @@ its required content.
 | `human.approval` | platform | all_items | `main` | `approved`, `rejected` | `subject`, `description` (holed), `recipients` (user ids; P4S-5), `deadline_s?` or `deadline?` (CEL, RFC 3339), `deadline_outcome` (`reject` \| `fail_run`; required with a deadline; never `approve`, P4S-11). `per_item` mode asks once per item |
 | `human.form` | platform | all_items | `main` | `submitted`, `rejected` | `form_schema` (JSON schema), `subject`, `description`, `recipients`, `deadline_s?`/`deadline?`, `deadline_outcome` as approval; the submitted values become the output item |
 | `output.respond_webhook` | platform | all_items | `main` | `main` | `status` (100..599, default 200), `headers` (only `Content-Type`, `Cache-Control`), `body` (a `Mapping` or one CEL expression); the first respond node reached answers (P4S-3) |
-| `output.webhook` | box | per_item | `main` | `main` | `url` (holed), `connection_id?`, `body: Mapping?`; a JSON POST through the image's built-in HTTP request tool and the broker; the node names no tool and publish pins none (the workflow image version pins the built-in) (P4S-12) |
+| `output.webhook` | box | per_item | `main` | `main` | `connection_id`, `path` (holed, starts with `/`), `body: Mapping?`, `approval_off` (default false), `safe_after_untrusted` (default false); a JSON POST to the path under the connection's base URL, through the platform's `http.request` version 2 and the broker; the node names no tool and publish pins that one (P4S-12; *Amendments (2026-12-25, oaf-api#17)*) |
 | `output.write_file` | box | per_item | `main` | `main` | `name` (holed), `content_type`, `content` (CEL); the item gains `file` (`FileRef`). A step made again saves one file per item, not one per attempt, and M09 creates no pending action for it (M09 *Amendments (2026-11-28, OpenAgenticFramework#655)*) |
 | `output.artifact` | box | per_item | `main` | `main` | as `output.write_file`; the file is also listed in `run.output.produced.file_ids` |
 | `output.message` | box | per_item | `main` | `main` | `tool` (the pinned email or Gmail send tool), `connection_id?`, `to`, `subject`, `body` (holed) (P4S-12) |
@@ -531,7 +531,7 @@ after a fix works with the same approval:
 4. Node kinds exist at their versions — `workflow.node_kind_not_found`.
 5. Agent nodes pin `M06.current_published`; sub-workflow nodes and the error workflow pin this module's `current_published` — `workflow.reference_not_published`.
 6. Quick agents: each `agent.quick` node pins into `quick_agent_engines` the version the latest test snapshot of the same draft revision pinned for it, or, with no such snapshot, the newest `minimal` version `M07.list_engines()` reports; then `M04.get_model` has the capabilities the settings need and `M07.validate_settings` passes on **that pinned** engine descriptor (`M07.get_engine("minimal", <the pinned version>)`) — `workflow.quick_agent_invalid` (details: node id, the provider's or engine's code, and the setting and rule; P4S-24, P4S-39, *Amendments (2026-12-03, OpenAgenticFramework#769)*).
-7. `M05.pin_tools` for `tool.call` and `output.message` nodes — `tool.version_not_found`. `output.webhook` names no tool and is not pinned here (P4S-38).
+7. `M05.pin_tools` for `tool.call` and `output.message` nodes — `tool.version_not_found`. `output.webhook` names no tool; it is pinned `http.request` version 2 of `oaf/builtin`, and the same tool id of any other package is `tool.version_not_found` (*Amendments (2026-12-25, oaf-api#17)*).
 8. `M05.check_usable` for every bound connection — `connection.use_forbidden`; with runner labels, `M05.check_bindable_on_runner(…, remote=True)` — `connection.enters_box_on_remote_runner` (ADR 0017 point 12).
 9. Every allowed host passes M06's first filter (not private, loopback, link-local, metadata, CGNAT or platform-internal) — `workflow.allowed_host_invalid` (the broker checks the resolved address, R18).
 10. Tests pass, or `override_failing_tests.reason` is given — `workflow.tests_failed`; an override is audited and the version records `tests_overridden=true`. A workflow with no tests passes.
@@ -1739,3 +1739,39 @@ the agent repeat its input.
 6. **What must be added.** `oaf-kernel`: the setting, the variant and the recipe text. `oaf-orchestrator`:
    M09's part. `oaf-api`: the kernel pin. `oaf-ui`: the setting's label, `Keep the original item` (en) and
    `Conservar el elemento original` (es). No change in `oaf-box`.
+
+## Amendments (2026-12-25, oaf-api#17)
+
+`output.webhook` could not run. It took a `url`, publish pinned no tool for it, and a workflow box
+holds only the routes of a step's own connection, so every run of the step failed `no_tool_pinned`.
+oaf-api#137 then hid the kind and refused it at publish. It now runs as a `tool.call` step does.
+
+1. **Section 2, `output.webhook@1`**, changed in place. Settings: `connection_id` and `path`, both
+   required, `body: Mapping?`, `approval_off` and `safe_after_untrusted`, both a boolean, default
+   false. `path` is holed and its text starts with `/`. There is no `url`: an address with no
+   connection would be a new way out of the box, which this change does not open.
+2. **Section 3, publish step 7.** The node still names no tool. Publish and the test freeze pin
+   `http.request` version 2 of `oaf/builtin` (`node_kinds.FIXED_TOOLS`). The same tool id of any other
+   package is `tool.version_not_found`. `connection_fits` applies as for `http.request`, and since the
+   schema requires a connection, "no connection" never reaches it. `http_basic` fits by that rule and
+   has no route, so a step that names one fails `broker.destination_not_bound`; the editor does not offer it.
+3. **The step** posts `body` as JSON (`{}` when unset) to `path` under the connection's base URL. The
+   site always comes from the connection, whatever the path holds, and only a request the connection's
+   `limits` allow is sent. A path made from data is percent-encoded once, before anybody is asked: a
+   space, a letter outside ASCII, `#`, a `%` that starts no escape, and `://` in the query. A control
+   character, a `\` or a `://` before the query is `setting_invalid`. `..` is left as written and the
+   broker refuses it. The item gains `webhook`, the tool's output. An answer such as 404 does not
+   fail the step.
+4. **Approval** is `tool.call`'s: the step waits for a person unless `approval_off` is true, and in a
+   run that read outside content unless `safe_after_untrusted` is true as well. Only the value `true`
+   counts.
+5. **Drafts and versions saved before.** A release older than 2026.12.25 let a workflow with this step be
+   published, so a version whose step holds a `url` can exist. It still loads and is shown, and its
+   step still fails `no_tool_pinned`, with nothing sent. A draft with a `url` loads with the problem
+   `settings_invalid`, which names the settings, and is refused at publish and at a test run. The editor
+   and `workflows.set_mapping` drop the `url` when they write the step's `connection_id` or `path`.
+6. **What must be added.** `oaf-kernel`: the kind, `FIXED_TOOLS`, the recipe and the fake. `oaf-box`: the
+   request, and the assistant's checks before it adds the step or asks to publish. `oaf-orchestrator`:
+   the pin and the path's mapping. `oaf-api`: the pin, and the refusal of oaf-api#137 removed. `oaf-ui`:
+   the connection choice and the label `Path under the connection's address` (en), `Ruta en la dirección
+   de la conexión` (es).
