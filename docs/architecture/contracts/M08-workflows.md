@@ -1757,7 +1757,10 @@ oaf-api#137 then hid the kind and refused it at publish. It now runs as a `tool.
    has no route, so a step that names one fails `broker.destination_not_bound`; the editor does not offer it.
 3. **The step** posts `body` as JSON (`{}` when unset) to `path` under the connection's base URL. The
    site always comes from the connection, whatever the path holds, and only a request the connection's
-   `limits` allow is sent. The item gains `webhook`, the tool's output. An answer such as 404 does not
+   `limits` allow is sent. A path made from data is percent-encoded once, before anybody is asked: a
+   space, a letter outside ASCII, `#`, a `%` that starts no escape, and `://` in the query. A control
+   character, a `\` or a `://` before the query is `setting_invalid`. `..` is left as written and the
+   broker refuses it. The item gains `webhook`, the tool's output. An answer such as 404 does not
    fail the step.
 4. **Approval** is `tool.call`'s: the step waits for a person unless `approval_off` is true, and in a
    run that read outside content unless `safe_after_untrusted` is true as well. Only the value `true`
@@ -1765,7 +1768,8 @@ oaf-api#137 then hid the kind and refused it at publish. It now runs as a `tool.
 5. **Drafts and versions saved before.** A release older than 2026.12.25 let a workflow with this step be
    published, so a version whose step holds a `url` can exist. It still loads and is shown, and its
    step still fails `no_tool_pinned`, with nothing sent. A draft with a `url` loads with the problem
-   `settings_invalid`, which names the settings, and is refused at publish and at a test run.
+   `settings_invalid`, which names the settings, and is refused at publish and at a test run. The editor
+   and `workflows.set_mapping` drop the `url` when they write the step's `connection_id` or `path`.
 6. **What must be added.** `oaf-kernel`: the kind, `FIXED_TOOLS`, the recipe and the fake. `oaf-box`: the
    request, and the assistant's checks before it adds the step or asks to publish. `oaf-orchestrator`:
    the pin and the path's mapping. `oaf-api`: the pin, and the refusal of oaf-api#137 removed. `oaf-ui`:
