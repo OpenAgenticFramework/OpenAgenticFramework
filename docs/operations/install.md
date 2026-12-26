@@ -134,6 +134,17 @@ The ones you are most likely to change:
 
 The [developer guide](../development.md#run-everything-docker-compose-up) lists every setting.
 
+### How much log is kept
+
+Each service keeps at most 30 MB of log on the host, in three files of 10 MB. The oldest lines go
+first, so send logs to your own collector if you need them for longer. An install made before this
+limit gets it at its next upgrade, which recreates every container once, PostgreSQL included. The
+data stays in its volumes; the old containers' logs go with them.
+
+The install names Docker's `json-file` log driver for every service, so a different default driver in
+the Docker daemon's own settings does not apply to it. To use another driver, set `logging:` for each
+service in a `compose.override.yaml`.
+
 ## Start it
 
 ```bash

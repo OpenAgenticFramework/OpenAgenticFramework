@@ -3965,12 +3965,12 @@ class Topology(unittest.TestCase):
         # normalisation writes them whether the author did or not. `tmpfs` since the workflow box
         # image's one-shot (glue#506), read only on a service that mounts nothing (tested above).
         # `labels` since OpenAgenticFramework#607: the engine descriptor's digest on its holders,
-        # and nothing else (tested above).
+        # and nothing else (tested above). `logging` since every service caps its log (#172).
         self.assertEqual(
             sorted(topo.SERVICE_KEYS),
             ["command", "configs", "depends_on", "deploy", "entrypoint", "environment", "group_add",
-             "healthcheck", "image", "labels", "network_mode", "networks", "ports", "read_only",
-             "restart", "tmpfs", "user", "volumes"])
+             "healthcheck", "image", "labels", "logging", "network_mode", "networks", "ports",
+             "read_only", "restart", "tmpfs", "user", "volumes"])
         self.assertEqual(sorted(topo.DEPLOY_KEYS), ["placement", "replicas", "resources"])
         self.assertEqual(sorted(topo.DEPLOY_EMPTY_ONLY), ["placement", "resources"])
         self.assertEqual(sorted(topo.TOP_KEYS),
