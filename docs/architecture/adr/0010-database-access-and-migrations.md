@@ -121,6 +121,12 @@ else does.**
    it**: on the compose install, the generated superuser password is not kept on the secrets volume
    and the bundled Postgres's superuser is reachable only by local socket for recovery; on a managed
    Postgres, the provider's admin credential is entered once at bootstrap and not stored.
+
+   **The container log is how the operator receives the `oaf_maint` password** (decided 2026-12-25).
+   `oaf-migrate bootstrap` prints it once and stores it nowhere, because any file holding it would be
+   a lasting copy of the most powerful credential in the install. The log is that copy only until the
+   container is removed, so the install guide tells the operator to remove it once the password is
+   kept. A log collector on the host can still have taken a copy, and the guide says that too.
 7a. **The maintenance role, `oaf_maint`, performs backup, restore, the dry run and rollback.** It is
    created at bootstrap:
    - **attributes:** `LOGIN NOSUPERUSER CREATEDB BYPASSRLS NOCREATEROLE`. `BYPASSRLS` is needed because

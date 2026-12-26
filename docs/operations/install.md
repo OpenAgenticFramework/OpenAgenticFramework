@@ -279,8 +279,17 @@ oaf_maint password (shown once, stored nowhere; keep it in the operator's own se
 <the password>
 ```
 
-It stays readable in that container's log only until the container is removed, and
-`docker compose down` removes it.
+It stays readable in that container's log until the container is removed. Once the password is in
+your secret store and [setup is finished](first-run.md), remove the two containers whose logs held a
+secret:
+
+```bash
+docker compose rm -f bootstrap first-boot
+```
+
+They are finished jobs, so nothing stops. The next `docker compose up` makes them again, and they
+print neither the password nor a link for an install that is already set up. A copy your own log
+collector took is not removed by this.
 
 ## Check that it is up
 
