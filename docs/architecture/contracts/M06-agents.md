@@ -396,8 +396,8 @@ version; publishing makes it live; an earlier version can be made live again.
    today (M08 *Publish* step 12). Between the commit and M11's answer a trigger firing may still start
    the previous version; and if the process dies after the commit and before M11 answers, the agent
    reports the new version live while its triggers still start the old one, with no error to anyone.
-   A roll back to the current version (item 4) or another publish repairs it; nothing detects it. A
-   reconciler that compares `current_published` with M11's pinned versions is not part of this change. A run
+   A roll back to the current version (item 4) or another publish repairs it, and since *Amendments
+   (2026-12-25, oaf-api#16)* the platform repairs it by itself. A run
    already started keeps the version it started on (runs pin a version at start). If M11 refuses, the
    response carries that error with `details.version` (the committed version) and
    `triggers_moved: false`; the entry points still start the previous version until a publish or a
@@ -1426,3 +1426,20 @@ migration path while the old generation keeps running. Ruling **U6-12**.
    |---|---|---|---|---|---|
    | GET `/v1/agents/{agent_id}/host-grants` | `listAgentHostGrants` | — | `{items: [HostGrant]}` | `agent.not_found` | session, api_key |
    | DELETE `/v1/agents/{agent_id}/host-grants/{host}` | `revokeAgentHostGrant` | — | 204 | `agent.not_found`, `auth.forbidden`, `agent.host_grant_not_found`, `request.validation` (a host that is not a plain lowercase DNS name) | session, api_key |
+
+## Amendments (2026-12-25, oaf-api#16)
+
+A publish or a roll back that never reached M11 is found and repaired.
+
+1. **The mark.** The write that makes a version live sets `trigger_move_pending_since` on the agent's
+   row in the same transaction. M11's answer for the version that is still live clears it.
+2. **The repair** sends the live version to M11 again, under the same move lock as a publish. It starts
+   when a `session` or an `api_key` that may publish the agent reads the agents, beside that answer and never in its way,
+   for a mark older than 30 seconds and at most once every 30 seconds for each caller. A failed repair
+   stays marked.
+3. **What it cannot do.** It needs a caller's credential, because M11 admits no background job. An agent
+   that nobody with the right to publish it reads stays marked. Until the repair, a firing of the old
+   version is refused and starts nothing.
+4. **An answer about the version's own trigger settings ends it**: M11 has turned the triggers off, and
+   only a new publish helps.
+5. **Audit**: `agents.triggers.reconciled`.

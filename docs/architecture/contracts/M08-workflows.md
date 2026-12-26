@@ -536,7 +536,7 @@ after a fix works with the same approval:
 9. Every allowed host passes M06's first filter (not private, loopback, link-local, metadata, CGNAT or platform-internal) — `workflow.allowed_host_invalid` (the broker checks the resolved address, R18).
 10. Tests pass, or `override_failing_tests.reason` is given — `workflow.tests_failed`; an override is audited and the version records `tests_overridden=true`. A workflow with no tests passes.
 11. **In one transaction** (P4S-27): re-check the lock and revision under a row lock on the draft (`workflow.locked`, `workflow.stale_draft`); write the immutable version with the expression language and workflow image versions, `M06.add_references` and this module's `version_references`; then, from `run (on-behalf-of)` only and as the **last** call before commit, `M09.consume_approved_action(ctx, id, ConfirmedCall("publishWorkflow", "workflow", workflow_id, revision), content_hash)` — `pending_action.changed_since_approval`, `pending_action.not_approved`, `pending_action.already_used` roll the transaction back. Commit. M09 is another service, so one case is not atomic: if the commit fails after the approval was used, nothing is published and the assistant needs a new confirmation; it is never the other way round.
-12. After the commit, `M11.set_triggers_enabled_for(ctx, TriggerTarget("workflow", workflow_id, version), True)` (M11 reads the committed version through `trigger_nodes`), then emit `workflows.version.published`. If M11 refuses, the response is that error, with `details` carrying `version` (the committed version) and `triggers_inactive: true` (P4S-38), so the caller knows the version exists; the version stays committed with its triggers off and no published event; stopping and publishing again repairs it.
+12. After the commit, `M11.set_triggers_enabled_for(ctx, TriggerTarget("workflow", workflow_id, version), True)` (M11 reads the committed version through `trigger_nodes`), then emit `workflows.version.published`. If M11 refuses, the response is that error, with `details` carrying `version` (the committed version) and `triggers_inactive: true` (P4S-38), so the caller knows the version exists; the version stays committed with its triggers off and no published event; stopping and publishing again repairs it. A publish that never reached M11 is repaired by the platform (*Amendments (2026-12-25, oaf-api#16)*).
 
 **Stop:** `M11.set_triggers_enabled_for(…, False)`; with `cancel_running`, `M09.cancel_runs_of`; the
 workflow is a draft again (its versions kept, still runnable where others pin them);
@@ -1775,3 +1775,9 @@ oaf-api#137 then hid the kind and refused it at publish. It now runs as a `tool.
    the pin and the path's mapping. `oaf-api`: the pin, and the refusal of oaf-api#137 removed. `oaf-ui`:
    the connection choice and the label `Path under the connection's address` (en), `Ruta en la dirección
    de la conexión` (es).
+
+## Amendments (2026-12-25, oaf-api#16)
+
+A workflow publish or roll back that never reached M11 is found and repaired by the rules of M06
+*Amendments (2026-12-25, oaf-api#16)*: the same mark on the workflow's row, started by a caller who may
+publish the workflow and reads the workflows. **Audit**: `workflows.triggers.reconciled`.
