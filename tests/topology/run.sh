@@ -332,11 +332,14 @@ PROBE_PID=$!
 SECRETS_ENV="$WORK/browser.env"
 ( umask 077; printf 'OAF_DIAG_SINK_KEY=%s\n' "${OAF_DIAG_SINK_KEY:-sk-PLANTED-diag}" > "$SECRETS_ENV" ) \
   || fail "writing the browser's env file"
+# As in scripts/first_run.sh: the browser must not see Docker's own network changes (#137).
+BROWSER_SECURITY=(--cap-drop ALL --security-opt no-new-privileges
+                  --security-opt "seccomp=$PWD/e2e/first_run/no-network-events.seccomp.json")
 echo "topology: running the browser test"
 dc logs --no-color --no-log-prefix first-boot 2>/dev/null \
   | python3 -I scripts/first_run_link.py \
   | "$TO" "$BROWSER_TIMEOUT_S" docker run --rm -i --name "${PROJECT}-browser" \
-      --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+      --network host "${BROWSER_SECURITY[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -e OAF_FIRSTRUN_UI_URL="$UI_URL" -e OAF_FIRSTRUN_API_URL="$API_URL" -e OAF_FIRSTRUN_STUB_URL="$STUB_URL" \
       -e OAF_DIAG_SINK_URL="$SINK_URL" -e OAF_FIRSTRUN_MAIL_URL="http://${MAIL_ADDR}" -e OAF_FIRSTRUN_MAIL_SMTP="$MAIL_SMTP" \
       --env-file "$SECRETS_ENV" -e OAF_TOPOLOGY_PLANT="$OAF_TOPOLOGY_PLANT" -e OAF_TOPOLOGY_XCHG=/xchg \

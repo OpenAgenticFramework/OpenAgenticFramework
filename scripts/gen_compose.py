@@ -1259,6 +1259,12 @@ def _service_auth(image: str, tokens: tuple[str, ...]) -> list[str]:
         "      # A JSON array: the process parses this setting as a list.",
         f"      OAF_ALLOWED_ORIGINS: {ALLOWED_ORIGINS}",
         f"      OAF_API_PUBLIC_ORIGIN: {API_PUBLIC_ORIGIN}",
+        # The gateway calls on `internal` and forwards the client address it worked out. When it
+        # could not see past a proxy it forwards that proxy's address, on `edge` or in the
+        # operator's list, and this service logs a trusted address as `unknown` rather than as the
+        # client (OpenAgenticFramework#111). No comma after the subnets when the operator set none.
+        f"      OAF_TRUSTED_PROXIES: {INTERNAL_SUBNET},{EDGE_SUBNET}"
+        "${OAF_TRUSTED_PROXIES:+,${OAF_TRUSTED_PROXIES:-}}",
         "    volumes:",
         *_secret_file("oaf_auth.password"),
         *(_token_file("auth") if token else []),
@@ -2290,6 +2296,26 @@ def _outward_residents(lines: list[str]) -> str:
     )
 
 
+# Docker's own default for `json-file` has no size cap, so a service logging in a loop fills the
+# host's disk (OpenAgenticFramework#172). At most 30 MiB per container, the same as the runner gives
+# the containers it creates (oaf-runner `box_log_max_size`, `box_log_max_file`).
+LOGGING = '    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}'
+
+
+def _with_log_limits(lines: list[str]) -> list[str]:
+    """``lines`` with ``LOGGING`` under the image line of every service.
+
+    Applied to the finished text and not by each renderer, so a service added later has it too.
+    """
+    start, end = lines.index("services:"), lines.index("networks:")
+    out = lines[: start + 1]
+    for line in lines[start + 1 : end]:
+        out.append(line)
+        if line.startswith("    image: "):
+            out.append(LOGGING)
+    return out + lines[end:]
+
+
 def render(manifest: dict) -> str:
     p = manifest["pieces"]
     img = {name: piece["image"] for name, piece in p.items() if name not in LIBRARY_PIECES}
@@ -2669,7 +2695,7 @@ def render(manifest: dict) -> str:
             f"  {DESCRIPTOR_CONFIG}:",
             f"    content: '{_descriptor_json(manifest['engines'])}'",
         ])
-    return "\n".join(out) + "\n"
+    return "\n".join(_with_log_limits(out)) + "\n"
 
 
 def images(manifest: dict) -> list[str]:

@@ -1106,11 +1106,19 @@ SECRETS_ENV="$SECRETS_DIR/browser.env"
 # The same read again, piped straight into the test's stdin. `--network host` so the browser
 # reaches the UI and API at 127.0.0.1 (they are published on every address, loopback included), at
 # the origin the API allows.
+#
+# On the host's network Chromium also sees every interface Docker adds or removes for other installs,
+# and drops the requests it has waiting with ERR_NETWORK_CHANGED: the page stays blank, or a call
+# fails (OpenAgenticFramework#137). BROWSER_SECURITY denies the browser container the netlink socket
+# it learns that from. The profile replaces Docker's own, so the container also gives up every
+# capability and cannot gain a privilege.
+BROWSER_SECURITY=(--cap-drop ALL --security-opt no-new-privileges
+                  --security-opt "seccomp=$PWD/e2e/first_run/no-network-events.seccomp.json")
 echo "first-run: running the browser test"
 dc logs --no-color --no-log-prefix first-boot 2>/dev/null \
   | python3 -I scripts/first_run_link.py \
   | "$TO" "$BROWSER_TIMEOUT_S" docker run --rm -i --name "${PROJECT}-browser" \
-      --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+      --network host "${BROWSER_SECURITY[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -e OAF_FIRSTRUN_UI_URL="$UI_URL" -e OAF_FIRSTRUN_API_URL="$API_URL" -e OAF_FIRSTRUN_STUB_URL="$STUB_URL" \
       -e OAF_SLICE_LLM_URL="$LLM_URL" -e OAF_DIAG_SINK_URL="$SINK_URL" -e OAF_FIRSTRUN_MAIL_URL="$MAIL_URL" -e OAF_FIRSTRUN_MAIL_SMTP="$MAIL_SMTP" --env-file "$SECRETS_ENV" -e OAF_FIRSTRUN_SUITE="$SUITE" ${keep_args[@]+"${keep_args[@]}"} ${slice2_args[@]+"${slice2_args[@]}"} ${exit_args[@]+"${exit_args[@]}"} ${pkg_args[@]+"${pkg_args[@]}"} ${chaos_args[@]+"${chaos_args[@]}"} ${p4_args[@]+"${p4_args[@]}"} \
       -v "$PWD/e2e/first_run:/e2e:ro" -v "$PWD/e2e/agent_slice:/e2e-slice:ro" -v "$PWD/e2e/exit_phase1:/e2e-exit:ro" \

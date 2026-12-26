@@ -69,6 +69,10 @@ def _env(name: str) -> str:
 
 
 class FirstRun(unittest.TestCase):
+    # Requests the browser gave up on during setup: path and reason. A blank page says nothing itself.
+    # A default here because repo_slice's later tests skip setUp.
+    _failed_requests: list[str] | tuple[str, ...] = ()
+
     def setUp(self) -> None:
         self.ui = _env("OAF_FIRSTRUN_UI_URL").rstrip("/")
         self.api = _env("OAF_FIRSTRUN_API_URL").rstrip("/")
@@ -87,6 +91,7 @@ class FirstRun(unittest.TestCase):
         # Values that must never reach a failure message: the link's fragment (the setup token) and,
         # once shown, the two-factor secret.
         self._secrets: list[str] = [urlparse(self.link).fragment or self.link]
+        self._failed_requests = []
 
     # ---------------------------------------------------------------- helpers
 
@@ -96,6 +101,9 @@ class FirstRun(unittest.TestCase):
         auth = request.headers.get("authorization", "")
         if auth.startswith("Bearer "):
             self.bearer = auth[len("Bearer ") :]
+
+    def _watch_failure(self, request) -> None:
+        self._failed_requests.append(f"{urlparse(request.url).path}: {request.failure}")
 
     @staticmethod
     def _keep_sign_in(otpauth_uri: str) -> None:
@@ -171,6 +179,8 @@ class FirstRun(unittest.TestCase):
             with contextlib.suppress(Exception):
                 headings = page.get_by_role("heading").all_inner_texts()
                 shown["headings"] = headings[:5]
+            if self._failed_requests:
+                shown["failed requests"] = self._failed_requests[-5:]
             report = f"first run stopped at: {name}\n  page: {shown}\n  cause: {exc}"
             for secret in self._secrets:
                 if secret:
@@ -208,6 +218,7 @@ class FirstRun(unittest.TestCase):
         self.assertIs(body.get("open"), False, f"setup is still open after finish: {body}")
 
     def _drive(self, page: Page) -> None:
+        page.on("requestfailed", self._watch_failure)
         with self.step(page, "open the printed setup link"):
             page.goto(self.link)
             expect(page.get_by_test_id("setup-step")).to_be_visible()
@@ -295,6 +306,8 @@ class FirstRun(unittest.TestCase):
             self.assertEqual(urlparse(page.url).path, "/")
             self.assertEqual(urlparse(page.url).fragment, "", "the spent link is still in the address bar")
             expect(page.get_by_label("Workspace")).to_contain_text(ADMIN["workspace"])
+        # Setup only: a later path in a suite built on this drive may carry a value to keep secret.
+        page.remove_listener("requestfailed", self._watch_failure)
 
 
 if __name__ == "__main__":

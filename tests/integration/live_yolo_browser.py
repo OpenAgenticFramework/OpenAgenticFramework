@@ -11,6 +11,8 @@ pinned Playwright image (scripts/first_run.sh's PLAYWRIGHT_IMAGE) with ``--netwo
 install built by ``scripts/first_run.sh`` (KEEP=1) on the release under test, from another machine:
 
     docker run --rm -i --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \\
+      --cap-drop ALL --security-opt no-new-privileges \\
+      --security-opt "seccomp=$PWD/e2e/first_run/no-network-events.seccomp.json" \\
       -v "$PWD/e2e/first_run:/e2e:ro" -v "$PWD/tests/integration:/live:ro" -w /tmp \\
       "$PLAYWRIGHT_IMAGE" sh -c 'python3 -m pip install -q --no-cache-dir --require-hashes \\
         --only-binary :all: --target /tmp/pkgs -r /e2e/requirements.txt >&2 </dev/null; \\

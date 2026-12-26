@@ -154,6 +154,9 @@ line, something other than the socket's group refuses it: permissions other than
 `root:<group>` mode `660` (compare `ls -l /var/run/docker.sock`), an SELinux label on the socket,
 or user-namespace remapping on the Docker daemon.
 
+A runner that has been up for a long time may no longer have its start line, because only the newest
+30 MB of its log is kept. When no run is in progress, `docker compose restart runner` prints it again.
+
 `docker compose exec runner ...` is not a test of this: it runs as root, which the socket admits
 whatever its group.
 

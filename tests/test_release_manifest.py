@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import ipaddress
 import json
 import os
 import re
@@ -2571,6 +2572,26 @@ class RenderThinSlice(unittest.TestCase):
         self.assertIn(line, s["api"])
         self.assertEqual(sum(line in body for body in s.values()), 1)
 
+    def test_auth_trusts_both_networks_and_the_operators_proxies(self):
+        # Read back from the file, so a network moved without the setting fails here.
+        def subnet(name):
+            block = self.all.split("\nnetworks:\n")[1].split(f"  {name}:\n")[1]
+            return re.search(r"(?m)^        - subnet: (.+)$", block).group(1)
+
+        auth = services(self.all)["auth"]
+        self.assertIn("    networks: [internal]\n", auth)
+        (value,) = re.findall(r"(?m)^      OAF_TRUSTED_PROXIES: (.+)$", auth)
+        self.assertEqual(value, f"{subnet('internal')},{subnet('edge')}"
+                                "${OAF_TRUSTED_PROXIES:+,${OAF_TRUSTED_PROXIES:-}}")
+        # As the shell expands it, which is also compose's rule for these two forms.
+        for proxies, want in (("", ""), ("10.0.0.0/8,10.1.2.3", ",10.0.0.0/8,10.1.2.3")):
+            with self.subTest(proxies=proxies):
+                done = subprocess.run(["sh", "-c", f'printf %s "{value}"'], capture_output=True, text=True,
+                                      check=True, env={"OAF_TRUSTED_PROXIES": proxies})
+                self.assertEqual(done.stdout, "172.28.0.0/24,172.28.1.0/24" + want)
+                for entry in done.stdout.split(","):
+                    ipaddress.ip_network(entry)
+
     def test_the_runner_reaches_the_orchestrator_only_when_one_is_pinned(self):
         line = "      OAF_ORCHESTRATOR_INTERNAL_URL: http://orchestrator:9000"
         self.assertIn(line, services(self.all)["runner"])
@@ -3965,12 +3986,12 @@ class Topology(unittest.TestCase):
         # normalisation writes them whether the author did or not. `tmpfs` since the workflow box
         # image's one-shot (glue#506), read only on a service that mounts nothing (tested above).
         # `labels` since OpenAgenticFramework#607: the engine descriptor's digest on its holders,
-        # and nothing else (tested above).
+        # and nothing else (tested above). `logging` since every service caps its log (#172).
         self.assertEqual(
             sorted(topo.SERVICE_KEYS),
             ["command", "configs", "depends_on", "deploy", "entrypoint", "environment", "group_add",
-             "healthcheck", "image", "labels", "network_mode", "networks", "ports", "read_only",
-             "restart", "tmpfs", "user", "volumes"])
+             "healthcheck", "image", "labels", "logging", "network_mode", "networks", "ports",
+             "read_only", "restart", "tmpfs", "user", "volumes"])
         self.assertEqual(sorted(topo.DEPLOY_KEYS), ["placement", "replicas", "resources"])
         self.assertEqual(sorted(topo.DEPLOY_EMPTY_ONLY), ["placement", "resources"])
         self.assertEqual(sorted(topo.TOP_KEYS),

@@ -393,6 +393,8 @@ PORT_KEYS = ("host_ip", "mode", "protocol", "published", "target")
 # somebody models it. That is the moment the check would otherwise go blind, and a red build is the
 # right thing to happen then.
 TOP_KEYS = ("configs", "name", "networks", "services", "volumes")
+# `logging` since every service caps its log (OpenAgenticFramework#172): it says where the engine
+# writes a container's output and how much it keeps, and puts nothing into the container.
 # `group_add` since the runner needs the engine socket's group to use the socket at all; rule 2
 # allows it on the socket's holders only. `read_only` since the worker and the sweeper run on a
 # read-only root (glue#36): it only takes writes away, and opens no route to a host port, the engine
@@ -417,8 +419,8 @@ TOP_KEYS = ("configs", "name", "networks", "services", "volumes")
 # that lookup ambiguous. So only the one label the generator writes is read, only with a sha256
 # value, and only on a service that mounts a config; anything else is refused, not judged.
 SERVICE_KEYS = ("command", "configs", "depends_on", "deploy", "entrypoint", "environment",
-                "group_add", "healthcheck", "image", "labels", "network_mode", "networks",
-                "ports", "read_only", "restart", "tmpfs", "user", "volumes")
+                "group_add", "healthcheck", "image", "labels", "logging", "network_mode",
+                "networks", "ports", "read_only", "restart", "tmpfs", "user", "volumes")
 #: The only service label read (gen_compose.DESCRIPTOR_LABEL; one spelling, asserted by a test).
 DESCRIPTOR_LABEL = "org.openagenticframework.engines-descriptor-sha256"
 # `placement` and `resources` are here because COMPOSE PUTS THEM THERE. Measured on Compose 2.40.3:
