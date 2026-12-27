@@ -18,6 +18,10 @@ if out=$(scripts/check_compose_drift.sh 2>&1); then record "PASS compose-drift"
 else echo "$out" | tail -20; record "FAIL compose-drift"; fi
 if out=$(python3 -I scripts/check_kernel_major.py release.yaml 2>&1); then record "PASS kernel-major"
 else echo "$out"; record "FAIL kernel-major"; fi
+# The kernel each pinned image installs, read from the image, against the one declared for it and
+# kernel_floor. The two checks above read only what release.yaml declares.
+if out=$(python3 -I scripts/check_image_kernels.py release.yaml 2>&1); then echo "$out"; record "PASS image-kernels"
+else echo "$out"; record "FAIL image-kernels"; fi
 # The signed platform packages the api image carries, the box pin and the platform root agree
 # (OpenAgenticFramework#731): the committed release, then a live planted control per rule, each of
 # which must fail its own rule. One line is recorded for all five runs; their lines are in the log.

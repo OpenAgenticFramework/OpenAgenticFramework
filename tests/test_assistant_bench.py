@@ -664,6 +664,27 @@ class InstallAccounting(unittest.TestCase):
         self.assertEqual(row.cost_usd, 0.5)
         self.assertIn("2 call(s) with no usage", row.evidence["unpriced_calls"])
 
+    def test_a_row_whose_spend_is_not_a_number_is_charged_not_free(self):
+        good = {"calls": 1, "input_tokens": 5, "output_tokens": 1, "unknown_usage_calls": 0, "estimated_spend": "0.10"}
+        for spend in ("n/a", "nan", "inf", [1]):
+            with self.subTest(spend=spend):
+                bad = {"calls": 3, "input_tokens": 7, "output_tokens": 2, "unknown_usage_calls": 1,
+                       "estimated_spend": spend}
+                usage = bench.platform_usage(UsageApi(rows=[good, bad]), "a", "b")
+                self.assertEqual(usage, {"calls": 4, "input_tokens": 12, "output_tokens": 3,
+                                         "estimated_spend": 0.10, "unknown_usage_calls": 3})
+                self.assertAlmostEqual(bench.priced_spend(usage), 0.10 + 3 * 0.25, places=6)
+
+    def test_a_malformed_integer_follows_the_same_policy(self):
+        for field in ("calls", "input_tokens", "output_tokens", "unknown_usage_calls"):
+            with self.subTest(field=field):
+                row = {"calls": 2, "input_tokens": 7, "output_tokens": 2, "unknown_usage_calls": 0,
+                       "estimated_spend": "0.10", field: "n/a"}
+                usage = bench.platform_usage(UsageApi(rows=[row]), "a", "b")
+                calls = 1 if field == "calls" else 2
+                self.assertEqual((usage["calls"], usage["unknown_usage_calls"]), (calls, calls))
+                self.assertAlmostEqual(bench.priced_spend(usage), 0.10 + calls * 0.25, places=6)
+
     def test_the_cost_column_is_the_install_s_and_the_key_delta_is_only_evidence(self):
         row = report.Row(id="x", kind="agent", title="X")
         run.cost_row(row, {"calls": 4, "input_tokens": 150, "output_tokens": 15, "estimated_spend": 1.0,

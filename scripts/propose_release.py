@@ -762,35 +762,41 @@ class Ghcr:
         key = (repo, digest)
         if key in self._scanned:
             return self._scanned[key]
-        ref = f"{REGISTRY}/{ORG}/{repo}@{digest}"
-        run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=600)  # noqa: E731
-        if run("docker", "pull", "--quiet", ref).returncode:
-            raise ProposeError(f"{repo}: docker pull of {digest} failed")
-        out = run("docker", "image", "inspect", "--format", "{{json .Config.Labels}}", ref)
-        labels = json.loads(out.stdout or "null") or {} if out.returncode == 0 else {}
-        out = run("docker", "image", "inspect", "--format", "{{json .Config.Env}}", ref)
-        env = json.loads(out.stdout or "null") or [] if out.returncode == 0 else []
-        # Created, never started: no code from the image runs. Files are copied out as tar.
-        name = f"oaf-smoke-propose-{uuid.uuid4().hex[:12]}"
-        if run("docker", "create", "--network", "none", "--name", name, ref).returncode:
-            raise ProposeError(f"{repo}: docker create of {digest} failed")
-        try:
-            def copy_out(root: str) -> dict:
-                with subprocess.Popen(
-                    ["docker", "cp", f"{name}:{root}", "-"],
-                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                ) as p:
-                    try:
-                        return distributions_from_tar(p.stdout)
-                    finally:
-                        p.stdout.close()
-                        p.kill()
+        self._scanned[key] = scan_image(repo, digest)
+        return self._scanned[key]
 
-            dists = distributions_by_path(_lib_roots(env), copy_out)
-        finally:
-            run("docker", "rm", "--force", name)
-        self._scanned[key] = (labels, dists)
-        return labels, dists
+
+def scan_image(repo: str, digest: str) -> tuple[dict, dict]:
+    """``(labels, installed oaf-* distributions)`` of a pinned image, read from the image itself
+    with docker alone (no registry credentials beyond docker's own)."""
+    ref = f"{REGISTRY}/{ORG}/{repo}@{digest}"
+    run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=600)  # noqa: E731
+    if run("docker", "pull", "--quiet", ref).returncode:
+        raise ProposeError(f"{repo}: docker pull of {digest} failed")
+    out = run("docker", "image", "inspect", "--format", "{{json .Config.Labels}}", ref)
+    labels = json.loads(out.stdout or "null") or {} if out.returncode == 0 else {}
+    out = run("docker", "image", "inspect", "--format", "{{json .Config.Env}}", ref)
+    env = json.loads(out.stdout or "null") or [] if out.returncode == 0 else []
+    # Created, never started: no code from the image runs. Files are copied out as tar.
+    name = f"oaf-smoke-propose-{uuid.uuid4().hex[:12]}"
+    if run("docker", "create", "--network", "none", "--name", name, ref).returncode:
+        raise ProposeError(f"{repo}: docker create of {digest} failed")
+    try:
+        def copy_out(root: str) -> dict:
+            with subprocess.Popen(
+                ["docker", "cp", f"{name}:{root}", "-"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            ) as p:
+                try:
+                    return distributions_from_tar(p.stdout)
+                finally:
+                    p.stdout.close()
+                    p.kill()
+
+        dists = distributions_by_path(_lib_roots(env), copy_out)
+    finally:
+        run("docker", "rm", "--force", name)
+    return labels, dists
 
 
 def _lib_roots(env: list[str]) -> list[str]:

@@ -30,6 +30,10 @@ happens, run the full chaos on `main` again after the tag (see the last item in 
       builds, are signed by the root `platform_root_fingerprint` names, and are present whenever it
       is set; each rule's live planted control must fail. A PASS with the fingerprint unset says
       the installer installs nothing: no evidence the assistant works.
+- [ ] `image-kernels` (`scripts/check_image_kernels.py`): the oaf-kernel installed in every pinned
+      image is the one `release.yaml` declares for it, and is not older than `kernel_floor`. An
+      image whose kernel cannot be read fails. The `box` piece has no image, so the line says it
+      was not checked.
 - [ ] `compose up on the exact pins`: the smoke, including the repo slice E2E and the diagnostic run
       E2E on fresh installs, both through setup step 6 (the runner check).
 - [ ] `restore drill`: `oaf-admin restore-drill` on a throwaway install.
