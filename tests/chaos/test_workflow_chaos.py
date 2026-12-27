@@ -62,7 +62,8 @@ step with an effect outside the run (its child run).
    on the daemon (`docker ps` with the run label), every `m10_runner.boxes` row of them `gone`, and
    no box of the install without a live row;
 4. **the fault landed when the case says**: before the model's hold ended, or before the timer was
-   due; one that landed late fails the repetition, never passes it.
+   due; one that landed late never passes. The timer case reads its due time from the timer's own
+   row and makes a late repetition again, three times at most, then fails.
 """
 
 from __future__ import annotations
@@ -99,6 +100,7 @@ from workflow_checks import (  # noqa: E402
     orphan_violations,
     retry_violations,
     step_violations,
+    until_exercised,
 )
 
 # The phase 4 exit E2E's harness, loaded by path: its Platform, its workflow helpers and its
@@ -138,6 +140,7 @@ ORPHAN_BOUND_S = 60       # from the run's ended_at to no orphan (the issue's)
 READY_BOUND_S = 300       # the platform answering again after a fault
 PARTITION_S = 30
 POLL_S = 0.5
+TIMER_TRIES = 3           # attempts at one timer repetition whose fault lands late
 
 
 def pytest_generate_tests(metafunc):
@@ -568,21 +571,38 @@ def test_wf_restart_platform_while_waiting_for_approval(platform: Platform, wrep
 
 
 def test_wf_restart_platform_while_timer_due(platform: Platform, wrep: int) -> None:
-    p = platform
+    until_exercised(lambda _: _timer_attempt(platform, wrep), TIMER_TRIES)
+
+
+def _timer_due(p: Platform, run_id: str) -> float:
+    """When the run's timer is due, as a monotonic instant: the wake time its `logic.wait` stored,
+    against the database's own clock. Never later than the truth, since the clock is read first."""
+    now = time.monotonic()
+    rows = p.sql("SELECT extract(epoch FROM min(wake_at) - clock_timestamp()) FROM m09_orchestrator.waits "
+                 f"WHERE kind = 'timer' AND replace(run_id::text, '-', '') = '{_run_where(run_id)}'")
+    assert rows and rows[0][0], f"run {run_id} is waiting and has no timer"
+    return now + float(rows[0][0])
+
+
+def _timer_attempt(p: Platform, wrep: int) -> list[str]:
+    """One attempt; what it returns says the fault landed late, so the case was not exercised."""
     rep = Rep(p, "wf_restart_platform_while_timer_due", wrep)
     rep.start(workflow(p, "timer"))
-    seen = rep.wait_for("waiting on its timer", lambda r: r.get("status") == "waiting")
+    # A run seen only once it had succeeded waited too: its timer is long due, so it counts as late.
+    rep.wait_for("waiting on its timer", lambda r: r.get("status") in ("waiting", "succeeded"))
+    due = _timer_due(p, rep.run_id)
     _kill_platform(rep)
-    # The wait began before it was seen, so it is due by seen + FOR_S; a few seconds' margin for
-    # the poll that saw it.
-    due = seen + FOR_S
-    rep.violations += landed_violations("the timer was due", rep.landed_at, due - 3)
+    late = landed_violations("the timer was due", rep.landed_at, due)
     # Down past the due time, then back.
     time.sleep(max(0.0, due + 10 - time.monotonic()))
     up_at = time.monotonic()
     _up_platform(rep)
+    # A late fault is still a fault: whatever it broke fails the repetition.
     rep.judge(rep.wait_end(up_at))
+    if late:
+        rep.notes.append("not exercised, the fault landed late")
     rep.verdict()
+    return late
 
 
 # --------------------------------------------------------------------------- the artifact write (#655)

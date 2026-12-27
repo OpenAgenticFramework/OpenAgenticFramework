@@ -41,6 +41,9 @@ STEP_MS = 30_000
 #: A real model's turn, and then the run's own wait: generous, because a timeout here is a false
 #: failure of the gate and a slow answer is not a defect.
 RUN_MS = 300_000
+#: The Publish button and its reason form: ``data-testid`` in oaf-ui's
+#: ``src/screens/m08/TestsPanel.tsx`` (``PublishWithTests``).
+PUBLISH_TEST_ID = "publish-with-tests"
 
 
 def sign_in(page: Page, cfg: dict) -> None:
@@ -184,7 +187,7 @@ def build(page: Page, cfg: dict) -> dict:
     # its approval step waits for a person, so a test run of it never completes -- which is the case
     # the reason exists for. The refusal opens the reason form in place of the button; the reason
     # is kept in the audit log with the version.
-    publish = page.get_by_test_id("publish-with-tests")
+    publish = page.get_by_test_id(PUBLISH_TEST_ID)
     publish.get_by_role("button", name="Publish", exact=True).click()
     publish.get_by_label("Why publish without a passing test?").fill(
         "Phase 4 exit gate: the workflow waits on a person's approval, so a test run of it cannot "

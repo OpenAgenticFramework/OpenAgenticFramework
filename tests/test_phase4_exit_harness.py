@@ -38,6 +38,9 @@ WORKFLOW_EXIT = ROOT / "tests" / "exit" / "assistant" / "run_assistant_workflow_
 SHOW_LIST = "Show steps as a list"
 REASON = "Why publish without a passing test?"
 PUBLISH_ANYWAY = "Publish anyway"
+# The page's own value, written out here on purpose: read from the module under test, it would agree
+# with any misspelling of ``PUBLISH_TEST_ID``.
+PUBLISH_PANEL = "publish-with-tests"
 PUBLISHED_NOTICE = "This workflow is published"
 
 
@@ -105,6 +108,10 @@ class Loc:
             raise Refused(f"no region {p.outline!r}: the outline is behind {SHOW_LIST!r} (oaf-ui#170)")
         if self._last("role", "button", "Publish") and self._has("testid", "workflow-tests"):
             raise Refused("no Publish in the Tests panel: it sits with the page's actions (#643)")
+        publishing = self._last("role", "button", "Publish") or self._last("label", REASON) or self._last(
+            "role", "button", PUBLISH_ANYWAY)
+        if publishing and not self._has("testid", PUBLISH_PANEL):
+            raise Refused(f"no publish control outside data-testid={PUBLISH_PANEL!r} (TestsPanel.tsx)")
         if (self._last("label", REASON) or self._last("role", "button", PUBLISH_ANYWAY)) and not p.refused_once:
             raise Refused(f"no {REASON!r} form: Publish was not refused yet")
         if self._last("text", PUBLISHED_NOTICE) and not p.published:
@@ -195,9 +202,41 @@ class BrowserBuildTest(unittest.TestCase):
         with self.assertRaises(Refused):
             FakeExpect(page.get_by_text(PUBLISHED_NOTICE)).to_be_visible()
 
+    def test_a_misspelled_publish_test_id_fails(self) -> None:
+        misspelled = mock.patch.object(self.mod, "PUBLISH_TEST_ID", "publish-with-test")
+        with misspelled, self.assertRaises(Refused):
+            self.mod.build(self.page, CFG)
 
-NEGATED_TEST = re.compile(r"\b(?:do not|don't|never|without)\b[^.]*\btest", re.I)
-ASKS_TO_TEST_THEN_PUBLISH = re.compile(r"\btest\b[^.]*\bpublish", re.I)
+
+# What the assistant may be told about testing and publishing, clause by clause. Anything else that
+# mentions either is refused, however it is worded, so a new sentence is read by a person and added
+# here. A list of forbidden words cannot do that: it misses the next rewording.
+TEST_THEN_PUBLISH = frozenset({
+    "build it, check every expression, test it, and publish it once its test passes",
+    "Check every expression, then build it, test it and publish it",
+})
+REVIEWED = TEST_THEN_PUBLISH | {
+    "Details, so the tests can find the steps",
+    "A test's input is that same body",
+    "Yes, go ahead",
+    "Yes, the publish is approved",
+    "publish it now, using the approval I gave",
+}
+ABOUT_A_TEST = re.compile(r"test|trial|dry.?run|publish", re.I)
+
+
+def clauses(text: str) -> list[str]:
+    parts = re.split(r"[.;:!?](?=\s|$)", " ".join(text.split()))
+    return [p.strip() for p in parts if p.strip()]
+
+
+def unreviewed(text: str) -> list[str]:
+    """The clauses about testing or publishing that nobody has reviewed."""
+    return [c for c in clauses(text) if ABOUT_A_TEST.search(c) and c not in REVIEWED]
+
+
+def asks_to_test_then_publish(text: str) -> bool:
+    return any(c in TEST_THEN_PUBLISH for c in clauses(text))
 
 
 def load_workflow_exit():
@@ -219,8 +258,25 @@ class AssistantMayTestTest(unittest.TestCase):
         self.assertEqual(len(self.descriptions), 3, self.descriptions)
 
     def test_the_go_ahead_asks_for_a_test_before_the_publish(self) -> None:
-        self.assertIsNone(NEGATED_TEST.search(self.mod.GO_AHEAD), self.mod.GO_AHEAD)
-        self.assertRegex(self.mod.GO_AHEAD, ASKS_TO_TEST_THEN_PUBLISH)
+        # These two are short enough to review whole, whatever each clause is about.
+        for text in (self.mod.GO_AHEAD, self.mod.GO_AHEAD_PUBLISH):
+            self.assertEqual([c for c in clauses(text) if c not in REVIEWED], [])
+        self.assertTrue(asks_to_test_then_publish(self.mod.GO_AHEAD), self.mod.GO_AHEAD)
+
+    def test_every_way_of_forbidding_a_test_is_refused(self) -> None:
+        for said in ("No test run of your own.",
+                     "Skip the test run.",
+                     "Do not run a test of your own; publish it when its expressions check.",
+                     "Don't test it, just publish it.",
+                     "Never test it.",
+                     "Publish it without a test.",
+                     "Leave the testing to us.",
+                     "Testing is not needed: publish it straight away.",
+                     "A trial run is unnecessary.",
+                     "Build it, check every expression, and publish it."):
+            with self.subTest(said=said):
+                self.assertTrue(unreviewed(f"{self.mod.GO_AHEAD} {said}"))
+                self.assertFalse(asks_to_test_then_publish(said))
 
     def test_no_description_forbids_a_test_run(self) -> None:
         for path in self.descriptions:
@@ -228,9 +284,9 @@ class AssistantMayTestTest(unittest.TestCase):
             texts = [body, *(a["text"] for a in spec.get("answers", []))]
             for text in texts:
                 with self.subTest(path=path.name):
-                    self.assertIsNone(NEGATED_TEST.search(text), text)
+                    self.assertEqual(unreviewed(text), [])
             with self.subTest(path=path.name):
-                self.assertRegex(body, ASKS_TO_TEST_THEN_PUBLISH)
+                self.assertTrue(asks_to_test_then_publish(body), body)
 
 
 #: oaf-orchestrator ``interpreter/store.py`` ``ITEM_LIST_ENTRIES`` (OpenAgenticFramework#768): only a
