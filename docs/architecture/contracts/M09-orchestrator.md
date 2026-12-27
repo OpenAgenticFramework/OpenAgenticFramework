@@ -1075,6 +1075,16 @@ class StepAssignment(BaseModel):
     timeout_s: int                            # data.code: per invocation (default 30, at most 300, P4S-20);
                                               # otherwise per item (tool call or output), 300
     item_reference_threshold_bytes: int       # the tenant's item_reference_threshold_mb × 1,048,576
+    connection_id: str | None                 # the connection the node's own settings name; None: it names none.
+                                              # Always present, read from the published node, never from `routes`
+    routes: list[StepRoute] = []              # the box routes of `connection_id` and no other: a route of any other
+                                              # connection is refused; left off the wire when empty
+                                              # (*Amendments (2026-12-26, OpenAgenticFramework#31)*)
+
+class StepRoute(BaseModel):
+    route: str                                # <connection_id>.<template>
+    base_url: str                             # this installation's broker address of the route
+    connection_id: str
 
 class StepError(BaseModel):
     code: Literal["step.timeout", "step.process_limit", "step.code_error", "step.tool_error",
@@ -1308,7 +1318,7 @@ header. No path or body names a tenant.
 | POST | `/v1/runs/{run_id}/operations` | `beginOperation` | `{step_id, item_index, tool:{package,version,schema_version}, fencing, args_digest}` | `LedgerDecision` | `run_operation.stale_fencing`, `run_operation.intent_mismatch`, `run.ended` | run (own) |
 | PUT | `/v1/runs/{run_id}/operations/{key}` | `completeOperation` | `{fencing, outcome:{state, result?, error?}}` | `LedgerEntry` | `run_operation.not_found`, `run_operation.stale_fencing`, `run_operation.already_completed` | run (own) |
 | GET | `/v1/runs/{run_id}/operations/{key}` | `getOperation` | — | `LedgerEntry` | `run_operation.not_found` | run (own) |
-| POST | `/v1/runs/{run_id}/step-work` | `getStepWork` | `{fencing}`; header `Idempotency-Key` (a repeat returns the same assignment, P4S-18) | `StepAssignment` or 204 | `run.not_found`, `run_operation.stale_fencing`, `run.ended` | run (own) — *phase 4* |
+| POST | `/v1/runs/{run_id}/step-work` | `getStepWork` | `{fencing}`; headers `Idempotency-Key` (a repeat returns the same assignment, P4S-18) and `Step-Connection: named` (the box reads `connection_id`; *Amendments (2026-12-26, OpenAgenticFramework#31)*) | `StepAssignment` or 204 | `run.not_found`, `run_operation.stale_fencing`, `run.ended` | run (own) — *phase 4* |
 | POST | `/v1/runs/{run_id}/steps/{step_id}/result` | `reportStepResult` | `{fencing, result: StepResult}` | 204 | `run.step_not_found`, `run_operation.stale_fencing`, `run.ended`, `request.validation` | run (own) — *phase 4* |
 | POST | `/v1/pending-actions` | `createPendingAction` | `PendingActionCreate` (`confirms` with the draft `revision` required for `assistant_change`) | 201 `PendingAction` (an `assistant_change` carries the platform-rendered `change_diff`) | `pending_action.run_not_waitable`, `pending_action.deadline_invalid`, `pending_action.deadline_outcome_not_allowed`, `pending_action.kind_not_allowed`, `pending_action.changed_since_approval` (revision not current) | session, api_key, run (incl. on-behalf-of), delegation |
 | GET | `/v1/pending-actions` | `listPendingActions` | `status`, `kind`, `run_id`, `limit`, `cursor` | `Page[PendingAction]` | `request.bad_cursor` | session, api_key, delegation |
@@ -2993,7 +3003,8 @@ The assistant starts or stops a published workflow's triggers through `workflows
      without them starts exactly as before.
    - **`StepAssignment`** gains `tool` (the node's own `tool_pins` entry; `output.webhook` was null
      in this slice and has its pin since *Amendments (2026-12-25, oaf-api#17)*) and `routes: list[StepRoute]`, default empty: the box routes of **the node's
-     `connection_id`** and no other, names and broker addresses only. `StepRoute {route, base_url,
+     `connection_id`** and no other, names and broker addresses only (the assignment names that connection since
+     *Amendments (2026-12-26, OpenAgenticFramework#31)*, and the routes are checked against it). `StepRoute {route, base_url,
      connection_id}` is M9's own model (M07's `BoxRoute` imports M9, so M9 cannot name it). A node with none gets an empty
      list: no credential-free route is given in this slice, so a web tool with no connection fails
      `tool.host_not_allowed` (it fails `no_tool_pinned` today). An imported API's or MCP server's tool
@@ -3432,3 +3443,36 @@ A `tool_approval` shows the person who answers it the exact call it gates.
    this date has no pin for it: `tool` stays null and the step fails `no_tool_pinned`.
 2. **Approval** reads `approval_off` and `safe_after_untrusted` from the node, as for `tool.call`.
 3. M08 *Amendments (2026-12-25, oaf-api#17)* has the settings and what each repository adds.
+
+## Amendments (2026-12-26, OpenAgenticFramework#31)
+
+A step's routes are those of its node's connection and no other. Until now the assignment did not say which
+connection that is, so its reader could check only that the routes agreed with each other.
+
+1. **`StepAssignment.connection_id: str | None`** is the connection the node's own settings name, null when
+   it names none. It is required: every assignment states it, null included, and one without the key is
+   refused. M9 reads it from the node of the published workflow, **never from the routes**, which would then
+   always agree with it.
+2. **The check is made three times.** The kernel type refuses an assignment with a route of any other
+   connection, also when all its routes agree with each other. So M9 cannot hand such a step out, and a box
+   cannot read one. The box then compares each route's connection and name with `connection_id` again before
+   it uses any, and fails the step `step.tool_error` with `details.tool_code =
+   "broker.destination_not_bound"` before anything runs.
+3. **A step may name a connection and carry no route**: its node has no pin (a webhook step published
+   before *Amendments (2026-12-25, oaf-api#17)*), or the connection has no broker route. It reaches no address.
+4. **An upgrade under an open run.** Each side refuses a key it does not know, and a box outlives the
+   orchestrator that started it by up to its lease. So the box says what it reads:
+   - A box that reads the field sends **`Step-Connection: named`** with `getStepWork`. Without the header M9
+     answers the same step without `connection_id`, and logs that it did. That step was still checked when
+     M9 built it. The name does not start with `OAF-`, because the relay drops those headers.
+   - A box that sent the header and gets a step without `connection_id` is talking to an orchestrator from
+     before the field. It does not run the step. It asks again with the same key, as after a lost answer,
+     and gives up as it does when M9 cannot be reached.
+   - An assignment the run's frontier kept before the upgrade has no `connection_id`. When M9 answers it
+     again it reads the connection from the run's own node and checks the kept routes against it.
+5. **When it can go.** The answer without the field can be removed once no supported upgrade starts from
+   v2026.12.42 or earlier.
+6. **Rollout.** `oaf-kernel`, then `oaf-box` and `oaf-orchestrator` in one release, with the workflow image
+   from that `oaf-box`. No other service reads a `StepAssignment`.
+7. **Section 7**: `test_workflow_step_carries_its_nodes_pin_and_only_its_connections_routes` also asserts
+   the `connection_id` of each step.
