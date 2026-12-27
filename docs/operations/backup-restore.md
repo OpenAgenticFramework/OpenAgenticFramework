@@ -517,9 +517,8 @@ record them again either, because the backup says it is finished.
 Change them with `oaf-admin set-origins`, which comes with the first release after v2026.12.41.
 Check that `oaf-admin --help` lists it.
 
-**1. Set the new address in `.env`**, before step 1 of the restore, all four variables. The sign-in
-service, and the links in files and messages, read these and not the recorded origins, so the change
-needs both:
+**1. Set the new address in `.env`**, before step 1 of the restore, all four variables. The links in
+files, messages and webhooks read these and not the recorded origins, so the change needs both:
 
 ```bash
 OAF_UI_ORIGIN=https://app.example.com
