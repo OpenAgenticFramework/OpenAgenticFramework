@@ -12,8 +12,10 @@ the one that keeps it.
 """
 
 import importlib.util
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 CHECKS = Path(__file__).resolve().parent / "chaos" / "workflow_checks.py"
 _spec = importlib.util.spec_from_file_location("workflow_checks", CHECKS)
@@ -142,6 +144,79 @@ class Landed(unittest.TestCase):
     def test_a_fault_in_time_passes(self):
         self.assertEqual(wc.landed_violations("the hold ended", 9.0, 10.0), [])
         self.assertEqual(wc.landed_violations("the approval", 9.0, None), [])
+
+
+def load_chaos():
+    """tests/chaos/test_workflow_chaos.py without pytest, which CI's unit job does not install."""
+    path = CHECKS.with_name("test_workflow_chaos.py")
+    names = {"pytest": mock.MagicMock()}
+    with mock.patch.dict(sys.modules, names), mock.patch.object(sys, "path", list(sys.path)):
+        spec = importlib.util.spec_from_file_location("workflow_chaos_for_test", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module
+
+
+class Clock:
+    """`time` for the chaos module: sleeping only moves it on."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class TimerCase(unittest.TestCase):
+    """OpenAgenticFramework#30: a kill slower than the timer proved nothing, and failed the night."""
+
+    def run_case(self, kill_s: list[float], broken: list[str] | None = None, left_s: float = 25.0) -> int:
+        """The case with a platform whose kills take `kill_s` in turn and whose timer has `left_s`
+        to go when the run is first seen waiting. Returns the attempts made."""
+        mod, clock = load_chaos(), Clock()
+        attempts = []
+
+        def kill(rep) -> None:
+            attempts.append(rep)
+            clock.sleep(kill_s[len(attempts) - 1])
+            rep.landed()
+
+        def judge(rep, _run) -> None:
+            rep.violations += broken or []
+
+        platform = mock.Mock()
+        platform.sql.return_value = [[str(left_s)]]
+        with mock.patch.multiple(mod, time=clock, workflow=mock.Mock(), _kill_platform=kill, _up_platform=mock.Mock()), \
+                mock.patch.multiple(mod.Rep, start=lambda rep, _wf: setattr(rep, "run_id", RUN),
+                                    wait_for=lambda *_: clock.now, wait_end=mock.Mock(), judge=judge):
+            try:
+                mod.test_wf_restart_platform_while_timer_due(platform, 1)
+            finally:
+                self.attempts = len(attempts)
+        return self.attempts
+
+    def test_a_fault_in_time_is_made_once(self):
+        self.assertEqual(self.run_case([5.0]), 1)
+
+    def test_a_late_fault_is_made_again(self):
+        self.assertEqual(self.run_case([33.6, 5.0]), 2)
+
+    def test_the_due_time_is_the_timers_own(self):
+        # 26 s is inside the 30 s wait counted from the poll that saw it, and past the real due time.
+        self.assertEqual(self.run_case([26.0, 5.0]), 2)
+
+    def test_never_landing_in_time_fails_and_stops(self):
+        with self.assertRaisesRegex(AssertionError, "never exercised"):
+            self.run_case([33.6] * 9)
+        self.assertEqual(self.attempts, 3)
+
+    def test_a_violation_on_a_late_attempt_is_not_retried_away(self):
+        with self.assertRaisesRegex(AssertionError, "duplicate_step"):
+            self.run_case([33.6, 5.0], broken=[wc.violation("duplicate_step", "planted")])
+        self.assertEqual(self.attempts, 1)
 
 
 DIGEST = "d" * 64

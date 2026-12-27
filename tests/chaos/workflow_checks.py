@@ -12,6 +12,8 @@ Every finding is a line `CHAOS VIOLATION <kind>: <detail>`, the phase 2 suite's 
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 TERMINAL = frozenset({"succeeded", "failed", "cancelled", "timed_out"})
 LIVE_BOX = frozenset({"creating", "running"})
 
@@ -137,12 +139,28 @@ def orphan_violations(run_ids: dict[str, str], boxes: list[dict], rows: list[dic
 def landed_violations(what: str, landed_at: float | None, before: float | None) -> list[str]:
     """The fault landed at the moment the case names: before `before` (a monotonic instant, e.g.
     the timer's due time or the end of the model's hold). A fault that landed too late tested
-    nothing and fails the repetition rather than passing it."""
+    nothing and is never a pass: it fails the repetition, or `until_exercised` runs it again."""
     if landed_at is None:
         return [violation("not_in_flight", f"the fault never reported landing ({what})")]
     if before is not None and landed_at > before:
         return [violation("not_in_flight", f"the fault landed {landed_at - before:.1f} s after {what}")]
     return []
+
+
+def until_exercised(attempt: Callable[[int], list[str]], tries: int) -> None:
+    """One repetition whose fault can land too late on a busy host, run until it lands in time.
+
+    `attempt(n)` runs it once, raises on any violation of the platform's, and returns
+    `landed_violations`: empty when the scenario was exercised. A late one proved nothing, so it is
+    neither a pass nor a failure and is made again, `tries` times at most. When none landed in time
+    the repetition fails, because the scenario was never tested."""
+    late: list[str] = []
+    for n in range(1, tries + 1):
+        late = attempt(n)
+        if not late:
+            return
+        print(f"wf-chaos: attempt {n} of {tries} proved nothing: {'; '.join(late)}", flush=True)
+    raise AssertionError("\n".join([*late, f"never exercised: the fault landed late in all {tries} attempts"]))
 
 
 def _hex(ident: object) -> str:
