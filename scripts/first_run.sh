@@ -106,6 +106,16 @@
 #                                   with this run's settings and the one command that tears it down.
 #                                   OAF_API_PORT and OAF_UI_PORT, when set, are used rather than
 #                                   picked, so a tunnel can name them. Never in CI.
+#                                   The `first_run` suite also removes what only its check needed:
+#                                   the stub provider, its egress allowlist entry and the two stub
+#                                   containers, so the person starts with no provider. The other
+#                                   suites keep theirs: later checks use them.
+#           OAF_FIRSTRUN_PUBLIC_HOST  the address people will browse to from another machine: an IPv4
+#                                   address of this host, or a name that also resolves here (default:
+#                                   unset, `localhost`). The setup link, the allowed origin, the api
+#                                   address the UI calls and the refresh cookie all follow it, as the
+#                                   four settings of docs/operations/install.md do. Plain http, so
+#                                   for a network you trust; the browser test runs at that address.
 #
 # The setup link is a bearer value. It goes from first-boot's log, through
 # scripts/first_run_link.py, straight into the browser container's stdin: never into a file, a
@@ -133,6 +143,28 @@ killed_note() {
 }
 
 fail() { echo "FAIL: $*"; exit 1; }
+
+# pull_image <image> <budget in seconds>: `docker pull`, tried again after a growing pause, so a name
+# server that is away for a moment does not end the run (#48). The budget bounds all the attempts
+# and pauses together. PULL_ATTEMPTS bounds a refusal that will not change (about two minutes).
+PULL_ATTEMPTS=8
+pull_image() {
+  local image="$1" left="$2" attempt=0 pause=2 start out
+  while :; do
+    attempt=$((attempt + 1))
+    start=$SECONDS
+    out=$("$TO" "$left" docker pull -q "$image" 2>&1) && return 0
+    printf '%s\n' "$out" | tail -3
+    left=$((left - (SECONDS - start) - pause))
+    if [ "$attempt" -ge "$PULL_ATTEMPTS" ] || [ "$left" -le 0 ]; then
+      echo "first-run: gave up pulling $image after $attempt attempt(s)"
+      return 1
+    fi
+    echo "first-run: pulling $image failed on attempt $attempt; trying again in ${pause}s"
+    sleep "$pause"
+    [ "$pause" -ge 32 ] || pause=$((pause * 2))
+  done
+}
 
 write_teardown() {
   # Written EARLY -- as soon as the project name exists, before anything is brought up.
@@ -383,6 +415,13 @@ logs_safe() {
   done
 }
 
+# Lower case only: a browser lower-cases the host in the Origin it sends, and the api compares it.
+PUBLIC_HOST="${OAF_FIRSTRUN_PUBLIC_HOST:-}"
+case "$PUBLIC_HOST" in
+  *[!abcdefghijklmnopqrstuvwxyz0123456789.-]* | [.-]* | *[.-] | 0.0.0.0)
+    fail "OAF_FIRSTRUN_PUBLIC_HOST is an IPv4 address or a lower-case host name, with no scheme, port or path, not '$PUBLIC_HOST'" ;;
+esac
+
 KEEP="${OAF_FIRSTRUN_KEEP:-0}"
 case "$KEEP" in 0|1) ;; *) fail "OAF_FIRSTRUN_KEEP is 0 or 1, not '$KEEP'" ;; esac
 [ "$KEEP" = 1 ] && [ -n "${CI:-}" ] && fail "OAF_FIRSTRUN_KEEP=1 is for a by-hand run, never CI"
@@ -587,7 +626,7 @@ sys.path.insert(0, "scripts")
 from gen_compose import load
 print(load("release.yaml")["pieces"]["engines-minimal"]["image"])
 ') || fail "the release's engine image (it carries oaf-box's build tool)"
-  "$TO" 600 docker pull -q "$sign_image" >/dev/null || fail "pulling the engine image to sign with"
+  pull_image "$sign_image" 600 || fail "pulling the engine image to sign with"
   # As this host's user, so the run can remove what it wrote; no network, nothing writable but the
   # output directory and a private /tmp.
   fp=$("$TO" 300 docker run --rm --network none --read-only --cap-drop ALL \
@@ -776,6 +815,14 @@ print(*(s.getsockname()[1] for s in (a, b, c, d, e, f)))
     [ -n "$want_ui" ] && OAF_UI_PORT=$want_ui
   fi
   export OAF_API_PORT OAF_UI_PORT OAF_FIRSTRUN_STUB_PORT OAF_SLICE_STUB_PORT OAF_DIAG_SINK_PORT OAF_SMTP_PORT
+  # Here, because the addresses carry the ports, which a retry picks again. Unset, the compose
+  # file's own localhost defaults apply (#181).
+  if [ -n "${PUBLIC_HOST:-}" ]; then
+    export OAF_UI_ORIGIN="http://${PUBLIC_HOST}:${OAF_UI_PORT}"
+    export OAF_ALLOWED_ORIGINS="[\"$OAF_UI_ORIGIN\"]"
+    export OAF_API_BASE_URL="http://${PUBLIC_HOST}:${OAF_API_PORT}"
+    export OAF_API_PUBLIC_ORIGIN="$OAF_API_BASE_URL"
+  fi
 }
 # Publish where a clean install does: compose's own default, the wildcard address (glue#756). The
 # isolation check (setup step 6) probes the host at the runner's gateway on the UI port (#726), and a
@@ -904,7 +951,7 @@ fi
 
 # The browser image is large (about 2 GB); pulled up front under its own bound, so a slow first
 # pull is reported as itself and does not eat the browser test's time.
-"$TO" 900 docker pull -q "$PLAYWRIGHT_IMAGE" >/dev/null || fail "pulling $PLAYWRIGHT_IMAGE"
+pull_image "$PLAYWRIGHT_IMAGE" 900 || fail "pulling $PLAYWRIGHT_IMAGE"
 
 # --- up -------------------------------------------------------------------------------------
 # `-d` deliberately (#262). This loop answers "did the stack get created, or did this host take the
@@ -932,7 +979,7 @@ while :; do
   logs_safe | tail -100
   fail "docker compose up (attempt $attempt)"
 done
-UI_URL="http://localhost:${OAF_UI_PORT}"
+UI_URL="http://${PUBLIC_HOST:-localhost}:${OAF_UI_PORT}"
 # `migrate-api` has finished (every service after it waits on it): its platform install lines,
 # one per package (OpenAgenticFramework#403). With the per-run root both packages must have been
 # verified and stored; with the release's all-zeros root, nothing.
@@ -944,7 +991,7 @@ if [ "$PLATFORM_ROOT_MODE" = dev ]; then
       || { logs_safe | tail -60; fail "migrate-api did not install $pkg from the per-run platform root"; }
   done
 fi
-API_URL="http://localhost:${OAF_API_PORT}"
+API_URL="http://${PUBLIC_HOST:-localhost}:${OAF_API_PORT}"
 STUB_URL="http://${STUB_ADDR}:${OAF_FIRSTRUN_STUB_PORT}"
 LLM_URL="http://${STUB_ADDR}:${OAF_SLICE_STUB_PORT}"
 SINK_URL="http://${STUB_ADDR}:${OAF_DIAG_SINK_PORT}"
@@ -1023,6 +1070,13 @@ if [ "$KEEP" = 1 ]; then
              OAF_RUNNER_ADDRESS OAF_BROKER_ADDRESS OAF_BIND_ADDR; do
       printf 'export %s=%q\n' "$v" "${!v:-}"
     done
+    # Without these a later compose command would put the services back on localhost. Single quotes,
+    # not %q: the readers of this file only strip quotes, and the values hold none of their own.
+    if [ -n "$PUBLIC_HOST" ]; then
+      for v in OAF_UI_ORIGIN OAF_ALLOWED_ORIGINS OAF_API_BASE_URL OAF_API_PUBLIC_ORIGIN; do
+        printf "export %s='%s'\n" "$v" "${!v}"
+      done
+    fi
   } > "$KEEP_DIR/stack.env"
   # The compose file arguments of this stack, one per line, for a later check that needs `docker
   # compose` over the same overlays (tests/exit/phase4.sh's exit lines on a kept install).
@@ -1104,8 +1158,8 @@ SECRETS_ENV="$SECRETS_DIR/browser.env"
 
 # --- the browser ----------------------------------------------------------------------------
 # The same read again, piped straight into the test's stdin. `--network host` so the browser
-# reaches the UI and API at 127.0.0.1 (they are published on every address, loopback included), at
-# the origin the API allows.
+# reaches the UI and API at 127.0.0.1, or at OAF_FIRSTRUN_PUBLIC_HOST (they are published on every
+# address, loopback included), at the origin the API allows.
 #
 # On the host's network Chromium also sees every interface Docker adds or removes for other installs,
 # and drops the requests it has waiting with ERR_NETWORK_CHANGED: the page stays blank, or a call
@@ -1141,6 +1195,13 @@ if [ "$rc" -ne 0 ]; then
   echo "--- logs (redacted)"; logs_safe | tail -150
   killed_note "$rc"
   fail "$TEST_NAME (exit $rc)"
+fi
+if [ "$KEEP" = 1 ] && [ "$SUITE" = first_run ]; then
+  # The browser test has removed its provider and allowlist entry (#28); these served only them.
+  dc rm -sfv provider-stub mail-catcher >/dev/null 2>&1 \
+    && docker network rm "${PROJECT}_provider-stub" >/dev/null 2>&1 \
+    || echo "WARN: could not remove the check's stub containers and their network; teardown.sh will" >&2
+  echo "first-run: open it at $UI_URL"
 fi
 echo "first-run: PASS $TEST_NAME"
 

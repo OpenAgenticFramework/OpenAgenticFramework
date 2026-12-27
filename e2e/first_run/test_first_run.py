@@ -22,7 +22,9 @@ A real browser then does what the person following the printed link does, agains
           proves it reaches neither the database, this host nor another box. Setup cannot finish
           until it passes, so the stack's runner must pass it: Docker access through the socket's
           group, and the check image `pull-runner-check` put in the engine;
-  finish  and land on Home, signed in, in the workspace just named.
+  finish  and land on Home, signed in, in the workspace just named;
+  keep    only for an install kept for a person (`OAF_FIRSTRUN_KEEP=1`): remove the stub provider and
+          its allowlist entry, and see Home ask for a provider.
 
 Nothing is edited by hand and nothing is skipped: every environment value below is set by the
 script, and a missing one fails the test rather than skipping it.
@@ -58,6 +60,7 @@ ADMIN = {
     "password": "a long enough first password for CI",
     "workspace": "First Run Workspace",
 }
+STUB_PROVIDER = "First-run provider stub"
 PASSPHRASE = "a long backup passphrase for the first run"
 
 
@@ -209,6 +212,8 @@ class FirstRun(unittest.TestCase):
                 expect.set_options(timeout=STEP_TIMEOUT_MS)
                 page.on("request", self._watch_bearer)
                 self._drive(page)
+                if os.environ.get("OAF_FIRSTRUN_KEEP_DIR"):
+                    self._hand_over(page)
             finally:
                 browser.close()
 
@@ -216,6 +221,34 @@ class FirstRun(unittest.TestCase):
         status, body = self._api("GET", "/v1/setup")
         self.assertEqual(status, 200, f"GET /v1/setup: {status} {self._code(body)}")
         self.assertIs(body.get("open"), False, f"setup is still open after finish: {body}")
+
+    def _hand_over(self, page: Page) -> None:
+        """Remove what this check created and the person did not ask for: the stub provider and the
+        allowlist entry that admits it (OpenAgenticFramework#28). Home must then offer the form for a
+        first provider. The admin and the workspace stay: they are the sign-in handed over."""
+        with self.step(page, "kept install: remove the check's stub provider"):
+            status, body = self._api("GET", "/v1/providers?limit=100")
+            self.assertEqual(status, 200, f"GET /v1/providers: {status} {self._code(body)}")
+            for provider in body["items"]:
+                if provider["name"] == STUB_PROVIDER:
+                    status, gone = self._api("DELETE", f"/v1/providers/{provider['id']}")
+                    self.assertEqual(status, 204, f"DELETE the stub provider: {status} {self._code(gone)}")
+            status, body = self._api("GET", "/v1/providers?limit=100")
+            self.assertEqual(status, 200, f"GET /v1/providers: {status} {self._code(body)}")
+            self.assertEqual([p["name"] for p in body["items"]], [], "the kept install still has a provider")
+
+        with self.step(page, "kept install: remove the stub's egress allowlist entry"):
+            path = "/v1/operator/egress-allowlist"
+            status, body = self._api("GET", path)
+            self.assertEqual(status, 200, f"GET {path}: {status} {self._code(body)}")
+            others = [e for e in body["entries"]
+                      if (e.get("target"), e.get("port")) != (self.stub_host, self.stub_port)]
+            status, body = self._api("PUT", path, {"entries": others})
+            self.assertEqual(status, 200, f"PUT {path}: {status} {self._code(body)}")
+
+        with self.step(page, "kept install: Home asks for a provider"):
+            page.reload()
+            expect(page.get_by_role("heading", name="Add a provider")).to_be_visible()
 
     def _drive(self, page: Page) -> None:
         page.on("requestfailed", self._watch_failure)
@@ -281,7 +314,7 @@ class FirstRun(unittest.TestCase):
             self.assertEqual(body.get("entries"), [entry], "the allowlist does not read back as written")
 
         with self.step(page, "step 4: connect the provider and pass its live test"):
-            page.get_by_label("Name").fill("First-run provider stub")
+            page.get_by_label("Name").fill(STUB_PROVIDER)
             page.get_by_label("Address").fill(self.stub)
             expect(page.get_by_text("This provider needs no key.")).to_be_visible()
             page.get_by_role("button", name="Connect and test").click()

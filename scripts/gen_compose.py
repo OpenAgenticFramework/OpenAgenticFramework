@@ -505,6 +505,9 @@ def check_kernel_floor(manifest: dict) -> None:
     and starts, and disagrees with the others at run time; the floor turns that into a refusal here,
     so the drift check fails before anything is brought up. Library pieces count too: the engine
     image installs them. Pieces with ``kernel: none`` have no kernel dependency and are not counted.
+
+    This compares what the manifest **declares**: the generator runs where there is no docker and no
+    network. The release gate compares the kernel each image installs (``check_image_kernels.py``).
     """
     floor = manifest.get("kernel_floor")
     if floor is None:

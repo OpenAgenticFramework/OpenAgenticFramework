@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sys
@@ -302,12 +303,23 @@ def platform_usage(api: Api, since: str, until: str) -> dict:
     rows = page.get("items", [])
     out = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "estimated_spend": 0.0, "unknown_usage_calls": 0}
     for r in rows:
-        for k in ("calls", "input_tokens", "output_tokens", "unknown_usage_calls"):
-            out[k] += int(r.get(k) or 0)
-        try:
-            out["estimated_spend"] += float(r.get("estimated_spend") or 0)
-        except (TypeError, ValueError):
-            pass
+        # One policy for every field: a malformed value never ends the bench and never reads as free.
+        # The fields that can be read still count, and all of the row's calls (at least one) count
+        # as unpriced, so `priced_spend` charges them.
+        row, malformed = {}, False
+        for k in out:
+            try:
+                row[k] = type(out[k])(r.get(k) or 0)
+                ok = math.isfinite(row[k])  # a NaN spend would make every cap comparison false
+            except (TypeError, ValueError, OverflowError):
+                ok = False
+            if not ok:
+                row[k], malformed = 0, True
+        if malformed:
+            row["calls"] = max(row["calls"], 1)
+            row["unknown_usage_calls"] = max(row["unknown_usage_calls"], row["calls"])
+        for k in out:
+            out[k] += row[k]
     return out
 
 
