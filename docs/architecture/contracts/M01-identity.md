@@ -1031,6 +1031,8 @@ pattern, ruling R10):
 | `identity.api_key.role_changed` | `{api_key_id, from_role, to_role}` |
 | `identity.api_key.revoked` | `{api_key_id}` (M12 drops its limit cache) |
 | `identity.session.revoked` | `{user_id, scope: "logout" \| "everywhere" \| "password_reset"}` |
+| `identity.delegation.revoked` | `{acting_tenant_id}`, in the tenant the delegation reaches |
+| `identity.tenant_credentials.revoked` | `{}`, in the tenant whose credentials all ended |
 | `identity.broker_token.revoked` | `{run_id}` (the broker drops its cache entry, ADR 0019 point 7) |
 
 **Consumed:**

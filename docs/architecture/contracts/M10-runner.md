@@ -124,7 +124,8 @@ listener (ADR 0020 point 1).
   way. M10's `BoxStateReporter` and `ClaimCheck` are local callable aliases until oaf-kernel#20 lands (ruled
   2026-11-03 (run-ahead), oaf-kernel#20, oaf-kernel#21).
 - `RunnerCheck(ok: bool, problems: list[RunnerProblem])` — each problem a code and a plain message
-  ("Docker socket not reachable"). **The codes** (amended 2026-11-03, P2-G21) are exactly the ten below,
+  ("Docker socket not reachable"). **The codes** (amended 2026-11-03, P2-G21) are exactly the eleven below
+  (`isolation_not_checked` added 2026-12-26: the runner could not run a check, which is not a breach),
   `RunnerProblemCode` in the kernel, with message keys `runner.problem.<code>` in both catalogues:
 
   | Code | `en` | `es` |
@@ -139,6 +140,7 @@ listener (ADR 0020 point 1).
   | `box_reached_other_box` | A test box reached another box. | Un contenedor de prueba alcanzó otro contenedor. |
   | `broker_unreachable` | A test box could not reach the credential broker. | Un contenedor de prueba no pudo contactar al intermediario de credenciales. |
   | `box_privileged` | A test box ran with more privileges than allowed. | Un contenedor de prueba se ejecutó con más privilegios de los permitidos. |
+  | `isolation_not_checked` | The runner could not check whether test boxes are isolated from a platform address. Set OAF_RUNNER_CHECK_HOST_PORTS to a port that listens on this host, or check the platform addresses in the runner's settings. | El runner no pudo comprobar si los contenedores de prueba están aislados de una dirección de la plataforma. Indica en OAF_RUNNER_CHECK_HOST_PORTS un puerto que escuche en este equipo, o revisa las direcciones de la plataforma en la configuración del runner. |
 
 ### Boxes
 

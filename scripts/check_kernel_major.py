@@ -49,6 +49,9 @@ TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 #: every agent on an Ollama provider failed ``engine_spec_invalid`` at its claim.
 SHARED_CONTRACTS = {
     "src/oaf_kernel/contracts/m04_providers.py": ("api", "runner", "orchestrator"),
+    # OpenAgenticFramework#31: a workflow box refuses every step of an orchestrator whose
+    # StepAssignment does not name the connection.
+    "src/oaf_kernel/contracts/m09_orchestrator.py": ("orchestrator", "box-workflow"),
 }
 
 

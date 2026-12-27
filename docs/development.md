@@ -99,7 +99,7 @@ Every setting has a default in `compose.yaml` and can be overridden from the she
 | `OAF_PUBLIC_DOMAIN`, `OAF_HTTP_PORT`, `OAF_HTTPS_PORT` | unset, `80`, `443` | The bundled HTTPS front door (`--profile tls`): the name it serves and the two ports it publishes |
 | `OAF_API_BASE_URL` | `http://localhost:$OAF_API_PORT` | Where the browser finds the API (written into `config.json`) |
 | `OAF_ALLOWED_ORIGINS` | `["http://localhost:$OAF_UI_PORT"]` | CORS origins the API accepts. A JSON array, never `*` |
-| `OAF_API_PUBLIC_ORIGIN` | `http://localhost:$OAF_API_PORT` | The API's public address, read by the API and the sign-in service for the refresh cookie's name and `Secure` flag. Set it with `OAF_API_BASE_URL` when the API is not on localhost |
+| `OAF_API_PUBLIC_ORIGIN` | `http://localhost:$OAF_API_PORT` | The API's public address, read by the API for the refresh cookie's name and `Secure` flag. The sign-in service reads it only until setup has recorded an address. Set it with `OAF_API_BASE_URL` when the API is not on localhost |
 | `OAF_UI_ORIGIN` | `http://localhost:$OAF_UI_PORT` | The address first boot prints the setup link under. Set it with `OAF_ALLOWED_ORIGINS` when the UI is not on localhost |
 | `OAF_INTERNAL_SUBNET`, `OAF_EDGE_SUBNET` | `172.28.0.0/24`, `172.28.1.0/24` | The two compose networks' subnets. Change them only if they collide with a Docker network already on the host, and keep both inside `172.28.0.0/16`, or the runner refuses to start |
 | `OAF_INTERNAL_IP_RANGE` | `172.28.0.128/25` | The part of `internal` Docker may hand out to the other services: the upper half, so a container that starts first can never take the runner's or the broker's fixed address. Move it with `OAF_INTERNAL_SUBNET`, and keep both fixed addresses outside it |

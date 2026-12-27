@@ -3007,9 +3007,10 @@ class SharedContractTexts(unittest.TestCase):
     the keyless provider route and the orchestrator on one without.
 
     The history: c1 (v0.1.0) adds the contract, c2 changes an unrelated file, c3 changes the
-    contract."""
+    contract. c4 adds the step contract and c5 changes it."""
 
     PATH = "src/oaf_kernel/contracts/m04_providers.py"
+    STEPS = "src/oaf_kernel/contracts/m09_orchestrator.py"
 
     @classmethod
     def setUpClass(cls):
@@ -3019,7 +3020,8 @@ class SharedContractTexts(unittest.TestCase):
         _git(cls.repo, "init", "-q", "-b", "main")
         cls.c = {}
         for i, (name, text) in enumerate(
-            [(cls.PATH, "v1"), ("README", "other"), (cls.PATH, "v2")], start=1
+            [(cls.PATH, "v1"), ("README", "other"), (cls.PATH, "v2"),
+             (cls.STEPS, "v1"), (cls.STEPS, "v2")], start=1
         ):
             (cls.repo / name).write_text(text)
             _git(cls.repo, "add", name)
@@ -3063,6 +3065,17 @@ class SharedContractTexts(unittest.TestCase):
         _git(empty, "tag", "v0.1.0")
         failures = kmaj.verify(self._m(api="0.1.0", runner="0.1.0"), empty)
         self.assertEqual(failures, [f"no kernel of api, runner has {self.PATH}; update SHARED_CONTRACTS"])
+
+    def test_the_workflow_box_and_the_orchestrator_share_the_step_contract(self):
+        """OpenAgenticFramework#31: a new workflow box refuses every step of an older orchestrator."""
+        old, new = f"0.1.0+{self.c[4]}", f"0.1.0+{self.c[5]}"
+        for orchestrator, box in ((old, new), (new, old)):
+            m = self._m(**{"api": new, "orchestrator": orchestrator, "box-workflow": box})
+            failures = kmaj.verify(m, self.repo)
+            self.assertEqual(len(failures), 1, failures)
+            self.assertIn(f"exchange {self.STEPS} were built against different texts", failures[0])
+        m = self._m(**{"api": new, "orchestrator": new, "box-workflow": new})
+        self.assertEqual(kmaj.verify(m, self.repo), [])
 
     def test_one_piece_alone_is_not_compared(self):
         self.assertEqual(kmaj.verify(self._m(api=f"0.1.0+{self.c[3]}"), self.repo), [])
