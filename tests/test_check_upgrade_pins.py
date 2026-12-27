@@ -382,7 +382,8 @@ class TheGateRun(unittest.TestCase):
             shutil.copy(SCRIPTS / name, scripts / name)
         shutil.copy(ROOT / "engines.json", self.root / "engines.json")  # read beside the manifest
         (scripts / "gate_admin.py").write_text(FAKE_GATE_ADMIN)
-        (scripts / "check_kernel_major.py").write_text("")
+        for name in ("check_kernel_major.py", "check_image_kernels.py"):
+            (scripts / name).write_text("")
         for name in ("check_compose_drift.sh", "check_platform_packages.sh", "smoke.sh", "first_run.sh"):
             (scripts / name).write_text("#!/bin/sh\nexit 0\n")
             (scripts / name).chmod(0o755)
