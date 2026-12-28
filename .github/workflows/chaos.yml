@@ -1,4 +1,6 @@
 name: Chaos
+# The weekly run is told apart by this title: a release's run cancels it (preempt-nightly).
+run-name: ${{ inputs.weekly && 'Chaos (weekly)' || 'Chaos' }}
 
 # Phase 2 Task 3c (OpenAgenticFramework#72), exit check E5: kill the orchestrator, a box, the
 # database link and the whole platform mid-run, on the release's whole compose set, and require a
@@ -20,11 +22,15 @@ name: Chaos
 # the workflow box mid `output.artifact` write and need the image first_run.sh builds for the
 # per-run root; its other box cases skip until a workflow box image is published (oaf-box#35).
 on:
-  schedule:
-    # Weekly, on Monday. Started by hand any time, for a result on a newer main.
-    - cron: "17 2 * * 1"
+  # No `schedule`: GitHub started this one 6 to 19 hours late. A timer outside GitHub dispatches it
+  # with `weekly=true`, Monday 03:00 Pacific. Dispatch it by hand any time, without `weekly`.
   workflow_dispatch:
     inputs:
+      weekly:
+        description: "Set by the weekly timer only: a failure is reported on the ci-nightly issue, and a release's run may cancel this one"
+        required: false
+        default: false
+        type: boolean
       repeat:
         description: "Repetitions per scenario (the plan's is 10)"
         required: false
@@ -45,16 +51,16 @@ permissions:
   contents: read
 
 jobs:
-  # A release waits for this workflow, and the scheduled run on main (nightly until 2026-12-28, now
+  # A release waits for this workflow, and the timed run on main (nightly until 2026-12-28, now
   # weekly) held the chaos lane for about 2.5 hours. On 2026-12-10 one held it while a release's
   # 3-repetition run sat queued behind it, and it was cancelled by hand. Any run that is not the
-  # scheduled one cancels a scheduled run that is queued or running, before its own heavy jobs join
-  # the lanes. The scheduled run is the same suite on main and does not run again for a week, so
+  # weekly one cancels a weekly run that is queued or running, before its own heavy jobs join
+  # the lanes. The weekly run is the same suite on main and does not run again for a week, so
   # start it again by hand after the release; the release is waiting now. If this job fails, the run
   # still goes ahead and simply waits its turn, as it did before.
   preempt-nightly:
     name: Cancel a nightly chaos run
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ !inputs.weekly }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -67,9 +73,9 @@ jobs:
         SELF: ${{ github.run_id }}
       run: |
         set -euo pipefail
-        ids=$(gh run list --workflow chaos.yml --event schedule --limit 20 \
-                --json databaseId,status \
-                --jq ".[] | select(.status != \"completed\" and (.databaseId|tostring) != \"$SELF\") | .databaseId")
+        ids=$(gh run list --workflow chaos.yml --event workflow_dispatch --limit 20 \
+                --json databaseId,status,displayTitle \
+                --jq ".[] | select(.displayTitle == \"Chaos (weekly)\" and .status != \"completed\" and (.databaseId|tostring) != \"$SELF\") | .databaseId")
         if [ -z "$ids" ]; then echo "No nightly chaos run to cancel."; exit 0; fi
         for id in $ids; do
           echo "Cancelling nightly chaos run $id"
@@ -396,7 +402,7 @@ jobs:
   report-nightly:
     name: Report a nightly failure
     needs: [chaos, workflow-chaos]
-    if: ${{ failure() && github.event_name == 'schedule' }}
+    if: ${{ failure() && inputs.weekly }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
