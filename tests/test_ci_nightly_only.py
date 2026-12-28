@@ -81,7 +81,7 @@ class NightlyOnly(unittest.TestCase):
     def test_chaos_reports_its_nightly_failure(self):
         blocks = job_blocks(CHAOS.read_text())
         self.assertIn("report-nightly", blocks)
-        self.assertIn("failure() && github.event_name == 'schedule'", _if(blocks["report-nightly"]))
+        self.assertIn("failure() && inputs.weekly", _if(blocks["report-nightly"]))
         self.assertIn("needs: [chaos, workflow-chaos]", "\n".join(blocks["report-nightly"]))
 
 

@@ -529,13 +529,18 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
     def test_a_release_chaos_run_cancels_the_nightly_first(self):
         """The nightly holds the chaos lane for about 2.5 hours; on 2026-12-10 a release's chaos
         run sat behind one until it was cancelled by hand. Every run that is not the nightly cancels
-        it before its own heavy job queues: the chaos job needs that job, the job never runs on a
-        schedule, and it may cancel runs (actions: write)."""
-        blocks = job_blocks((WORKFLOWS / "chaos.yml").read_text(encoding="utf-8"))
+        it before its own heavy job queues: the chaos job needs that job, the job never runs in the
+        weekly run, and it may cancel runs (actions: write). The weekly run is a dispatch like any
+        other, so the title that `run-name` gives it is the one the cancel step must look for."""
+        text = (WORKFLOWS / "chaos.yml").read_text(encoding="utf-8")
+        self.assertIn("\nrun-name: ${{ inputs.weekly && 'Chaos (weekly)' || 'Chaos' }}\n", text)
+        blocks = job_blocks(text)
         pre = blocks["preempt-nightly"]
-        self.assertIn("    if: ${{ github.event_name != 'schedule' }}", pre)
+        self.assertIn("    if: ${{ !inputs.weekly }}", pre)
         self.assertIn("      actions: write", pre)
-        self.assertTrue(any("--event schedule" in line for line in pre))
+        self.assertTrue(any('.displayTitle == \\"Chaos (weekly)\\" and' in line for line in pre))
+        self.assertTrue(any("--event workflow_dispatch" in line for line in pre))
+        self.assertTrue(any("--json databaseId,status,displayTitle" in line for line in pre))
         for job in ("chaos", "workflow-chaos"):
             self.assertIn("    needs: preempt-nightly", blocks[job])
             self.assertTrue(any(line.startswith("    if: ${{ !cancelled()") for line in blocks[job]),

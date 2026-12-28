@@ -22,7 +22,7 @@ must print `PASS`; `NOT RUN` fails the gate like `FAIL`.
 
 When the release also needs the chaos suite (below), start both at once. They are in separate lanes
 on the runner host and run side by side, so the wait is the longer of the two, not their sum. A
-chaos run on the release branch cancels a nightly chaos run that is queued or running; when that
+chaos run on the release branch cancels a weekly chaos run that is queued or running; when that
 happens, run the full chaos on `main` again after the tag (see the last item in this section).
 
 - [ ] `platform-packages` (`scripts/check_platform_packages.sh`, OpenAgenticFramework#731): the
@@ -69,9 +69,10 @@ happens, run the full chaos on `main` again after the tag (see the last item in 
       control is caught, and every scenario and workflow case passes every repetition -- a defined
       end, no effect made twice, no orphan box. A release that moves only the api or the ui for
       other modules (accounts, workspaces, email, screens) skips this step and says so in its notes.
-- [ ] **The latest full chaos run on `main` is green.** The nightly run (schedule in `chaos.yml`)
-      keeps the full count, 10 repetitions per scenario and 20 per workflow case. A failing run
-      blocks the tag until it is understood and fixed, or a rerun passes.
+- [ ] **The latest full chaos run on `main` is green.** The weekly run (Monday, `weekly=true`)
+      keeps the full count, 10 repetitions per scenario and 20 per workflow case. It can be up to a
+      week old; `gh workflow run chaos.yml --ref main` starts a new one. A failing run blocks the
+      tag until it is understood and fixed, or a rerun passes.
 
 ## On a copy of the AInvirion install
 

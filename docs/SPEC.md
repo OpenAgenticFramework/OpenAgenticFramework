@@ -238,7 +238,7 @@ one host's slice, P2-12; profile `app-runtime` writes `compose.app-runtime.yaml`
 | `licences-reusable.yml` (`on: workflow_call`) | dependencies against `scripts/licences/allowlist.txt`; called by `oaf-api` (P1-35), `oaf-runner` (P1-36) and later repositories | P1-37 |
 | `first-run` (self-hosted) | fresh clone, `docker compose up`, `test_clean_install_reaches_home_through_setup_with_no_hand_edits`; required check | P1-46 |
 | `propose-release.yml` (`workflow_dispatch`, main only, in the `release-proposal` environment restricted to main) | opens the `release.yaml` bump PR, digests only | P1-45 |
-| `chaos.yml` (nightly and before a release) | the chaos suites | P2-3c, P4-11 |
+| `chaos.yml` (weekly and before a release) | the chaos suites | P2-3c, P4-11 |
 | `sdk-scenario.yml` | both SDKs run `tests/sdk-scenario/scenario.md` against a live install | P5-3c |
 | `app-runtime.yml` | signed bundle runs on a second host with the builder blocked | P5-7d |
 | `mcp-agent.yml` | a scripted MCP client drives the platform | P5-12 |
