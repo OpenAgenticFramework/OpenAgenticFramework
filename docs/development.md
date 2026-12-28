@@ -356,8 +356,8 @@ heavy job waits in one of two serialising lanes, so at most two compose installs
 repository run on the runner host at a time: `glue-heavy-chaos` holds the two chaos jobs and nothing
 else, and `glue-heavy-long` holds the first run, both E2E slices, the release gate, the topology
 gate, the upgrade check, the assistant bench and the release proposal. A release's gate and its
-chaos run therefore run side by side. A chaos run started any way but the schedule first cancels a
-queued or running nightly chaos run, so a release never waits behind it. When a pull request
+chaos run therefore run side by side. Any chaos run but the weekly one first cancels a
+queued or running weekly chaos run, so a release never waits behind it. When a pull request
 closes, `Reap closed pull requests` cancels its unfinished runs so a merged branch stops holding a
 place in either lane. The shape is asserted in `tests/test_heavy_job_serialisation.py`, over every
 workflow file, so a new heavy job added without a lane fails the unit suite.

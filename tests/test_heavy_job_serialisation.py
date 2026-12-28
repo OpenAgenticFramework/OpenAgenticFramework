@@ -539,6 +539,8 @@ class EveryHeavyJobIsInTheLane(unittest.TestCase):
         self.assertIn("    if: ${{ !inputs.weekly }}", pre)
         self.assertIn("      actions: write", pre)
         self.assertTrue(any('.displayTitle == \\"Chaos (weekly)\\" and' in line for line in pre))
+        self.assertTrue(any("--event workflow_dispatch" in line for line in pre))
+        self.assertTrue(any("--json databaseId,status,displayTitle" in line for line in pre))
         for job in ("chaos", "workflow-chaos"):
             self.assertIn("    needs: preempt-nightly", blocks[job])
             self.assertTrue(any(line.startswith("    if: ${{ !cancelled()") for line in blocks[job]),
