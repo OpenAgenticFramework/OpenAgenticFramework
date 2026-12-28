@@ -2,7 +2,7 @@ name: Chaos
 
 # Phase 2 Task 3c (OpenAgenticFramework#72), exit check E5: kill the orchestrator, a box, the
 # database link and the whole platform mid-run, on the release's whole compose set, and require a
-# defined end, no step run twice and no orphan box after each (tests/chaos/). Nightly, by hand, and
+# defined end, no step run twice and no orphan box after each (tests/chaos/). Weekly, by hand, and
 # before a release: the propose-release workflow starts it on its proposal branch.
 #
 # Each scenario runs on a fresh install of its own (scripts/first_run.sh, OAF_FIRSTRUN_SUITE=chaos),
@@ -21,7 +21,8 @@ name: Chaos
 # per-run root; its other box cases skip until a workflow box image is published (oaf-box#35).
 on:
   schedule:
-    - cron: "17 2 * * *"
+    # Weekly, on Monday. Started by hand any time, for a result on a newer main.
+    - cron: "17 2 * * 1"
   workflow_dispatch:
     inputs:
       repeat:
@@ -44,11 +45,12 @@ permissions:
   contents: read
 
 jobs:
-  # A release waits for this workflow, and the nightly run on main held the chaos lane for about
-  # 2.5 hours. On 2026-12-10 a nightly held it while a release's 3-repetition run sat queued behind
-  # it, and it was cancelled by hand. Any run that is not the nightly cancels a nightly that is
-  # queued or running, before its own heavy jobs join the lanes. The nightly is the same suite on
-  # main and runs again the next night; the release is waiting now. If this job fails, the run
+  # A release waits for this workflow, and the scheduled run on main (nightly until 2026-12-28, now
+  # weekly) held the chaos lane for about 2.5 hours. On 2026-12-10 one held it while a release's
+  # 3-repetition run sat queued behind it, and it was cancelled by hand. Any run that is not the
+  # scheduled one cancels a scheduled run that is queued or running, before its own heavy jobs join
+  # the lanes. The scheduled run is the same suite on main and does not run again for a week, so
+  # start it again by hand after the release; the release is waiting now. If this job fails, the run
   # still goes ahead and simply waits its turn, as it did before.
   preempt-nightly:
     name: Cancel a nightly chaos run
