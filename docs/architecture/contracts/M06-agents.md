@@ -1476,15 +1476,22 @@ workspace.
    they may repeat a robot, and creating is never refused.
 4. **`suggestAgentRobots`** (new, section 3 row below): free seeds for the caller's tenant at that
    moment, not reserved.
+   **`lookupAgentRobots`** (new, section 3 row below): the seed of any agent of the caller's tenant
+   by id, whether or not the caller may read it, deleted ones included, so an agent the person cannot
+   read still shows its own robot. It answers the seed only: no name, no state.
+   A seed change is a draft write for the revision (it moves `draft_revision`, the ETag, so an open page
+   polling behind a 304 sees the new robot), but not for content (no unpublished change).
 5. **Existing duplicates** are found by a command that counts them without writing by default. Only
    after the owner of the installation agrees does it give each newer duplicate (by `created_at`, then
-   id) a free seed; the oldest keeps its robot. The unique index arrives in a later release, after that
+   id) a free seed; the oldest keeps its robot. Each such change is audited as `agents.robot.reassigned`
+   (actor `system`, before and after seed) in that tenant's log. The unique index arrives in a later release, after that
    step; its migration fails closed while duplicates remain.
 6. **What must be added.** `oaf-api`: the columns, the backfill, the chooser, the operation, the
    command, the index. `oaf-ui`: drawing from `avatar_seed`. `oaf-kernel`: nothing (no new error, no new
    action: the operation is authorized as `agent.edit`, like createAgent).
-7. **Section 3 row** (added 2026-12-29).
+7. **Section 3 rows** (added 2026-12-29).
 
    | Method, path | operationId | Request | Response | Errors | Kinds |
    |---|---|---|---|---|---|
    | POST `/v1/agents/robot-seeds` | `suggestAgentRobots` | `count` (1 to 12), `differ_from?` (a seed: each suggestion differs from it in hue and head) | `{seeds: [string]}` free in the tenant now, not reserved | `auth.forbidden`, `request.validation` | session, api_key |
+   | POST `/v1/agents/robots` | `lookupAgentRobots` | `ids` (1 to 100 agent ids) | `{items: [{id, avatar_seed}]}` in the order named, duplicates collapsed; unknown ids and other tenants' ids left out | `request.bad_id`, `request.validation` | session, api_key, delegation, run (on-behalf-of) |
