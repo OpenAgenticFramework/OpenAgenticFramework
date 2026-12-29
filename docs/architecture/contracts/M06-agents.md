@@ -1468,7 +1468,8 @@ workspace.
    new trait drawn below 24 px would change the key and needs an amendment and a migration.
 3. **No two live agents of a tenant share a `robot_key`.** Live means `state <> 'deleted'`: a deleted
    agent frees its robot. Every path that makes an agent (createAgent, copyAgent, starters, import, the
-   assistant through createAgent) and every seed change chooses a seed whose robot is free in the
+   assistant through createAgent; the starters' `useStarter` request takes an optional `avatar_seed` for a
+   starter that makes one agent, and each `UsedAgent` in its answer carries `avatar_seed`) and every seed change chooses a seed whose robot is free in the
    tenant, under a per-tenant transaction lock; a unique index on `(tenant_id, robot_key)` over live
    rows is the final guard. A proposed seed whose robot is taken is **not an error**: a free one is
    stored and returned. A tenant with 20,928 live agents or more stores new agents with a null key:
