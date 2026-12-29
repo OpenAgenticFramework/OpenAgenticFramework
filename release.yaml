@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.44
+release: 2026.12.45
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -884,9 +884,9 @@ pieces:
     # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
     # emitted as the service `broker` beside every runner.
   engines-minimal:
-    version: 0.5.0+af14beb
-    commit: af14beb7a2aaf18034195e6b2e13d7b07af611ae
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506
+    version: 0.5.0+5e084b9
+    commit: 5e084b9cec05a9d09c596c87e3db964e9fb25e98
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:87081d398f46100d2b92bb09fc857bfc4bea5a283463daf12ce090bd9382beea
     # oaf-engines at d6208ad: kernel 8f3d201, which knows a frozen version's release_generation, so a run spec carrying it loads (OpenAgenticFramework#101, oaf-engines#33). box unchanged at f14ccc1, the code the signed packages were built from. Images run 48655619095; digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
@@ -1299,9 +1299,9 @@ pieces:
     # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
     # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
   engines-opencode:
-    version: 0.5.0+af14beb
-    commit: af14beb7a2aaf18034195e6b2e13d7b07af611ae
-    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:d22fa276c5da14a7acf863dd23b4099865c31099342488508e3c3aeb9d740834
+    version: 0.5.0+5e084b9
+    commit: 5e084b9cec05a9d09c596c87e3db964e9fb25e98
+    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:34ec9cd27f48b8129e6dd2107402382304d0119df37a1c5c57d187d54b7d13dc
     kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # The coding engine (Engine A, oaf-engines#21): opencode (MIT) in a public image, built by the
     # same Images run as engines-minimal. Its descriptor entry is engine_a.opencode 0.1.0, which
@@ -1840,9 +1840,9 @@ pieces:
     # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
     # image installs.
   box-ingestion:
-    version: 0.5.0+af14beb
-    commit: af14beb7a2aaf18034195e6b2e13d7b07af611ae
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:70d659f55bc7b6a1cade78af90d59d708ef2de1820ff91de9779a41e5c42c21f
+    version: 0.5.0+5e084b9
+    commit: 5e084b9cec05a9d09c596c87e3db964e9fb25e98
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:f858ae4590ae16a666ecf5d4de51fc591a3621776a2a63f4062fc1ed18b120f0
     # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
     # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
