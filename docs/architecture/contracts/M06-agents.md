@@ -1481,11 +1481,14 @@ workspace.
    read still shows its own robot. It answers the seed only: no name, no state.
    A seed change is a draft write for the revision (it moves `draft_revision`, the ETag, so an open page
    polling behind a 304 sees the new robot), but not for content (no unpublished change).
-5. **Existing duplicates** are found by a command that counts them without writing by default. Only
-   after the owner of the installation agrees does it give each newer duplicate (by `created_at`, then
-   id) a free seed; the oldest keeps its robot. Each such change is audited as `agents.robot.reassigned`
-   (actor `system`, before and after seed) in that tenant's log. The unique index arrives in a later release, after that
-   step; its migration fails closed while duplicates remain.
+5. **Existing duplicates** are found by a command that counts them without writing by default. A
+   second mode fills the key of every agent whose robot no other live agent of its tenant shares; it
+   changes no robot, so it needs no agreement and writes no audit entry. Only after the owner of the
+   installation agrees does a third mode give each newer duplicate (by `created_at`, then id) a free
+   seed; the oldest keeps its robot. Each such change is audited as `agents.robot.reassigned` (actor
+   `system`, before and after seed) in that tenant's log. The unique index arrives in a later release;
+   its migration refuses while two live agents of a tenant hold the same stored key. An agent whose key
+   is still empty does not block it: the chooser computes that key from the seed under the tenant lock.
 6. **What must be added.** `oaf-api`: the columns, the backfill, the chooser, the operation, the
    command, the index. `oaf-ui`: drawing from `avatar_seed`. `oaf-kernel`: nothing (no new error, no new
    action: `suggestAgentRobots` is authorized as `agent.edit`, like createAgent, and
