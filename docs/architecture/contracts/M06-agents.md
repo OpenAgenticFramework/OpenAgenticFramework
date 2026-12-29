@@ -1488,10 +1488,11 @@ workspace.
    step; its migration fails closed while duplicates remain.
 6. **What must be added.** `oaf-api`: the columns, the backfill, the chooser, the operation, the
    command, the index. `oaf-ui`: drawing from `avatar_seed`. `oaf-kernel`: nothing (no new error, no new
-   action: the operation is authorized as `agent.edit`, like createAgent).
+   action: `suggestAgentRobots` is authorized as `agent.edit`, like createAgent, and
+   `lookupAgentRobots` as `agent.read`, like listAgents).
 7. **Section 3 rows** (added 2026-12-29).
 
    | Method, path | operationId | Request | Response | Errors | Kinds |
    |---|---|---|---|---|---|
    | POST `/v1/agents/robot-seeds` | `suggestAgentRobots` | `count` (1 to 12), `differ_from?` (a seed: each suggestion differs from it in hue and head) | `{seeds: [string]}` free in the tenant now, not reserved | `auth.forbidden`, `request.validation` | session, api_key |
-   | POST `/v1/agents/robots` | `lookupAgentRobots` | `ids` (1 to 100 agent ids) | `{items: [{id, avatar_seed}]}` in the order named, duplicates collapsed; unknown ids and other tenants' ids left out | `request.bad_id`, `request.validation` | session, api_key, delegation, run (on-behalf-of) |
+   | POST `/v1/agents/robots` | `lookupAgentRobots` | `ids` (1 to 100 agent ids) | `{items: [{id, avatar_seed}]}` in the order named, duplicates collapsed; unknown ids and other tenants' ids left out | `auth.forbidden`, `request.bad_id`, `request.validation` | session, api_key, delegation, run (on-behalf-of) |
