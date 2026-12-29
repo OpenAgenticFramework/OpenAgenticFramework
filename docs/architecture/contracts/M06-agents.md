@@ -1463,14 +1463,15 @@ workspace.
    with the 32-bit FNV-1a hash of the seed (over UTF-16 code units; seeds are ASCII), in order: hue
    % 8, head % 6, eyes % 8, mouth % 4, antenna % 5, ears % 2, corners % 12. `robot_key =
    (((hue * 6 + head) * 8 + eyes) * 5 + antenna) * 12 + corners`: what is drawn at 16 and 20 px
-   (mouth, ears and any trait drawn only from 24 px are not in it). The option counts are frozen; a
+   (mouth, ears and any trait drawn only from 24 px are not in it). A square, tv or tall head with the
+   double antenna draws no corners, so its key uses corners = 0: 20,928 distinct keys. The option counts are frozen; a
    new trait drawn below 24 px would change the key and needs an amendment and a migration.
 3. **No two live agents of a tenant share a `robot_key`.** Live means `state <> 'deleted'`: a deleted
    agent frees its robot. Every path that makes an agent (createAgent, copyAgent, starters, import, the
    assistant through createAgent) and every seed change chooses a seed whose robot is free in the
    tenant, under a per-tenant transaction lock; a unique index on `(tenant_id, robot_key)` over live
    rows is the final guard. A proposed seed whose robot is taken is **not an error**: a free one is
-   stored and returned. A tenant with 23,040 live agents or more stores new agents with a null key:
+   stored and returned. A tenant with 20,928 live agents or more stores new agents with a null key:
    they may repeat a robot, and creating is never refused.
 4. **`suggestAgentRobots`** (new, section 3 row below): free seeds for the caller's tenant at that
    moment, not reserved.
