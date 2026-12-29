@@ -14,7 +14,7 @@
 # From #830, scripts/propose_release.py also pins a main build by commit (`piece=<commit>` or
 # `piece=X.Y.Z+<commit>`): `commit` is the image's org.opencontainers.image.revision label, never
 # typed, and X.Y.Z is named or read from the piece's own package in the image; see its docstring.
-release: 2026.12.43
+release: 2026.12.44
 # Every piece that carries a kernel version is built against this oaf-kernel or later, or the
 # generator refuses the manifest and the drift check fails (slices 3-4, S39). Raised to v0.7.0 with
 # the slices 3-4 pins: M09, the broker and the engine must all derive the full-id run branch the
@@ -60,9 +60,9 @@ pieces:
     #
     # Previous pin: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337.
   api:
-    version: 0.9.0+2189b62
-    commit: 2189b62f83771520375e441d7b65568709a81ddb
-    image: ghcr.io/openagenticframework/oaf-api@sha256:c91778b389fe36e03e7f6c7403d2dcdded4d281265789c303ab3044f0659718a
+    version: 0.9.0+1383b7f
+    commit: 1383b7f64cf69a9f62fb9b746b3f1989911dbe33
+    image: ghcr.io/openagenticframework/oaf-api@sha256:03a6aa65cde71c2ed676b55e98ff39263566b8eab96d7537631f9a7a4c768e25
     # oaf-api main at b6e7b5d: the image carries oaf-box release v0.3.1's signed oaf/builtin 0.1.4 and oaf/assistant 0.13.0 (run 47643118135, oaf-api#737; same 34 assistant tools as 0.12.0), on kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47645332432. Earlier pin:
     # oaf-api main at 9e842e3: the image carries oaf-box release v0.3.0's signed oaf/assistant 0.12.0 and oaf/builtin 0.1.3 (run 47376420597; #788, oaf-api#729), on kernel 66a8579: posting from an unattended workflow, and output.webhook says it cannot run (oaf-kernel#354, oaf-api#728). Image run 47379836748. Earlier pin:
     # oaf-api main at a1dc4d8: oaf-admin upgrade finds the release's pgvector database service (oaf-api#726). The image still carries oaf-box release v0.2.0's signed oaf/builtin 0.1.3 and oaf/assistant 0.11.0 (oaf-api#724). Kernel 562ad87 unchanged. Image run 47301787619. Earlier pin:
@@ -312,7 +312,7 @@ pieces:
     #
     # Image run 45407917510, `headSha` confirmed as 99561aa, digest from the `image` job's own log
     # and asserted distinct from the ui's below.
-    kernel: 0.10.0+f36d99096e8fde64e80f7a30b1b8ddc1d3a2c5ad
+    kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # oaf-api main at 7217f60 (oaf-api#579). **A run may add a tool and may never grant an
     # unattended one.** oaf-api#488 refused every `tools` write from a run credential, which
     # blocked `agents.add_tool` outright -- and the assistant's job is building an agent, so an
@@ -806,9 +806,9 @@ pieces:
     # oaf-ui#64) brought slices 3-4's S37: the agents list, the agent page with a chat that
     # remembers, the runs list; Try an agent moved to /agents/new.
   runner:
-    version: 0.0.1+a5b651b
-    commit: a5b651bdca0b93f13f1d3bd29a6c6c63a90b37a8
-    image: ghcr.io/openagenticframework/oaf-runner@sha256:e206517e945a8803b25bd55ddfb37459f76ef9386c25443658e6d333ace8cd4d
+    version: 0.0.1+c351198
+    commit: c3511984eb23b00320948cca7c3092a62c558c69
+    image: ghcr.io/openagenticframework/oaf-runner@sha256:a0732a191e1350ce780e43c843b55c2b34f743b069e32f70233e35f3611fc569
     # oaf-runner main at 2d39cc9, kernel 9e46488 (the post-rewrite c9a5643); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47638888155. Earlier pin:
     # oaf-runner main at 51a2f95: the broker's mail routes, IMAP and SMTP upstream behind four HTTP requests (#668, oaf-runner#119), kernel c9a5643. Image run 46989121047. Earlier pin:
     # oaf-runner main at f435fe3: a failed replacement start changes nothing the live box uses (oaf-runner#115, #118), github.com's host keys pinned (#117), CLA auto-sign (#116). Kernel bfadc21 unchanged. Image run 46967805510. Earlier pin:
@@ -817,7 +817,7 @@ pieces:
     # oaf-runner main at 31dfcb1. Image run 46533683505. Earlier pin:
     # oaf-runner main at c7def8b: the relay admits a box's PUT/GET to its own signed file link (#100, #651). Kernel 6f9bb67. Earlier pin:
     # oaf-runner main at 816fe9b: proxy_fetch admits M11's sample fetch on the watcher route (#612). Kernel 6f9bb67. Earlier pin:
-    kernel: 0.10.0+3244a38832af759d0961c7fd4ed7da1a8d85e20c
+    kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # oaf-runner main at 6be4e9e (oaf-runner#95, closing oaf-runner#94): kernel bc8b8d7 -> 44295a7
     # (oaf-kernel#278). **The broker counts a long-lived run's steps per input**, moved only by
     # M9 (`BoxSpec.input_seq` at an open, `begin_input` over the control channel); nothing a box
@@ -884,9 +884,9 @@ pieces:
     # and is not emitted. The broker is this image's second entry point (`oaf-runner-broker`),
     # emitted as the service `broker` beside every runner.
   engines-minimal:
-    version: 0.5.0+ccf8bc3
-    commit: ccf8bc31787eadc6dcf7a482a8e2bff0f417c663
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:cbb6d3f113a2dd98365b2ce57f7707c08b9103ea7fd158e33ea887db513a6a12
+    version: 0.5.0+af14beb
+    commit: af14beb7a2aaf18034195e6b2e13d7b07af611ae
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506
     # oaf-engines at d6208ad: kernel 8f3d201, which knows a frozen version's release_generation, so a run spec carrying it loads (OpenAgenticFramework#101, oaf-engines#33). box unchanged at f14ccc1, the code the signed packages were built from. Images run 48655619095; digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at f136555: box 7f09bad, the commit oaf-box release v0.3.1 was cut from (oaf-engines#162), kernel dbdccff; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Images run 47643947124, digest equal to that run's engines.json. Earlier pin:
     # oaf-engines at 6b8ab92: box 9e2f79b, the commit oaf-box release v0.3.0 was cut from, so this image installs the code the signed packages were built from (#788, #157). oaf/assistant 0.12.0, kernel 66a8579 (#156). Images run 47379882997. Earlier pin:
@@ -1088,7 +1088,7 @@ pieces:
     # Image run 45341169550, `headSha` confirmed as 481dfd9, digest from the `images/minimal` job's
     # own log and asserted distinct from the ingestion target's. Kernel a1c9649 and oaf-box
     # 31cdae3 both unchanged.
-    kernel: 0.10.0+f36d99096e8fde64e80f7a30b1b8ddc1d3a2c5ad
+    kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # Earlier pin b3e597b (oaf-engines#64, which carried the box that sends the call), and before
     # it 3173849 (oaf-engines#63; its reason kept, and it is the engine side of what
     # this release finally makes work). **A resumed box runs the call M9 holds an
@@ -1299,18 +1299,18 @@ pieces:
     # 3-4's S34), image run 43358840773, with oaf-box 4605dab and oaf-kernel ddf459e (v0.7.0). The
     # repo slice E2E also runs the GitHub stub from this image (tests/fixtures/github-stub/compose.yaml).
   engines-opencode:
-    version: 0.5.0+ccf8bc3
-    commit: ccf8bc31787eadc6dcf7a482a8e2bff0f417c663
-    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:f41ca426ca5d3a1acacbc2e15d55b1e41b68a937b0623ed38698219cf9177ae9
-    kernel: 0.10.0+f36d99096e8fde64e80f7a30b1b8ddc1d3a2c5ad
+    version: 0.5.0+af14beb
+    commit: af14beb7a2aaf18034195e6b2e13d7b07af611ae
+    image: ghcr.io/openagenticframework/oaf-engines-opencode@sha256:d22fa276c5da14a7acf863dd23b4099865c31099342488508e3c3aeb9d740834
+    kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # The coding engine (Engine A, oaf-engines#21): opencode (MIT) in a public image, built by the
     # same Images run as engines-minimal. Its descriptor entry is engine_a.opencode 0.1.0, which
     # speaks openai_chat only. Every install pulls it (glue#116). Replaces the private
     # `engines-engine-a` piece, which no install offered.
   orchestrator:
-    version: 0.0.1+7832987
-    commit: 78329878ac351b2316f3d9bf53d6ffeed089c728
-    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:8fec90b6f2463186c18c9ebe78f16dbb3bee410d999d561d14b964d2c579c0e2
+    version: 0.0.1+8d7183a
+    commit: 8d7183a297061986157c4ee795f0b4a96952207b
+    image: ghcr.io/openagenticframework/oaf-orchestrator@sha256:6a47b843ffb8ca84f01668e7cb6f8a4ad11640c91a5e8eddc2aa20476bf45634
     # oaf-orchestrator main at 4a5ec2d, kernel dbdccff, the same kernel as oaf-api; rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Image run 47637520321. Earlier pin:
     # oaf-orchestrator main at 2506629: kernel 66a8579, the same kernel as oaf-api, for the check_assistant_tools gate (oaf-kernel#354, #788). Image run 47349269595. Earlier pin:
     # oaf-orchestrator main at 64b84aa: a webhook's body is one item, only api, manual and workflow entries split an items list (#768, #207); kernel 562ad87, the same kernel as oaf-api (oaf-kernel#353, #352, #208). Image run 47229086668. Earlier pin:
@@ -1331,7 +1331,7 @@ pieces:
     # oaf-orchestrator main at 33d5a31: kernel 734d221, so it accepts the assistant's apis.* tools; with 5d9be2d every assistant run failed engine_spec_invalid on a fresh install (#598). Earlier pin:
     # oaf-orchestrator main at 5d9be2d: #597 change-risk gate (#166), #598 api_catalogue_entry (#167). Kernel d5f375d. Earlier pin:
     # oaf-orchestrator main at a05f4ad: #591 first-build waivers, #593 input check, #601 input defaults (#164), kernel 73a22e0 (#597 fields, read-only). Earlier pin:
-    kernel: 0.10.0+f36d99096e8fde64e80f7a30b1b8ddc1d3a2c5ad
+    kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # oaf-orchestrator main at 7ec9e35 (oaf-orchestrator#158, OpenAgenticFramework#572), on top of
     # 9596770 (#160, CI only): **the act-without-asking setting waives an assistant run's cards** --
     # with the definition's setting valid (one strict schema, failing closed), the gate raises no
@@ -1840,9 +1840,9 @@ pieces:
     # as OAF_DIAGNOSTIC_IMAGE. The `box` library piece above is 9defc90, the commit the engine
     # image installs.
   box-ingestion:
-    version: 0.5.0+ccf8bc3
-    commit: ccf8bc31787eadc6dcf7a482a8e2bff0f417c663
-    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:63b53e2a7c35f04047921ba0380211ce21c4302c6a9b361d4a65e1bbebfd0252
+    version: 0.5.0+af14beb
+    commit: af14beb7a2aaf18034195e6b2e13d7b07af611ae
+    image: ghcr.io/openagenticframework/oaf-engines-minimal@sha256:70d659f55bc7b6a1cade78af90d59d708ef2de1820ff91de9779a41e5c42c21f
     # ingestion target of the same engines build (f136555, Images run 47643947124); rebuilt after the 2026-12-06 history rewrite and pinned by scripts/propose_release.py from the image's revision label (#830). Earlier pin:
     # ingestion target of the same engines build (6b8ab92, Images run 47379882997). Earlier pin:
     # ingestion target of the same engines build (c38ee2b, Images run 47257199721). Earlier pin:
@@ -1871,7 +1871,7 @@ pieces:
     # Earlier pin:
     # The ingestion target of oaf-engines d66d513 (Images run 45994940614, job `images/minimal
     # (ingestion target)`, digest from its push line, distinct from engines-minimal's). Earlier pin:
-    kernel: 0.10.0+f36d99096e8fde64e80f7a30b1b8ddc1d3a2c5ad
+    kernel: 0.10.0+c06cea760f5c0bc77c45f159ac36618106a8d628
     # The ingestion target of the same oaf-engines build as engines-minimal (9cd7501, Images run
     # 45979263651, job `images/minimal (ingestion target)`, digest from its push line, distinct).
     # Its kernel moves with the engine's pin, 44295a7 -> 75acd86 (oaf-kernel#279-#283).

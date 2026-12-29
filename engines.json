@@ -3,7 +3,7 @@
     {
       "engine_id": "minimal",
       "version": "0.1.0",
-      "image_digest": "sha256:cbb6d3f113a2dd98365b2ce57f7707c08b9103ea7fd158e33ea887db513a6a12",
+      "image_digest": "sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506",
       "optional_events": [
         "run.llm_call.completed"
       ],
@@ -15,12 +15,13 @@
         "openai_chat"
       ],
       "needs_workspace": false,
-      "needs_git_checkout": false
+      "needs_git_checkout": false,
+      "spec_version": 1
     },
     {
       "engine_id": "minimal",
       "version": "0.2.0",
-      "image_digest": "sha256:cbb6d3f113a2dd98365b2ce57f7707c08b9103ea7fd158e33ea887db513a6a12",
+      "image_digest": "sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -35,12 +36,13 @@
         "openai_chat"
       ],
       "needs_workspace": true,
-      "needs_git_checkout": true
+      "needs_git_checkout": true,
+      "spec_version": 1
     },
     {
       "engine_id": "minimal",
       "version": "0.3.0",
-      "image_digest": "sha256:cbb6d3f113a2dd98365b2ce57f7707c08b9103ea7fd158e33ea887db513a6a12",
+      "image_digest": "sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506",
       "optional_events": [
         "run.llm_call.completed",
         "run.tool_call.completed"
@@ -56,12 +58,13 @@
         "openai_chat"
       ],
       "needs_workspace": true,
-      "needs_git_checkout": true
+      "needs_git_checkout": true,
+      "spec_version": 1
     },
     {
       "engine_id": "minimal",
       "version": "0.4.0",
-      "image_digest": "sha256:cbb6d3f113a2dd98365b2ce57f7707c08b9103ea7fd158e33ea887db513a6a12",
+      "image_digest": "sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -79,12 +82,13 @@
         "openai_chat"
       ],
       "needs_workspace": true,
-      "needs_git_checkout": true
+      "needs_git_checkout": true,
+      "spec_version": 1
     },
     {
       "engine_id": "minimal",
       "version": "0.5.0",
-      "image_digest": "sha256:cbb6d3f113a2dd98365b2ce57f7707c08b9103ea7fd158e33ea887db513a6a12",
+      "image_digest": "sha256:3ed9cf83c182f3c791a171e8cbd49f89dc61c015f89e07fe09f1d1e4f8972506",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -103,12 +107,13 @@
         "openai_chat"
       ],
       "needs_workspace": true,
-      "needs_git_checkout": true
+      "needs_git_checkout": true,
+      "spec_version": 1
     },
     {
       "engine_id": "engine_a.opencode",
       "version": "0.1.0",
-      "image_digest": "sha256:f41ca426ca5d3a1acacbc2e15d55b1e41b68a937b0623ed38698219cf9177ae9",
+      "image_digest": "sha256:d22fa276c5da14a7acf863dd23b4099865c31099342488508e3c3aeb9d740834",
       "optional_events": [
         "run.llm_call.completed",
         "run.progress.reported",
@@ -121,7 +126,8 @@
         "openai_chat"
       ],
       "needs_workspace": true,
-      "needs_git_checkout": false
+      "needs_git_checkout": false,
+      "spec_version": 1
     }
   ]
 }
