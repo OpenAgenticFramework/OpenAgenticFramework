@@ -3,7 +3,8 @@
 ## Status
 
 **Accepted on approval of the architecture document (approved 2026-10-29, merged as #31).** Phase 0, 2026-10-29; revised 2026-10-29 (fix round 1: edit-lock viewer polls, keyboard
-editing in the outline view, node states not by colour alone; fix round 2: checks owned by ADR 0007). Decided on paper, without a spike.
+editing in the outline view, node states not by colour alone; fix round 2: checks owned by ADR 0007). Decided on paper, without a spike. Point 8 amended 2026-12-30 (`oaf-ui` #346): the
+attribution link is hidden, and the licence notice lives in a root third-party notices file.
 
 ## Question
 
@@ -73,8 +74,18 @@ Section 12 has no row for this question. The lines it must meet, verbatim from t
    3:1; its text label meets normal text contrast.
 7. **Automatic layout** (for workflows built by the meta assistant or imported) uses `@dagrejs/dagre`
    (MIT). ELK (`elkjs`) gives better layouts but is EPL-2.0; not adopted without a licence check.
-8. **The attribution link** stays visible unless and until AInvirion chooses to subscribe; that is a
-   money decision, not a technical one, and the library works the same either way.
+8. **The attribution link** is hidden in the UI (`proOptions={{ hideAttribution: true }}` on every
+   canvas). React Flow's MIT licence permits this; what it requires is that the copyright and
+   permission notice stay with copies of the software, and that is met by the third-party notices
+   file at the root of `oaf-ui` (`THIRD_PARTY_NOTICES.md`), which lists `@xyflow/react` and
+   `@xyflow/system` with their licence and copyright. Third-party attributions live only in that
+   root notices file, not on screen. xyflow asks, as a support expectation and not a legal requirement,
+   that anyone who hides the link subscribe to React Flow Pro; whether AInvirion does is a spending
+   decision, not a technical one. The library works the same either way.
+
+   *Amended 2026-12-30 (`oaf-ui` #346): this point originally kept the link visible unless and until
+   AInvirion chose to subscribe to React Flow Pro. The link is hidden instead, and subscribing
+   stays an open spending call (see below), not a condition of hiding it.*
 
 ## How the decision meets each clause
 
@@ -104,7 +115,8 @@ Section 12 has no row for this question. The lines it must meet, verbatim from t
 - The node visual design, port layout and the mapping panel's look — M8's phase 4 design on M16's
   components.
 - Touch and small-screen editing — not a goal for the editor; the run view should stay readable.
-- Whether to subscribe to React Flow Pro (point 8) — a spending call, not needed for the decision.
+- Whether to subscribe to React Flow Pro (point 8): a spending call, not needed for the decision, and
+  not a condition of hiding the attribution link.
 
 ## Consequences
 
