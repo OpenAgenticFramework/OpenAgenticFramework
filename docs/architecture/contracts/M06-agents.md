@@ -1479,8 +1479,13 @@ workspace.
    **`lookupAgentRobots`** (new, section 3 row below): the seed of any agent of the caller's tenant
    by id, whether or not the caller may read it, deleted ones included, so an agent the person cannot
    read still shows its own robot. It answers the seed only: no name, no state.
-   A seed change is a draft write for the revision (it moves `draft_revision`, the ETag, so an open page
-   polling behind a 304 sees the new robot), but not for content (no unpublished change).
+   A change of the seed alone is metadata: it does not move `draft_revision`, so a pending approval and
+   test results recorded at that revision stay valid, and it marks no unpublished change. The agent
+   ETag is `"<revision>-<robot>"` (`<robot>`: the first 16 lowercase hex digits of SHA-256 of
+   `avatar_seed`): `If-None-Match` compares the whole tag, so a page polling behind a 304 sees the new
+   robot; `If-Match` on a draft write or publish compares the revision only (a bare `"<revision>"` is
+   still accepted). Two concurrent seed-only writes: the last one wins. Undo of an assistant's change
+   is refused as superseded when the robot changed after it (oaf-api#209).
 5. **Existing duplicates** are found by a command that counts them without writing by default. A
    second mode fills the key of every agent whose robot no other live agent of its tenant shares; it
    changes no robot, so it needs no agreement and writes no audit entry. Only after the owner of the
