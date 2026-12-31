@@ -19,12 +19,18 @@ out-of-date checkout cannot leak into the sheet, and the block names the exact c
 (oaf-ui#87, the phase 2 exit record, "Human reviews"). Every key that is new since then, or whose
 English or Spanish value changed since then, has not been read by anyone and is on the sheet. That
 rule is measured from the catalogues, not from a list kept here, so a string added tomorrow appears
-on the next run. The sections it is grouped into (Phase 3, Phase 4, shared) are only for reading:
+on the next run, and **both catalogues are walked**: a key the English one does not have, or one
+whose Spanish alone moved, is as unread as a new English string, and a row names the language whose
+string is missing. The sections it is grouped into (Phase 3, Phase 4, shared) are only for reading:
 ``PHASE_OF`` maps key prefixes to a section, and a key no prefix matches goes to "Shared or not yet
 grouped" rather than being left out.
 
 **Answers survive a regeneration.** ``--write`` keeps a row's OK? and Fix cells when its English and
 Spanish are unchanged, and empties them when either changed, because the answer was about other text.
+A whole table is passed in its own **first row**, keyed ``table:<section>/<namespace>``, whose cells
+are version stamps over every row of that table: the table-level answer therefore belongs to the
+table rather than to whichever key sorts first, and it empties as soon as a row of that table
+changes, is added or is taken away.
 
 Also on the sheet: the ``pending_action`` email template (oaf-api M13) in both languages, and the one
 line per action kind that the email and the chat message start with (``notify._SUMMARIES``).
@@ -60,6 +66,10 @@ PHASE3 = "Phase 3: agents, the assistant, connections, usage"
 PHASE4 = "Phase 4: workflows, run view of a workflow, approvals and notifications"
 SHARED = "Shared or not yet grouped"
 SECTIONS = (PHASE3, PHASE4, SHARED)
+
+#: A section's short name, used in a table's approval row id. Two sections can hold a table of the
+#: same namespace, so the section is part of the id: an answer belongs to one table only.
+SECTION_SLUG = {PHASE3: "phase3", PHASE4: "phase4", SHARED: "shared"}
 
 #: Key prefix -> section. The longest matching prefix wins. Reading aid only: inclusion is decided
 #: by the baseline comparison, never by this table.
@@ -204,13 +214,23 @@ def catalogues(main: tuple[str, str], lazy: list[str]) -> dict[str, dict[str, st
 
 
 def unreviewed(current: dict[str, dict[str, str]], baseline: dict[str, dict[str, str]]) -> list[str]:
-    """Keys new since the baseline, or whose English or Spanish changed, sorted."""
+    """Keys new since the baseline, or whose English or Spanish changed, sorted.
+
+    **Both catalogues are walked, not only the English one.** A string added or changed in Spanish
+    alone has not been read by anyone either, and a key the English catalogue does not have at all
+    (a Spanish-only key) is exactly the kind nobody notices.
+
+    A key absent from a language is compared as absent, not as an empty string, so a key that had no
+    Spanish at the baseline and still has none is unchanged; a key whose string went missing on
+    either side since the baseline did change, and is listed, with the missing half marked on its
+    row. (That the two catalogues carry the same keys is oaf-ui's own check, not this sheet's.)
+    """
     keys = []
-    for key, en in current["en"].items():
+    for key in set(current["en"]) | set(current["es"]):
         if key.startswith(EXCLUDED_PREFIXES):
             continue
-        es = current["es"].get(key, "")
-        if baseline["en"].get(key) != en or baseline["es"].get(key) != es:
+        if (baseline["en"].get(key) != current["en"].get(key)
+                or baseline["es"].get(key) != current["es"].get(key)):
             keys.append(key)
     return sorted(keys)
 
@@ -304,31 +324,71 @@ def _split_row(line: str) -> list[str]:
     return cells
 
 
-#: What the sheet tells the reviewer to write in a table's first row to pass the whole table.
+#: What the sheet tells the reviewer to write to pass a whole table: in that table's own approval
+#: row (``table:<section>/<namespace>``), which is every table's first row.
 TABLE_OK = "ok all"
+#: The prefix of an approval row's id. Not a translatable key, so it can never collide with one.
+TABLE_ROW = "table:"
 
 
-def table(entries: list[tuple[str, str, str]], answers: dict[str, tuple[str, str, str, str]]) -> list[str]:
+def table_entry(table_id: str, entries: list[tuple[str, str, str]]) -> tuple[str, str, str]:
+    """The approval row of one table: ``(row id, english, spanish)``.
+
+    **The table-level "OK all" is stored here, not on whichever key happens to sort first.** Its two
+    cells are version stamps over every row of the table, key and text, so the answer is kept by the
+    same rule as any other row -- its cells are unchanged -- and a row that is added, changed or
+    taken away changes the stamp and empties it.
+    """
+    en = stamp("\n".join(f"{row_id}\n{en}" for row_id, en, _ in entries))
+    es = stamp("\n".join(f"{row_id}\n{es}" for row_id, _, es in entries))
+    return (
+        TABLE_ROW + table_id,
+        f"**OK all** for this table (write `{TABLE_OK}` in the OK? column), "
+        f"English version `{en}`",
+        f"Spanish version `{es}`",
+    )
+
+
+def _row(entry: tuple[str, str, str],
+         answers: dict[str, tuple[str, str, str, str]]) -> tuple[list[str], bool]:
+    """One rendered row, and whether it carried its stored answer over.
+
+    The answer is kept only while both text cells read exactly as they did when it was given; a row
+    that is new to the sheet has no stored answer and so does not carry one over either.
+    """
+    row_id, en, es = entry
+    en_c = cell(en) if en else "**(missing)**"
+    es_c = cell(es) if es else "**(missing)**"
+    old = answers.get(row_id)
+    kept = bool(old) and old[0] == en_c and old[1] == es_c
+    ok, fix = (old[2], old[3]) if kept else ("", "")
+    return [en_c, es_c, ok, fix, row_id], kept
+
+
+def table(entries: list[tuple[str, str, str]], answers: dict[str, tuple[str, str, str, str]],
+          table_id: str | None = None) -> list[str]:
     """The rows of one table, ``entries`` being ``(row id, english, spanish)``.
 
-    A row keeps its OK? and Fix only while its own English and Spanish are unchanged. An "OK all"
-    passes the whole table, so it is kept only while **every** row of the table is unchanged and
-    none is new: one changed or added row means the reviewer has not read the table as it is now.
+    A row keeps its OK? and Fix only while its own English and Spanish are unchanged. With a
+    ``table_id`` the table gets an approval row first (``table_entry``), which is where an "OK all"
+    lives: it is kept by that same rule, and because its cells stamp every row of the table, any row
+    that changes, is added or is taken away empties it.
+
+    An "OK all" typed into a key's own row is not a table-level answer, and it is cleared whenever a
+    row of the table changed or is new, so an answer that reads as table-level cannot outlive the
+    table it was about.
     """
     rows, fresh = [], True
-    for row_id, en, es in entries:
-        en_c, es_c = cell(en), cell(es) if es else "**(missing)**"
-        ok, fix = "", ""
-        old = answers.get(row_id)
-        if old and old[0] == en_c and old[1] == es_c:
-            ok, fix = old[2], old[3]
-        else:
-            fresh = False
-        rows.append([en_c, es_c, ok, fix, row_id])
+    for entry in entries:
+        row, kept = _row(entry, answers)
+        fresh = fresh and kept
+        rows.append(row)
     if not fresh:
         for r in rows:
             if r[2].strip().lower() == TABLE_OK:
                 r[2] = ""
+    if table_id is not None:
+        rows.insert(0, _row(table_entry(table_id, entries), answers)[0])
     return [f"| {en} | {es} | {ok} | {fix} | `{row_id}` |" for en, es, ok, fix, row_id in rows]
 
 
@@ -356,6 +416,12 @@ def render(
         f"the strings the Phase 2 review signed. **{len(keys)} strings** are new or changed since then: "
         + ", ".join(f"{len(by_section[s])} in {s.split(':')[0]}" for s in SECTIONS)
         + ".",
+        "",
+        "Every table below begins with an **OK all** row, keyed `table:...`: write `ok all` in its "
+        "OK? column to pass every row of that table. The answer is stored against the table, so it "
+        "empties as soon as any row of that table changes, is added or is taken away. A row with a "
+        "string's own key takes an answer about that string alone. Table 1.1 is a single row and is "
+        "its own answer. **(missing)** in a cell means that language has no string for the key.",
         "",
         "## 1. The approval message (`pending_action`)",
         "",
@@ -391,6 +457,7 @@ def render(
         [(f"pending_action.notify.{kind or '(any other)'}", summary["en"][kind], summary["es"].get(kind, ""))
          for kind in summary["en"]],
         answers,
+        table_id="pending_action/notify",
     )
     number = 2
     for section in SECTIONS:
@@ -401,11 +468,12 @@ def render(
         groups: dict[str, list[tuple[str, str, str]]] = {}
         for key in sorted(by_section[section], key=reading_order):
             groups.setdefault(group_of(key), []).append(
-                (key, current["en"][key], current["es"].get(key, "")))
+                (key, current["en"].get(key, ""), current["es"].get(key, "")))
         for i, (head, entries) in enumerate(groups.items()):
             if i:
                 out.append("")
-            out += [f"### `{head}`", "", HEADER, *table(entries, answers)]
+            out += [f"### `{head}`", "", HEADER,
+                    *table(entries, answers, table_id=f"{SECTION_SLUG[section]}/{head}")]
     out += ["", END]
     return "\n".join(out)
 

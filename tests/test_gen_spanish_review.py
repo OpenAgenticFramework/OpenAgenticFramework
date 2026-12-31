@@ -8,9 +8,13 @@ What these tests prove:
 - **inclusion is measured, not listed**: a key is on the sheet when it is new since the baseline or
   its English or Spanish changed, and not when both are unchanged; the developer-only `dev.` pages
   stay off; a key the grouping table does not know still appears (in "Shared or not yet grouped");
+- **both catalogues are walked**: a key present or changed in Spanish alone is on the sheet, with its
+  missing English marked, and a key absent from a language at the baseline and now is unchanged;
 - the longest prefix decides a key's section;
 - **answers survive a regeneration** only while the row's English and Spanish are unchanged, and a
   cell with a pipe or a line break round-trips through the table;
+- **a table-level "OK all" belongs to the table**, in that table's own first row, and empties when
+  any row of it changes, is added (wherever it sorts) or is taken away, leaving other tables alone;
 - `_SUMMARIES` is read from notify.py as a literal, and a missing one is an error, not an empty table;
 - end to end through real git repositories: the sheet reads files at the ref, not the working tree,
   names the commits it read, and a missing file is an error.
@@ -107,18 +111,23 @@ class Inclusion(unittest.TestCase):
         self.assertIn("oaf-ui `aaaaaaa` and oaf-api `bbbbbbb`. Baseline: oaf-ui `ccccccc`", sheet)
 
 
+def fill(sheet: str, key: str, ok: str, fix: str) -> str:
+    """The sheet with one row's OK? and Fix cells answered, as a reviewer would type them."""
+    lines = []
+    for line in sheet.splitlines():
+        if line.endswith(f"| `{key}` |"):
+            en, es, _, _, k = gen._split_row(line)
+            line = f"| {en} | {es} | {ok} | {fix} | {k} |"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 class Answers(unittest.TestCase):
     def render(self, current, answers=None):
         return gen.render(current, BASE, TEMPLATE, gen.summaries(NOTIFY), SHAS, answers=answers)
 
     def fill(self, sheet: str, key: str, ok: str, fix: str) -> str:
-        lines = []
-        for line in sheet.splitlines():
-            if line.endswith(f"| `{key}` |"):
-                en, es, _, _, k = gen._split_row(line)
-                line = f"| {en} | {es} | {ok} | {fix} | {k} |"
-            lines.append(line)
-        return "\n".join(lines)
+        return fill(sheet, key, ok, fix)
 
     def test_answer_kept_when_text_unchanged(self):
         sheet = self.fill(self.render(CURRENT), "mystery.thing", "OK", "Barra \\| mejor")
@@ -256,6 +265,132 @@ class EndToEnd(unittest.TestCase):
 
             with self.assertRaises(gen.SourceError):
                 gen.load(ui, Path(tmp) / "nowhere", "HEAD", baseline=base)
+
+
+# Catalogues where the only strings are Spanish: the sheet must still see them (#47). A key with no
+# English at all is on the sheet, and so is one whose Spanish alone moved since the baseline.
+ES_ONLY_BASE = cats(
+    {"nav": {"home": "Home"}},
+    {"nav": {"home": "Inicio"}, "agents": {"solo": "Solo, antes"}, "agents_kept": {"quiet": "Quieto"}},
+)
+ES_ONLY_CURRENT = cats(
+    {"nav": {"home": "Home"}},
+    {"nav": {"home": "Inicio"}, "agents": {"solo": "Solo, ahora"}, "agents_kept": {"quiet": "Quieto"},
+     "mystery": {"nuevo": "Nuevo"}},
+)
+
+
+class EitherLanguage(unittest.TestCase):
+    """A key present or changed in either language reaches the sheet (#47)."""
+
+    def test_spanish_only_keys_are_walked(self):
+        self.assertEqual(gen.unreviewed(ES_ONLY_CURRENT, ES_ONLY_BASE), ["agents.solo", "mystery.nuevo"])
+
+    def test_spanish_only_key_is_shown_with_its_english_marked_missing(self):
+        sheet = gen.render(ES_ONLY_CURRENT, ES_ONLY_BASE, TEMPLATE, gen.summaries(NOTIFY), SHAS)
+        self.assertIn("| **(missing)** | Solo, ahora |", sheet)
+        self.assertIn("`mystery.nuevo`", sheet)
+        # unchanged in both languages, so nobody has to read it again
+        self.assertNotIn("`agents_kept.quiet`", sheet)
+        self.assertNotIn("`nav.home`", sheet)
+
+    def test_a_key_whose_spanish_went_missing_is_shown_again(self):
+        current = json.loads(json.dumps(CURRENT))
+        del current["es"]["agents.same"]
+        self.assertIn("agents.same", gen.unreviewed(current, BASE))
+
+    def test_counts_cover_both_languages(self):
+        sheet = gen.render(ES_ONLY_CURRENT, ES_ONLY_BASE, TEMPLATE, gen.summaries(NOTIFY), SHAS)
+        self.assertIn("**2 strings**", sheet)
+
+
+class TableApproval(unittest.TestCase):
+    """A table-level "OK all" belongs to the table, not to whichever key sorts first (#47)."""
+
+    AGENTS = "table:phase3/agents"
+    MYSTERY = "table:shared/mystery"
+
+    def render(self, current, answers=None):
+        return gen.render(current, BASE, TEMPLATE, gen.summaries(NOTIFY), SHAS, answers=answers)
+
+    def ok_all_sheet(self) -> str:
+        sheet = self.render(CURRENT)
+        sheet = fill(sheet, self.AGENTS, "OK all", "")
+        sheet = fill(sheet, "agents.es_changed", "OK", "")
+        return fill(sheet, self.MYSTERY, "OK all", "")
+
+    def answers_after(self, current) -> dict:
+        return gen.parse_answers(self.render(current, gen.parse_answers(self.ok_all_sheet())))
+
+    def test_every_table_carries_its_own_approval_row_first(self):
+        lines = self.render(CURRENT).splitlines()
+        head = lines.index("### `agents`")
+        # heading, blank, the two header lines, then the approval row
+        self.assertTrue(lines[head + 4].endswith(f"| `{self.AGENTS}` |"), lines[head + 4])
+        self.assertIn(f"| `{self.MYSTERY}` |", "\n".join(lines))
+        # it is not a translatable string, so it is not one of the keys being reviewed
+        self.assertNotIn(self.AGENTS, gen.unreviewed(CURRENT, BASE))
+
+    def test_approval_kept_while_every_row_of_the_table_is_unchanged(self):
+        again = self.answers_after(CURRENT)
+        self.assertEqual(again[self.AGENTS][2], "OK all")
+        self.assertEqual(again[self.MYSTERY][2], "OK all")
+
+    def test_approval_cleared_when_a_row_of_its_table_changed(self):
+        changed = json.loads(json.dumps(CURRENT))
+        changed["es"]["agents.en_changed"] = "Viejo, corregido"
+        again = self.answers_after(changed)
+        self.assertEqual(again[self.AGENTS][2], "")
+        # a row-level answer on a row that did not change is not a table answer and stays
+        self.assertEqual(again["agents.es_changed"][2], "OK")
+        # a different table is not touched
+        self.assertEqual(again[self.MYSTERY][2], "OK all")
+
+    def test_approval_cleared_when_only_the_english_of_a_later_row_changed(self):
+        """Both halves of the stamp cover every row, not just the row that sorts first."""
+        changed = json.loads(json.dumps(CURRENT))
+        changed["en"]["agents.en_changed"] = "New, reworded"  # the second row of the table
+        again = self.answers_after(changed)
+        self.assertEqual(again[self.AGENTS][2], "")
+        self.assertEqual(again[self.MYSTERY][2], "OK all")
+
+    def test_approval_cleared_when_a_row_is_added_to_its_table(self):
+        for name in ("aaa_first", "zz_last"):  # before and after every key already in the table
+            with self.subTest(name=name):
+                added = json.loads(json.dumps(CURRENT))
+                added["en"][f"agents.{name}"] = "New one"
+                added["es"][f"agents.{name}"] = "Nuevo"
+                again = self.answers_after(added)
+                self.assertEqual(again[self.AGENTS][2], "")
+                self.assertEqual(again[self.MYSTERY][2], "OK all")
+
+    def test_approval_cleared_when_a_row_is_renamed_under_the_same_text(self):
+        """The stamp covers each row's key, so swapping which key carries a string clears it.
+
+        `mystery.idiom` takes `mystery.lang`'s place in the table's reading order and both of its
+        strings, so the table reads identically: only the key column moved.
+        """
+        renamed = json.loads(json.dumps(CURRENT))
+        for lang, text in (("en", "English"), ("es", "Inglés")):
+            del renamed[lang]["mystery.lang"]
+            renamed[lang]["mystery.idiom"] = text
+        again = self.answers_after(renamed)
+        self.assertEqual(again[self.MYSTERY][2], "")
+        self.assertEqual(again[self.AGENTS][2], "OK all")
+
+    def test_a_new_first_row_cannot_inherit_the_approval(self):
+        added = json.loads(json.dumps(CURRENT))
+        added["en"]["agents.aaa_first"] = "New one"
+        added["es"]["agents.aaa_first"] = "Nuevo"
+        again = self.answers_after(added)
+        self.assertEqual(again["agents.aaa_first"][2], "")
+
+    def test_approval_cleared_when_a_row_leaves_its_table(self):
+        gone = json.loads(json.dumps(CURRENT))
+        gone["en"]["agents.en_changed"] = BASE["en"]["agents.en_changed"]  # back to the signed text
+        again = self.answers_after(gone)
+        self.assertNotIn("agents.en_changed", again)
+        self.assertEqual(again[self.AGENTS][2], "")
 
 
 if __name__ == "__main__":
