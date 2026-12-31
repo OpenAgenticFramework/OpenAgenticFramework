@@ -41,7 +41,7 @@ Schema `m06_agents`. All tables are tenant tables under ADR 0014's RLS; tables w
 
 | Table | Holds |
 |---|---|
-| `agents` (+`installation_id`) | the draft: configuration (name, specialisation, role, purpose, avatar file id, prompt, background knowledge, guidelines, input/output examples); AI & Tools (model, reasoning strategy, creativity, max tokens, fallback list or `use_tenant`, engine and engine settings, tools with per-tool configuration, `approval_off` and `safe_after_untrusted` per tool, agents used as tools); limits (max steps, max run time, max spend); memory settings (conversation on/off, notes on/off, notes scope `agent`/`thread`); input schema (amended 2026-11-27, OpenAgenticFramework#593); output schema; runner labels; allowed hosts; `summary_only`; state (`draft`, `published`); current version (the live one, null when draft or stopped); `last_live_version` (the version live before a stop, kept by the stop, moved by every publish and roll back; backfilled with the agent's highest-numbered version, which is exact for every row from before this amendment because no roll back existed then; amended 2026-11-27, OpenAgenticFramework#597); `first_published_at` (set by the first publish, never cleared, so a stopped agent keeps it; amended 2026-11-27, OpenAgenticFramework#597); draft revision (the ETag); creator, team; template-owned digest |
+| `agents` (+`installation_id`) | the draft: configuration (name, specialisation, role, purpose, avatar file id, prompt, background knowledge, guidelines, input/output examples); the robot seed and robot key (agent metadata, not configuration: never frozen; amended 2026-12-29, OpenAgenticFramework#240); AI & Tools (model, reasoning strategy, creativity, max tokens, fallback list or `use_tenant`, engine and engine settings, tools with per-tool configuration, `approval_off` and `safe_after_untrusted` per tool, agents used as tools); limits (max steps, max run time, max spend); memory settings (conversation on/off, notes on/off, notes scope `agent`/`thread`); input schema (amended 2026-11-27, OpenAgenticFramework#593); output schema; runner labels; allowed hosts; `summary_only`; state (`draft`, `published`); current version (the live one, null when draft or stopped); `last_live_version` (the version live before a stop, kept by the stop, moved by every publish and roll back; backfilled with the agent's highest-numbered version, which is exact for every row from before this amendment because no roll back existed then; amended 2026-11-27, OpenAgenticFramework#597); `first_published_at` (set by the first publish, never cleared, so a stopped agent keeps it; amended 2026-11-27, OpenAgenticFramework#597); draft revision (the ETag); creator, team; template-owned digest |
 | `agent_versions` (+`installation_id`) | immutable frozen definitions (section 2, `FrozenAgent`); never edited; deleted only when nothing that can run references them; each with the `content_hash` of the draft it was frozen from (amended 2026-11-27, OpenAgenticFramework#597) |
 | `agent_test_snapshots` | immutable `FrozenAgent`s of a **draft** taken at test start (draft revision, pins resolved once); what a test run executes and resumes on, so a durable resume never sees a later draft. Kept while a test run that names it is retained (see Open questions) |
 | `version_references` | who references which agent version: `(referrer_kind, referrer_id, referrer_version) → agent_version_id` — the deletion-blocking row lives in the module whose row must not disappear (rules.md 13) |
@@ -279,11 +279,11 @@ Amended 2026-11-25 (oaf-api#582, OpenAgenticFramework#76):
 |---|---|---|---|---|---|
 | GET `/v1/agent-specialisations` | `listAgentSpecialisations` | page | `Page[Specialisation]` (tooling, reasoning, conversational, data extractor, coding; 6.6) | — | session, api_key |
 | GET `/v1/agents` | `listAgents` | `state`, `q`, page | `Page[AgentSummary]`, paged over the agents the caller may read, so the cursor says nothing about the others (amended 2026-12-26, oaf-api#131) | — | session, api_key, delegation, run (on-behalf-of) |
-| POST `/v1/agents` | `createAgent` | `name`, `specialisation?` (seeds prompt, guidelines, examples) | `Agent` (draft; caller holds the lock; model M4's `new_agent_model`, else its `assistant_model`; amended 2026-11-27, OpenAgenticFramework#573) | `agent.specialisation_not_found` | session, api_key, run (on-behalf-of) |
+| POST `/v1/agents` | `createAgent` | `name`, `specialisation?` (seeds prompt, guidelines, examples), `avatar_seed?` (a seed whose robot is taken is replaced by a free one; amended 2026-12-29, OpenAgenticFramework#240) | `Agent` (draft; caller holds the lock; model M4's `new_agent_model`, else its `assistant_model`; amended 2026-11-27, OpenAgenticFramework#573) | `agent.specialisation_not_found` | session, api_key, run (on-behalf-of) |
 | GET `/v1/agents/{agent_id}` | `getAgent` | `If-None-Match?` | `Agent` (draft or published, lock holder, ETag) or 304 | `agent.not_found` | session, api_key, delegation, run (on-behalf-of) |
-| PATCH `/v1/agents/{agent_id}` | `updateAgentDraft` | `If-Match`; any draft fields | `Agent` | `request.validation` (a `model` M4 does not know, details naming the providers; amended 2026-11-27, OpenAgenticFramework#573), `agent.not_found`, `agent.locked`, `agent.lock_not_held` (never from `run (on-behalf-of)`, which takes the lock, section 3; amended 2026-11-26, oaf-api#602), `agent.stale_draft`, `agent.setting_unsupported`, `agent.model_lacks_capability`, `agent.allowed_host_invalid`, `tool.version_not_found`, `agent.tool_approval_not_a_runs_to_set` | session, api_key, run (on-behalf-of) |
+| PATCH `/v1/agents/{agent_id}` | `updateAgentDraft` | `If-Match`; any draft fields; `avatar_seed?` (metadata, same rights; a taken robot is replaced by a free one; amended 2026-12-29, OpenAgenticFramework#240) | `Agent` | `request.validation` (a `model` M4 does not know, details naming the providers; amended 2026-11-27, OpenAgenticFramework#573), `agent.not_found`, `agent.locked`, `agent.lock_not_held` (never from `run (on-behalf-of)`, which takes the lock, section 3; amended 2026-11-26, oaf-api#602), `agent.stale_draft`, `agent.setting_unsupported`, `agent.model_lacks_capability`, `agent.allowed_host_invalid`, `tool.version_not_found`, `agent.tool_approval_not_a_runs_to_set` | session, api_key, run (on-behalf-of) |
 | DELETE `/v1/agents/{agent_id}` | `deleteAgent` | — | 204 | `agent.not_found`, `agent.referenced` (details: referrers) | session, api_key; and M15's undo context (`M01.on_behalf_of_undo_context`, rulings R19, R32): the reversing call of an assistant `createAgent`, evaluated as the assistant's on-behalf-of scope narrowed to this one call on this one agent |
-| POST `/v1/agents/{agent_id}/copy` | `copyAgent` | `name?` | `Agent` (new draft; the original is untouched) | `agent.not_found` | session, api_key |
+| POST `/v1/agents/{agent_id}/copy` | `copyAgent` | `name?`, `avatar_seed?` (amended 2026-12-29) | `Agent` (new draft; the original is untouched; the copy gets a free robot of its own, the proposed one if free, never the original's seed; amended 2026-12-29, OpenAgenticFramework#240) | `agent.not_found` | session, api_key |
 | POST `/v1/agents/{agent_id}/publish` | `publishAgent` | `If-Match`; `override_failing_tests?: {reason}`; `approved_action_id?` (required from `run (on-behalf-of)`) | `AgentVersion` (the next version; amended 2026-11-27, OpenAgenticFramework#597) | `agent.not_found`, `agent.lock_not_held` (never from `run (on-behalf-of)`, which takes the lock, section 3; amended 2026-11-25, oaf-api#582), `agent.stale_draft`, `agent.tests_failed`, `connection.use_forbidden`, `connection.enters_box_on_remote_runner`, `agent.model_lacks_capability`, `agent.setting_unsupported`, `agent.child_not_published`, `agent.knowledge_not_ready`, `agent.allowed_host_invalid`, `agent.confirmation_required`, `engine.provider_unsupported` (M7's `validate_settings`; added 2026-11-08, S0-3); `pending_action.changed_since_approval` (the draft moved after approval or while publishing, R26) and `agent.locked` (the lock was lost while publishing) (amended 2026-11-18, oaf-kernel#169) | session, api_key, run (on-behalf-of, after a confirmation) |
 | POST `/v1/agents/{agent_id}/stop` | `stopAgent` | `cancel_running: bool` | `Agent` (draft again) | `agent.not_found`, `agent.not_published` | session, api_key |
 | POST `/v1/agents/{agent_id}/rollback` (amended 2026-11-27, OpenAgenticFramework#597) | `rollbackAgent` | `version` | `Agent` (that version live) | `agent.not_found`, `agent.not_published`, `agent.version_not_found`, `connection.use_forbidden`, `connection.enters_box_on_remote_runner` | session, api_key |
@@ -1443,3 +1443,64 @@ A publish or a roll back that never reached M11 is found and repaired.
 4. **An answer about the version's own trigger settings ends it**: M11 has turned the triggers off, and
    only a new publish helps.
 5. **Audit**: `agents.triggers.reconciled`.
+
+## Amendments (2026-12-29, OpenAgenticFramework#240)
+
+**Who is affected, and why now.** Everyone who tells agents apart by their robot. The robot was a pure
+function of the agent id, so it could not be shown before the agent existed, could not be changed, and
+two agents of one workspace could look the same in the small lists (runs, chat, step timeline). The
+user decided (2026-12-29) that every agent stores a seed and that robots do not repeat within a
+workspace.
+
+1. **Two columns on `agents`.** `avatar_seed` (text, 1 to 64 of `A-Z a-z 0-9 _ -`, never null) is what
+   the robot is drawn from. `robot_key` (integer 0 to 23039, or null) identifies the robot as drawn
+   below 24 px. Existing agents get `avatar_seed = 'agt_' + the id's 32 hex digits`, the text the robot
+   was drawn from until now, so no robot changes. Both are **agent metadata**: not in
+   `AgentConfiguration`, never frozen into a version, no unpublished change and no content hash
+   change; whoever reads the agent, draft or published, sees the same robot. `Agent` and `AgentSummary`
+   carry `avatar_seed`. Not exported.
+2. **The robot key** is a contract shared by the UI and the API. Words of the splitmix32 stream seeded
+   with the 32-bit FNV-1a hash of the seed (over UTF-16 code units; seeds are ASCII), in order: hue
+   % 8, head % 6, eyes % 8, mouth % 4, antenna % 5, ears % 2, corners % 12. `robot_key =
+   (((hue * 6 + head) * 8 + eyes) * 5 + antenna) * 12 + corners`: what is drawn at 16 and 20 px
+   (mouth, ears and any trait drawn only from 24 px are not in it). A square, tv or tall head with the
+   double antenna draws no corners, so its key uses corners = 0: 20,928 distinct keys. The option counts are frozen; a
+   new trait drawn below 24 px would change the key and needs an amendment and a migration.
+3. **No two live agents of a tenant share a `robot_key`.** Live means `state <> 'deleted'`: a deleted
+   agent frees its robot. Every path that makes an agent (createAgent, copyAgent, starters, import, the
+   assistant through createAgent; the starters' `useStarter` request takes an optional `avatar_seed` for a
+   starter that makes one agent, and each `UsedAgent` in its answer carries `avatar_seed`) and every seed change chooses a seed whose robot is free in the
+   tenant, under a per-tenant transaction lock; a unique index on `(tenant_id, robot_key)` over live
+   rows is the final guard. A proposed seed whose robot is taken is **not an error**: a free one is
+   stored and returned. A tenant with 20,928 live agents or more stores new agents with a null key:
+   they may repeat a robot, and creating is never refused.
+4. **`suggestAgentRobots`** (new, section 3 row below): free seeds for the caller's tenant at that
+   moment, not reserved.
+   **`lookupAgentRobots`** (new, section 3 row below): the seed of any agent of the caller's tenant
+   by id, whether or not the caller may read it, deleted ones included, so an agent the person cannot
+   read still shows its own robot. It answers the seed only: no name, no state.
+   A change of the seed alone is metadata: it does not move `draft_revision`, so a pending approval and
+   test results recorded at that revision stay valid, and it marks no unpublished change. The agent
+   ETag is `"<revision>-<robot>"` (`<robot>`: the first 16 lowercase hex digits of SHA-256 of
+   `avatar_seed`): `If-None-Match` compares the whole tag, so a page polling behind a 304 sees the new
+   robot; `If-Match` on a draft write or publish compares the revision only (a bare `"<revision>"` is
+   still accepted). Two concurrent seed-only writes: the last one wins. Undo of an assistant's change
+   is refused as superseded when the robot changed after it (oaf-api#209).
+5. **Existing duplicates** are found by a command that counts them without writing by default. A
+   second mode fills the key of every agent whose robot no other live agent of its tenant shares; it
+   changes no robot, so it needs no agreement and writes no audit entry. Only after the owner of the
+   installation agrees does a third mode give each newer duplicate (by `created_at`, then id) a free
+   seed; the oldest keeps its robot. Each such change is audited as `agents.robot.reassigned` (actor
+   `system`, before and after seed) in that tenant's log. The unique index arrives in a later release;
+   its migration refuses while two live agents of a tenant hold the same stored key. An agent whose key
+   is still empty does not block it: the chooser computes that key from the seed under the tenant lock.
+6. **What must be added.** `oaf-api`: the columns, the backfill, the chooser, the operation, the
+   command, the index. `oaf-ui`: drawing from `avatar_seed`. `oaf-kernel`: nothing (no new error, no new
+   action: `suggestAgentRobots` is authorized as `agent.edit`, like createAgent, and
+   `lookupAgentRobots` as `agent.read`, like listAgents).
+7. **Section 3 rows** (added 2026-12-29).
+
+   | Method, path | operationId | Request | Response | Errors | Kinds |
+   |---|---|---|---|---|---|
+   | POST `/v1/agents/robot-seeds` | `suggestAgentRobots` | `count` (1 to 12), `differ_from?` (a seed: each suggestion differs from it in hue and head) | `{seeds: [string]}` free in the tenant now, not reserved | `auth.forbidden`, `request.validation` | session, api_key |
+   | POST `/v1/agents/robots` | `lookupAgentRobots` | `ids` (1 to 100 agent ids) | `{items: [{id, avatar_seed}]}` in the order named, duplicates collapsed; unknown ids and other tenants' ids left out | `auth.forbidden`, `request.bad_id`, `request.validation` | session, api_key, delegation, run (on-behalf-of) |
