@@ -410,6 +410,34 @@ class AgentSlice(test_first_run.FirstRun):
             after = f"{items[-1]['epoch']}.{items[-1]['seq']}"
         raise AssertionError(f"run {run_id}: more than 50 pages of events")
 
+    def _open_section(self, page: Page, name: str) -> None:
+        """Open a panel tab ("Chat", "Runs", ...) or an Edit section ("Configuration", "AI & Tools").
+
+        The agent page's Edit sections are a LIST OF BUTTONS, not a row of tabs (oaf-ui#357,
+        design agent-detail-4): the panel's tabs are Chat, Edit, Runs and Versions, and what used
+        to be a tab per section is now a row inside Edit that pushes the section into the panel.
+        A section already pushed covers the list, so moving between two sections goes Back through
+        "Sections" first. This mirrors `openSection` in oaf-ui's `src/screens/m06/agentPageTest.ts`;
+        keep the two in step.
+        """
+        # The panel's views first: until they are drawn, a view's tab and the Edit list are both missing.
+        page.get_by_role("tab").first.wait_for()
+        tab = page.get_by_role("tab", name=name, exact=True)
+        if tab.count():
+            tab.click()
+            return
+        pushed = page.get_by_role("region", name=name)
+        if pushed.count() and pushed.first.is_visible():
+            return
+        sections = lambda: page.get_by_role("list", name="Edit sections")
+        back = lambda: page.get_by_role("button", name="Sections", exact=True)
+        if not sections().count():
+            (back() if back().count() else page.get_by_role("tab", name="Edit", exact=True)).click()
+        if not sections().count():
+            back().click()
+        sections().get_by_role("button", name=name, exact=True).click()
+        expect(page.get_by_role("region", name=name)).to_be_visible()
+
     def _ask(self, page: Page) -> tuple[str, str]:
         with self.step(page, "admit the model stub through the operator egress allowlist"):
             status, tenant = self._api("GET", "/v1/tenant")
@@ -460,9 +488,9 @@ class AgentSlice(test_first_run.FirstRun):
         with self.step(page, "Edit: instructions, and conversation memory on"):
             # A blank draft has no prompt, and an agent with none is sent no system turn (oaf-engines
             # minimal/prompt.py): the stub's record below reads the system turn first.
-            page.get_by_role("tab", name="Configuration", exact=True).click()
+            self._open_section(page, "Configuration")
             page.get_by_role("textbox", name="Instructions", exact=True).fill(INSTRUCTIONS)
-            page.get_by_role("tab", name="AI & Tools").click()
+            self._open_section(page, "AI & Tools")
             remember = page.get_by_label(MEMORY_SWITCH)
             expect(remember).not_to_be_checked()
             remember.check()
