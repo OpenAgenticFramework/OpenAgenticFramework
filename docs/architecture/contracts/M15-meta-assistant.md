@@ -409,7 +409,7 @@ wizard). It is the platform's, not the person's: the run's memory keeps it, and
 `listAssistantTurns` leaves it out for every other reader. No other mode gets one; in those the
 person speaks first.
 
-The workflow row (OpenAgenticFramework#508, owner decision 2026-11-26): the five editing tools each
+The workflow row (OpenAgenticFramework#508, owner decision 2026-11-26): the six editing tools each
 send the changed `graph` to `updateWorkflowDraft` and nothing else, and `workflows.lock` takes the
 draft's edit lock and writes no content. **Not draft tools, and gated:** `workflows.create` (as
 `agents.create`). `workflows.request_test_run` and `workflows.request_publish` were listed here too;
