@@ -278,7 +278,7 @@ Amended 2026-11-25 (oaf-api#582, OpenAgenticFramework#76):
 | Method, path | operationId | Request | Response | Errors | Kinds |
 |---|---|---|---|---|---|
 | GET `/v1/agent-specialisations` | `listAgentSpecialisations` | page | `Page[Specialisation]` (tooling, reasoning, conversational, data extractor, coding; 6.6) | — | session, api_key |
-| GET `/v1/agents` | `listAgents` | `state`, `q`, page | `Page[AgentSummary]`, paged over the agents the caller may read, so the cursor says nothing about the others (amended 2026-12-26, oaf-api#131) | — | session, api_key, delegation, run (on-behalf-of) |
+| GET `/v1/agents` | `listAgents` | `state`, `q`, `created_by?` (`me` or an actor id; amended 2026-12-30, oaf-api#128), page | `Page[AgentSummary]`, each row carrying `created_by` and `unpublished_changes` (amended 2026-12-30, oaf-api#128), paged over the agents the caller may read, so the cursor says nothing about the others (amended 2026-12-26, oaf-api#131) | `request.bad_id` (a malformed `created_by`; amended 2026-12-30, oaf-api#128) | session, api_key, delegation, run (on-behalf-of) |
 | POST `/v1/agents` | `createAgent` | `name`, `specialisation?` (seeds prompt, guidelines, examples) | `Agent` (draft; caller holds the lock; model M4's `new_agent_model`, else its `assistant_model`; amended 2026-11-27, OpenAgenticFramework#573) | `agent.specialisation_not_found` | session, api_key, run (on-behalf-of) |
 | GET `/v1/agents/{agent_id}` | `getAgent` | `If-None-Match?` | `Agent` (draft or published, lock holder, ETag) or 304 | `agent.not_found` | session, api_key, delegation, run (on-behalf-of) |
 | PATCH `/v1/agents/{agent_id}` | `updateAgentDraft` | `If-Match`; any draft fields | `Agent` | `request.validation` (a `model` M4 does not know, details naming the providers; amended 2026-11-27, OpenAgenticFramework#573), `agent.not_found`, `agent.locked`, `agent.lock_not_held` (never from `run (on-behalf-of)`, which takes the lock, section 3; amended 2026-11-26, oaf-api#602), `agent.stale_draft`, `agent.setting_unsupported`, `agent.model_lacks_capability`, `agent.allowed_host_invalid`, `tool.version_not_found`, `agent.tool_approval_not_a_runs_to_set` | session, api_key, run (on-behalf-of) |
@@ -287,7 +287,7 @@ Amended 2026-11-25 (oaf-api#582, OpenAgenticFramework#76):
 | POST `/v1/agents/{agent_id}/publish` | `publishAgent` | `If-Match`; `override_failing_tests?: {reason}`; `approved_action_id?` (required from `run (on-behalf-of)`) | `AgentVersion` (the next version; amended 2026-11-27, OpenAgenticFramework#597) | `agent.not_found`, `agent.lock_not_held` (never from `run (on-behalf-of)`, which takes the lock, section 3; amended 2026-11-25, oaf-api#582), `agent.stale_draft`, `agent.tests_failed`, `connection.use_forbidden`, `connection.enters_box_on_remote_runner`, `agent.model_lacks_capability`, `agent.setting_unsupported`, `agent.child_not_published`, `agent.knowledge_not_ready`, `agent.allowed_host_invalid`, `agent.confirmation_required`, `engine.provider_unsupported` (M7's `validate_settings`; added 2026-11-08, S0-3); `pending_action.changed_since_approval` (the draft moved after approval or while publishing, R26) and `agent.locked` (the lock was lost while publishing) (amended 2026-11-18, oaf-kernel#169) | session, api_key, run (on-behalf-of, after a confirmation) |
 | POST `/v1/agents/{agent_id}/stop` | `stopAgent` | `cancel_running: bool` | `Agent` (draft again) | `agent.not_found`, `agent.not_published` | session, api_key |
 | POST `/v1/agents/{agent_id}/rollback` (amended 2026-11-27, OpenAgenticFramework#597) | `rollbackAgent` | `version` | `Agent` (that version live) | `agent.not_found`, `agent.not_published`, `agent.version_not_found`, `connection.use_forbidden`, `connection.enters_box_on_remote_runner` | session, api_key |
-| GET `/v1/agents/{agent_id}/versions` | `listAgentVersions` | page | `Page[AgentVersionSummary]` | `agent.not_found` | session, api_key, delegation |
+| GET `/v1/agents/{agent_id}/versions` | `listAgentVersions` | page | `Page[AgentVersionSummary]`, each row carrying `release_generation` and `migration_candidate` (a `MigrationCandidate`), both nullable and both read-only (amended 2026-12-30, oaf-api#129) | `agent.not_found` | session, api_key, delegation |
 | GET `/v1/agents/{agent_id}/versions/{version}` | `getAgentVersion` | — | `AgentVersion` (frozen, read-only) | `agent.version_not_found` | session, api_key, delegation, run (on-behalf-of) |
 | GET `/v1/agents/{agent_id}/newer-versions` | `getAgentNewerVersions` | — | tools and child agents with newer versions than the draft's pins | `agent.not_found` | session, api_key |
 
@@ -418,7 +418,8 @@ version; publishing makes it live; an earlier version can be made live again.
    progress on the next version survives a roll back.
 5. **What the agent says about itself.** `Agent` gains `first_published_at` (null: never published; a
    stopped agent keeps it) and `unpublished_changes` (true while the draft's `content_hash` differs from
-   the live version's; false on a draft or stopped agent, which have no live version). A version
+   the live version's; false on a draft or stopped agent, which have no live version), which
+   `AgentSummary` carries row by row under the same rule (amended 2026-12-30, oaf-api#128). A version
    published before its `content_hash` was recorded compares as different, so the screen may say
    "unpublished changes" once too often, never once too few. `first_published_at` is backfilled from
    the agent's oldest version. That is complete history: on every release to date a version is deleted
@@ -524,7 +525,7 @@ what turns it on.
 | PATCH `/v1/agents/{agent_id}/tests/{test_id}` | `updateAgentTest` | fields | `AgentTest` | `agent_test.not_found` | session, api_key |
 | DELETE `/v1/agents/{agent_id}/tests/{test_id}` | `deleteAgentTest` | — | 204 | `agent_test.not_found` | session, api_key |
 | POST `/v1/agents/{agent_id}/tests/run` | `runAgentTests` | `test_ids?` | `TestRun` (one test snapshot, one test run per test, through M09) | `agent.not_found` | session, api_key |
-| GET `/v1/agents/{agent_id}/tests/results` | `listAgentTestResults` | page | `Page[AgentTestResult]` | — | session, api_key |
+| GET `/v1/agents/{agent_id}/tests/results` | `listAgentTestResults` | `snapshot_id?` (amended 2026-12-30, oaf-api#129), page | `Page[AgentTestResult]`, each row carrying `snapshot_id`, nullable (amended 2026-12-30, oaf-api#129) | — | session, api_key |
 | POST `/v1/agents/{agent_id}/test-runs` | `startAgentTestRun` | `input`, `thread_key?`, `approved_action_id?` (required from `run (on-behalf-of)`) | `{run_id}` (marked as a test run; it runs a test snapshot frozen now) | `agent.not_found`, `agent.confirmation_required` | session, api_key, run (on-behalf-of, after a confirmation) |
 | POST `/v1/agents/{agent_id}/examples/from-run` | `addAgentExampleFromRun` | `run_id` | `Agent` | `agent.run_data_not_kept`, `agent.lock_not_held` | session, api_key |
 
@@ -1443,3 +1444,91 @@ A publish or a roll back that never reached M11 is found and repaired.
 4. **An answer about the version's own trigger settings ends it**: M11 has turned the triggers off, and
    only a new publish helps.
 5. **Audit**: `agents.triggers.reconciled`.
+
+## Amendments (2026-12-30, oaf-api#128)
+
+**Who is affected, and why now.** Anyone reading a workspace's agent list, and every screen that wants
+to offer "the ones I made". oaf-api#128 built two read fields and one filter on `listAgents`, and
+section 3's row listed only `state`, `q` and the page, so the API answered more than this contract
+described from the day it merged.
+
+1. **`AgentSummary.created_by`**: the actor `createAgent` recorded, a `usr_…` or a `key_…` id, and the
+   same value `getAgent` returns for that agent. The id only, never a name or an email: the screen
+   resolves it, and a deleted user leaves the id readable rather than the row creatorless.
+2. **`AgentSummary.unpublished_changes`**: the rule of *Changing a published agent* item 5, row by row.
+   `false` on a draft and on a stopped agent, which have no live version. A row whose live version
+   cannot be compared — a version published before its `content_hash` was recorded — answers **`true`**,
+   so a list says "unpublished changes" once too often and never once too few, exactly as `getAgent`
+   does. Neither field is writable and neither is part of a version.
+3. **The `created_by` query parameter** takes `me` or an actor id. It is read with `parse_id`, so a
+   malformed value is 400 `request.bad_id` before any row is read, and it is applied **in the statement
+   that selects the rows, before paging**, never to the page a statement already returned.
+   - **`me` is the calling actor, not the person behind it.** With an `api_key` it means the agents
+     made **through that key**, not the agents of the user who owns the key. With a `delegation` it
+     means the user who minted it. That is the actor `createAgent` recorded, so `created_by=me` and
+     `created_by=<that actor's own id>` answer the same rows.
+   - An actor id that matches no row is not a refusal: it answers an empty page, as any filter that
+     matches nothing does. The filter only narrows; it never widens what the caller may read, so it
+     cannot be used to find out whether an actor exists.
+4. **The paging behaviour, stated until oaf-api#131 is done.** `next_cursor` is the row cursor taken
+   **before** the read decision, so a page may be short, or empty, while `next_cursor` is not null. A
+   caller follows the cursor until it is null and must not read a short or empty page as the end of the
+   list. Section 3's row already says the cursor says nothing about the agents the caller may not read;
+   this says what that costs a client today.
+5. **Section 7 gains three names**, the third a negative control:
+   - `test_the_agent_list_carries_the_creator_and_the_unpublished_changes_flag`;
+   - `test_created_by_me_is_the_calling_actor_not_the_keys_owner`: the agents made through an API key
+     answer under `created_by=me` and under that key's own id, and the key owner's own agents answer
+     under neither;
+   - `test_a_malformed_created_by_is_refused_before_any_row_is_read`: `request.bad_id`, and no page.
+6. **What must be added.** `oaf-api`: the two fields, the filter and its `parse_id` check, and the
+   section 7 names with 0 skipped — built by oaf-api#128, which this amendment records. `oaf-ui`: the
+   creator on the row and the "mine" filter; the screen copy is M16's.
+
+## Amendments (2026-12-30, oaf-api#129)
+
+**Who is affected, and why now.** Every customer with a published agent on an install that has been
+upgraded. *Amendments (2026-12-10, OpenAgenticFramework#35)* gives them `migrateAgentGeneration`, and
+nothing tells them a version has somewhere to move to, or whether the move would pass its tests, short
+of attempting one. oaf-api#129 built the read that answers it; section 3's `listAgentVersions` and
+`listAgentTestResults` rows described neither it nor `snapshot_id`.
+
+1. **`AgentVersionSummary.release_generation`** (nullable): the release generation the version was
+   frozen against (*Amendments (2026-12-09, OpenAgenticFramework#34)*). Null on a version published
+   before that amendment and not yet backfilled, which is the same null the backfill fills.
+2. **`AgentVersionSummary.migration_candidate`**: a `MigrationCandidate` or null.
+   `MigrationCandidate {snapshot_id, target_generation, status, tests_passed, tests_failed,
+   tests_pending, created_at}`.
+   - `target_generation` is the generation the candidate was frozen against, and `snapshot_id` its test
+     snapshot.
+   - `status` is decided **in this order**: **`outdated`** when `target_generation` is no longer the
+     current release generation, else **`pending`** while any test has no result, else **`failed`**
+     when any test failed, else **`passed`**. The order is the whole of it: a candidate whose target
+     has since been overtaken reads `outdated` whatever its tests said, because passing against a
+     generation nobody installs any more is not an answer about moving forward.
+   - `tests_passed`, `tests_failed` and `tests_pending` count **the agent's current tests**, not the
+     tests that existed when the candidate was frozen. A test added since reads `pending`; a test
+     deleted since is counted nowhere. So the three always add up to the agent's test count today, and
+     a candidate goes back to `pending` when somebody adds a test.
+   - **Read only, and reading it starts nothing**: no test snapshot, no test run, no migration. It
+     reports a candidate an earlier migration attempt left behind, and is null where there is none.
+     *Amendments (2026-12-10, OpenAgenticFramework#35)* item 2 stands unchanged — nothing automatic
+     migrates an agent — and a read of this field is not an exception to it.
+3. **For a `delegation` credential `migration_candidate` is always null.** A candidate is a test
+   snapshot and its results, and `listAgentTestResults` admits `session` and `api_key` only; a
+   delegation reading those counts through a version list would read exactly what that row refuses it.
+   The version's own fields, `release_generation` included, are unchanged for a delegation.
+4. **`AgentTestResult.snapshot_id`** (nullable): the test snapshot the result was produced against.
+   Null for a result recorded before the column. The optional **`snapshot_id` query parameter** on
+   `listAgentTestResults` is how a screen reads one candidate's results and no others; omitted, the
+   operation answers every result as before. An id that names no snapshot of **this** agent answers an
+   empty page, never another agent's results.
+5. **Section 7 gains four names**, the last a negative control:
+   - `test_a_version_summary_reports_the_candidate_status_and_the_counts_of_todays_tests`;
+   - `test_a_candidate_frozen_against_an_overtaken_generation_reads_outdated`: its tests all passed and
+     the status is still `outdated`;
+   - `test_a_delegation_reads_no_migration_candidate_and_still_reads_the_generation`;
+   - `test_reading_a_version_list_creates_no_snapshot_and_starts_no_run`.
+6. **What must be added.** `oaf-api`: the three fields, the `snapshot_id` filter and the section 7 names
+   with 0 skipped — built by oaf-api#129, which this amendment records. `oaf-ui`: the candidate's state
+   on the Versions tab, beside *Make this version live*.

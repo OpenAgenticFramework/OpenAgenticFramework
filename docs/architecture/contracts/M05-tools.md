@@ -490,7 +490,7 @@ OpenAgenticFramework#598)* part B below; this table is the surface.
 | GET `/v1/connection-kinds` | `listConnectionKinds` | page | `Page[ConnectionKind]` | — | session, api_key, run (on-behalf-of) |
 | GET `/v1/connections` | `listConnections` | `kind`, `status`, page | `Page[Connection]`, paged over the connections the caller may read, so the cursor says nothing about the others (amended 2026-12-26, oaf-api#186) | — | session, api_key, delegation, run (on-behalf-of) |
 | POST `/v1/connections` | `createConnection` | `name`, `kind`, `secret` (write-only; for key kinds), `settings?` (the kind's non-secret settings; `repository` for `github_token`, amended 2026-11-11, S10-1), `team_id?`, `assign_to?` (`session` only; from an `api_key` it is `auth.credential_kind_not_accepted`, before anything is stored) (amended 2026-11-29, OpenAgenticFramework#671) | `Connection` (status `untested`) | `connection.kind_not_found`, `connection.assign_forbidden`, `connection.assign_target_not_found`, `connection.not_restricted`, `connection.secret_required`, `connection.repository_invalid` (S10-1), `auth.forbidden` | session, api_key |
-| GET `/v1/connections/{connection_id}` | `getConnection` | — | `Connection` (no secret: name, kind, status, last test, last used, `enters_box`) | `connection.not_found` | session, api_key, delegation |
+| GET `/v1/connections/{connection_id}` | `getConnection` | — | `Connection` (no secret: name, kind, status, last test, last used, `enters_box`, and `used_by` — a `ConnectionUsage` or null, filled by this operation only; amended 2026-12-30, oaf-api#129) | `connection.not_found` | session, api_key, delegation |
 | PATCH `/v1/connections/{connection_id}` | `updateConnection` | `name?`, `team_id?`, `enters_box?` (tenant admin only), `limits?`, `secret_hosts?` (the connection's creator or a tenant admin only, R29), `allows_imported_operations?` (the connection's creator or a tenant admin only; amended 2026-11-27, OpenAgenticFramework#598) | `Connection` | `connection.not_found`, `connection.enters_box_admin_only`, `connection.kind_cannot_enter_box`, `connection.hosts_admin_only` | session, api_key |
 | PUT `/v1/connections/{connection_id}/secret` | `replaceConnectionSecret` | `secret` (write-only) | `Connection` | `connection.not_found`, `connection.secret_required` | session, api_key |
 | DELETE `/v1/connections/{connection_id}` | `deleteConnection` | — | 204 | `connection.not_found` | session, api_key |
@@ -2126,3 +2126,51 @@ This adds the workspace's web access policy (M09, same date) and says what a mis
    `listed_only` they stay `tool.redirect_refused`.
 4. **What must be added.** `oaf-kernel`: the three codes. `oaf-box`: the 4xx mapping, the `free.*`
    route and the resend. Nothing else in this contract changes on this date.
+
+## Amendments (2026-12-30, oaf-api#129)
+
+**Who is affected, and why now.** Anyone about to change the secret on a connection, or delete one. The
+screen could not answer "what stops working if I do", so the only safe move was to leave every
+connection alone and let dead ones pile up. oaf-api#129 built the answer, and section 3's
+`getConnection` row described no such field.
+
+1. **`Connection.used_by`** is a `ConnectionUsage` or null, and **only `getConnection` fills it**.
+   `listConnections`, `createConnection`, `updateConnection`, `replaceConnectionSecret` and
+   `testConnection` answer null. One connection's usage costs a read of the agents and a read of the
+   workflows; a page of twenty connections would cost forty reads for a column nobody is looking at.
+2. **`ConnectionUsage {agents: [{id, name}], workflows: [{id, name}], hidden}`.**
+   - `agents` and `workflows` are the ones whose **draft or live version names the connection** and
+     **the caller may read**, **oldest first** (by creation, then id), so a second read does not shuffle
+     the list under the reader. A retained version that is neither the draft nor the live one does not
+     count: the question is what uses the connection, not what once did.
+   - `hidden` is **how many of the others are in the caller's own workspace**, and nothing else about
+     them: no id, no name, no kind, no split between agents and workflows. A builder who may not read
+     an agent still learns that one exists and can ask its owner. That was the decision on
+     oaf-ui#132, taken because "0 agents" on a connection four teams use is worse than "2 agents, and 3
+     you cannot see".
+   - **Never across workspaces.** `hidden` counts the caller's own workspace only, so it can never
+     report that another tenant uses the connection, and a connection with uses in no other workspace
+     is indistinguishable from one with none anywhere.
+3. **Null means "unknown", never "nothing".** An older API process, and every operation of point 1,
+   leave it null. A client must not read null as "nothing uses this" and must not present a delete as
+   safe on it. "Nothing uses this" has its own value: `{agents: [], workflows: [], hidden: 0}`.
+4. **A failure of those reads fails `getConnection`** — `platform.unavailable`, as every other failed
+   read in this contract — rather than answering the connection with `used_by` null. Null is the one
+   value a caller cannot tell from an answer that was never obtained, so a read that could not be made
+   must never be reported as one that was.
+5. **Where it is read.** At the API layer, from M06 and M08 under the **caller's** credential, exactly
+   as `assign_to`'s target check is (*Amendments (2026-11-29, OpenAgenticFramework#671)* item 7); M05
+   itself still depends on neither module. The filter is `M01.filter_authorized`, the one
+   `ConnectionAssignment` already uses, and `hidden` is the count of what it removed within the
+   workspace.
+6. **No cap yet.** Neither list is bounded until oaf-api#133 is done, so a connection a hundred agents
+   name answers a hundred rows. Until then a client must not assume a short list, and a screen shows a
+   bounded number of them itself.
+7. **Section 7 gains two names**, the second a negative control:
+   - `test_get_connection_names_the_uses_the_caller_may_read_and_counts_the_rest_of_the_workspace`;
+   - `test_used_by_is_null_on_every_other_operation_and_a_failed_usage_read_fails_get_connection`:
+     null from `listConnections` and from `updateConnection`, and `platform.unavailable` rather than a
+     connection with `used_by` null.
+8. **What must be added.** `oaf-api`: the field, the two reads, the filter and the section 7 names with
+   0 skipped — built by oaf-api#129, which this amendment records. `oaf-ui`: the uses and the hidden
+   count on the connection's page, and the delete confirmation that reads them.
