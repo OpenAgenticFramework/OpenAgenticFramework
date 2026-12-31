@@ -383,7 +383,13 @@ class TableApproval(unittest.TestCase):
         added["en"]["agents.aaa_first"] = "New one"
         added["es"]["agents.aaa_first"] = "Nuevo"
         again = self.answers_after(added)
+        # The new key sorts before every other row of its table, which is where the
+        # approval used to be stored. Its own answer is empty whether or not the
+        # approval moved, so assert the approval row itself cleared, and that the
+        # table nobody touched kept its own.
         self.assertEqual(again["agents.aaa_first"][2], "")
+        self.assertEqual(again[self.AGENTS][2], "")
+        self.assertEqual(again[self.MYSTERY][2], "OK all")
 
     def test_approval_cleared_when_a_row_leaves_its_table(self):
         gone = json.loads(json.dumps(CURRENT))
