@@ -136,10 +136,6 @@ class ExactlyOnce(unittest.TestCase):
         self.assertIn("not counted", once.verdict(partial, self.SPENT, "pact_1"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ScanPopulation(unittest.TestCase):
     """dotclaude#12: exit line 3 scanned `com.docker.compose.project` alone, and `oaf-runner`
     puts no compose label on a box -- so the one container a secret reaches was never read.
@@ -239,3 +235,5 @@ class ExitScanWiring(unittest.TestCase):
                           f"tests/exit/scan_population.py and tests/chaos/conftest.py disagree "
                           f"about {const}; oaf-runner's backends/docker.py is the upstream")
 
+if __name__ == "__main__":
+    unittest.main()
