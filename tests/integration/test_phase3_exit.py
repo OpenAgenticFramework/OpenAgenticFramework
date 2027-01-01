@@ -28,8 +28,12 @@ The checks, each a test below, in the order a new workspace meets them:
    connection, its write_act tool at the default (approval on): the run waits on a tool approval,
    which the suite approves, and the pull request lands in the stub.
    ``test_tool_through_connection_secret_in_no_log`` -- exit line 3: the same agent with approval
-   off for that tool; then the planted token is looked for in every container's log, the run's
-   events, steps and output and the audit list, after a negative control.
+   off for that tool; then the planted token is looked for in the run's events, steps and output,
+   the audit list, and the logs of every container this installation owns -- the compose stack's
+   services and whichever of ``oaf-runner``'s own objects, boxes included, **still exist when the
+   scan lists them** (``tests/exit/scan_population.py``); a box the sweeper has already taken is in
+   no listing and is not read, so the run prints the number it did read -- after a negative control. **Not** the box's filesystem, ``/proc`` or tmpfs: reading inside a box
+   needs it alive, and nothing keeps one past its run (dotclaude#12, and the follow-up it names).
 6. ``test_assistant_explains_a_failed_run`` -- an `explain` conversation about a failed run gets an
    answer from the assistant's run (the model stub is the assistant model, so this proves the wiring,
    not the words).
@@ -89,6 +93,7 @@ sys.path[:0] = [str(HERE), str(ROOT / "tests" / "exit")]
 
 # Helpers only (no test_* names), so pytest collects nothing of the phase 4 suite here.
 from check_no_secret import planted_control, scan  # noqa: E402
+from scan_population import read_container_texts  # noqa: E402
 from test_phase4_workflows import READY_BOUND_S, TERMINAL, Platform, _explain, _steps, _wait  # noqa: E402
 from assistant_undo import NotRun, undo_an_assistant_change  # noqa: E402
 from exactly_once import TOOL as TOOL_ONCE  # noqa: E402
@@ -449,21 +454,25 @@ def _tool_run(platform: Platform, shared: dict, *, approval_off: bool,
     assert len(pulls) == 1, f"{len(pulls)} pull request(s) from run {run_id}'s branch"
 
     # Exit line 3: the planted token in no log, event, output or trace the platform keeps.
+    # `container_ids` is the population, not a bare compose-project `ps`: a box carries no compose
+    # label, so enumerating the project alone never read the one container a secret reaches
+    # (dotclaude#12). What this still does not read is the inside of a live box.
     texts = {"run events": json.dumps(evs), "run": json.dumps(run), "run steps": json.dumps(run_steps(p, run_id))}
-    ids = p.docker("ps", "-aq", "--filter", f"label=com.docker.compose.project={p.project}").split()
-    for cid in ids:
-        name = p.docker("inspect", "--format", "{{.Name}}", cid).strip().lstrip("/")
-        if "github-stub" in name:
-            continue  # the forge itself holds the token: it is the upstream
-        done_logs = subprocess.run(["docker", "logs", cid], capture_output=True, text=True, timeout=120)
-        texts[f"logs {name}"] = done_logs.stdout + done_logs.stderr
+    # the forge itself holds the token: it is the upstream
+    logs, unread, boxes = read_container_texts(p.docker, p.project,
+                                               skip=lambda name: "github-stub" in name)
+    texts.update(logs)
+    ids = list(logs)
+    assert not unread, (f"{len(unread)} container(s) were listed and then removed before the scan "
+                        f"read them, so this run cannot say the token is absent from them: {unread}")
     status, audit = p.api("GET", "/v1/audit?limit=200")
     if status == 200:
         texts["audit"] = json.dumps(audit)
     hits = scan(texts, [GITHUB_TOKEN])
     assert hits == {}, f"the planted token was found: {hits}"
     print(f"phase3: run {run_id} ({'approval off' if approval_off else 'approved ' + action['id']}) opened its pull request; "
-          f"token in none of {len(texts)} texts ({len(ids)} containers)", flush=True)
+          f"token in none of {len(texts)} texts ({len(ids)} containers read, {boxes} of them the runner's). "
+          f"A box swept before this ran is in neither count and is not scanned: #250", flush=True)
     return run_id, action
 
 
@@ -898,14 +907,16 @@ def held_run(p: Platform, git_conn: str, name: str, connections: list[str]) -> t
 
 
 def platform_texts(p: Platform, run_id: str, run: dict, evs: list[dict]) -> dict[str, str]:
-    """What the platform keeps of a run, and every container log but the forge's own."""
+    """What the platform keeps of a run, and the log of every container this installation owns but
+    the forge's own -- the stack's services and the runner's boxes alike. Not what is inside a box:
+    see ``tests/exit/scan_population.py``."""
     texts = {"run events": json.dumps(evs), "run": json.dumps(run), "run steps": json.dumps(_steps(p, run_id))}
-    for cid in p.docker("ps", "-aq", "--filter", f"label=com.docker.compose.project={p.project}").split():
-        name = p.docker("inspect", "--format", "{{.Name}}", cid).strip().lstrip("/")
-        if "github-stub" in name:
-            continue  # the upstream holds the secret by design
-        done = subprocess.run(["docker", "logs", cid], capture_output=True, text=True, timeout=120)
-        texts[f"logs {name}"] = done.stdout + done.stderr
+    # the upstream holds the secret by design
+    logs, unread, _boxes = read_container_texts(p.docker, p.project,
+                                                skip=lambda name: "github-stub" in name)
+    texts.update(logs)
+    assert not unread, (f"{len(unread)} container(s) were listed and then removed before the scan "
+                        f"read them, so this run cannot say the token is absent from them: {unread}")
     status, audit = p.api("GET", "/v1/audit?limit=200")
     assert status == 200, f"GET /v1/audit: {status} {p.code(audit)}"
     texts["audit"] = json.dumps(audit)
