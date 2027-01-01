@@ -23,6 +23,10 @@ CONTRACTS = ROOT / "docs" / "architecture" / "contracts"
 RULINGS = ROOT / "docs" / "architecture" / "rulings.md"
 
 TICKET = "OpenAgenticFramework#382"
+# The C row this file is about. Pinned, so a later amendment on another subject
+# does not redirect the citation test at a row this file never checked.
+C_NUMBER = 104
+C_SUBJECT = "the broker's mail route"
 RULING = "P4S-42"
 DATE = "2026-11-20"
 AMENDMENT = f"Amendments ({DATE}, {TICKET})"
@@ -734,12 +738,23 @@ class MailRulingAndAmendmentListed(unittest.TestCase):
         self.assertEqual(int(total), n, "the Totals line's C count is stale")
 
     def test_both_contracts_cite_the_new_c_number(self) -> None:
-        n = max(num for num, _ in self.c_rows())
+        """Pinned to C104, this file's own amendment, not to whichever C row is newest.
+
+        Until glue#42 this read `max(...)` and passed by luck, because C104 happened to be the
+        last row in the list. That made it assert "both contracts cite the newest amendment
+        anywhere", so the next amendment on any subject failed it: three remote-runner rows were
+        added and this demanded M05 cite a runner change it has nothing to do with.
+        """
+        rows = {num: row for num, row in self.c_rows()}
+        self.assertIn(C_NUMBER, rows, f"the C list has no row {C_NUMBER}")
+        self.assertIn(TICKET, rows[C_NUMBER], f"C{C_NUMBER} is no longer {C_SUBJECT}")
         for prefix in ("M05", "M10"):
             amend = named_section(contract(prefix), "Amendments")
             self.assertGreater(len(amend), 200, f"{prefix}: the Amendments list was not parsed")
             (line,) = [p for p in amend.split("\n- ") if p.startswith("**C:**")]
-            self.assertIn(f"C{n}", line, f"{prefix} does not cite C{n} in its C list")
+            self.assertIn(
+                f"C{C_NUMBER}", line, f"{prefix} does not cite C{C_NUMBER} in its C list"
+            )
 
     def test_m10_has_the_amendment_section_and_says_what_oaf_runner_must_add(self) -> None:
         amend = named_section(contract("M10"), AMENDMENT)

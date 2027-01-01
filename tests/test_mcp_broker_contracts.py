@@ -21,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "docs" / "architecture" / "contracts"
 
 TICKET = "oaf-runner#86"
+# The C row this file is about. Pinned, so a later amendment on another subject
+# does not redirect the citation test at a row this file never checked.
+C_NUMBER = 102
+C_SUBJECT = "the broker's MCP route"
 # Rule 1: the methods a run may send to a pinned MCP server, admitted with no pinned tool.
 PROTOCOL_METHODS = ("initialize", "notifications/initialized", "tools/list", "ping")
 # How the body must parse before any method is read.
@@ -380,17 +384,23 @@ class McpAmendmentListed(unittest.TestCase):
         self.assertEqual(int(total), n, "the Totals line's C count is stale")
 
     def test_both_contracts_cite_the_new_c_number(self) -> None:
-        n = max(num for num, _ in self.c_rows())
+        """Pinned to C102, this file's own amendment, not to whichever C row is newest.
+
+        Until glue#42 this read `max(...)` and passed by luck, because C102 happened to be the
+        last row in the list. That made it assert "both contracts cite the newest amendment
+        anywhere", so the next amendment on any subject failed it: three remote-runner rows were
+        added and this demanded M05 cite a runner change it has nothing to do with.
+        """
+        rows = {num: row for num, row in self.c_rows()}
+        self.assertIn(C_NUMBER, rows, f"the C list has no row {C_NUMBER}")
+        self.assertIn(TICKET, rows[C_NUMBER], f"C{C_NUMBER} is no longer {C_SUBJECT}")
         for prefix in ("M05", "M10"):
             amend = named_section(contract(prefix), "Amendments")
             self.assertGreater(len(amend), 200, f"{prefix}: the Amendments list was not parsed")
-            (line,) = [
-                p
-                for p in amend.split("\n- ")
-                if p.startswith("**C:**")
-            ]
-            self.assertIn(f"C{n}", line, f"{prefix} does not cite C{n} in its C list")
-
+            (line,) = [p for p in amend.split("\n- ") if p.startswith("**C:**")]
+            self.assertIn(
+                f"C{C_NUMBER}", line, f"{prefix} does not cite C{C_NUMBER} in its C list"
+            )
 
 if __name__ == "__main__":
     unittest.main()
