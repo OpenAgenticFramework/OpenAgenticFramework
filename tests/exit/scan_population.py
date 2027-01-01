@@ -35,9 +35,11 @@ the living would be a race, and the interesting box is usually the one that has 
 
 from __future__ import annotations
 
-from typing import Callable, Protocol
+import subprocess
+from typing import Callable
 
-__all__ = ["COMPOSE_PROJECT_LABEL", "MANAGED_LABEL", "INSTALL_LABEL", "container_ids", "filters"]
+__all__ = ["COMPOSE_PROJECT_LABEL", "MANAGED_LABEL", "INSTALL_LABEL", "Gone",
+           "container_ids", "filters", "read_log"]
 
 # Mirrored from oaf-runner's docker backend. `test_phase3_exit_tools.py` reads them back out of
 # that file and fails if they drift, so this is a checked copy rather than a comment asking
@@ -46,10 +48,6 @@ COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 MANAGED_LABEL = "org.openagenticframework.managed"
 INSTALL_LABEL = "org.openagenticframework.install"
 MANAGED_BY = "oaf-runner"
-
-
-class _Docker(Protocol):
-    def __call__(self, *args: str) -> str: ...
 
 
 def filters(project: str) -> list[list[str]]:
@@ -75,3 +73,54 @@ def container_ids(docker: Callable[..., str], project: str) -> list[str]:
         for cid in docker(*args).split():
             seen.setdefault(cid, None)
     return list(seen)
+
+
+
+class Gone(Exception):
+    """The container was enumerated and then removed before it could be read."""
+
+
+# Docker's wording for a container that is not there, from `inspect` and from `logs`. Matched on
+# lowercased text so a casing change on either command does not turn a gone box into a hard error.
+_GONE = ("no such object", "no such container")
+
+
+def _gone(text: str) -> bool:
+    low = text.lower()
+    return any(word in low for word in _GONE)
+
+
+def docker_logs(cid: str, timeout: float = 120) -> tuple[int, str]:
+    """`(returncode, stdout + stderr)` for `docker logs`. **Both streams**: a container that logs
+    to stderr -- most of them -- would otherwise be scanned as if it had said nothing."""
+    done = subprocess.run(["docker", "logs", cid], capture_output=True, text=True, timeout=timeout)
+    return done.returncode, done.stdout + done.stderr
+
+
+def read_log(docker: Callable[..., str], cid: str,
+             logs: Callable[[str], tuple[int, str]] = docker_logs) -> tuple[str, str]:
+    """``(name, log text)`` for one container, or raise ``Gone``.
+
+    The population now holds boxes, and a box is removed seconds after its run ends, so a
+    container can disappear between the ``ps`` that listed it and the read that follows.
+
+    The caller must not record that as an empty log. `docker logs` on a removed container exits
+    non-zero and prints ``No such container`` to stderr, and the previous code ignored the exit
+    code and stored that sentence as the container's log -- which scans clean. That turns *I could
+    not read this* into *there was nothing in it*, the one reading a secret scan must never make.
+    Compose services do not vanish mid-run, so this was unreachable until the population widened.
+
+    Any other docker failure is a real fault and is raised, not swallowed."""
+    try:
+        name = docker("inspect", "--format", "{{.Name}}", cid).strip().lstrip("/")
+    except Exception as exc:                      # Platform.docker raises AssertionError
+        if _gone(str(exc)):
+            raise Gone(cid) from None
+        raise
+    code, text = logs(cid)
+    if code != 0:
+        if _gone(text):
+            raise Gone(cid) from None
+        raise AssertionError(f"docker logs {name} exited {code}: {text.strip()[-300:]}")
+    return name, text
+

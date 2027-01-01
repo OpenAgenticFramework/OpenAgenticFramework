@@ -220,7 +220,9 @@ class ExitScanWiring(unittest.TestCase):
 
     def test_the_exit_suite_uses_the_helper(self) -> None:
         text = self.EXIT.read_text()
-        self.assertIn("from scan_population import container_ids", text)
+        imported = [ln for ln in text.splitlines() if ln.startswith("from scan_population import ")]
+        self.assertEqual(len(imported), 1, imported)
+        self.assertIn("container_ids", imported[0])
         self.assertGreaterEqual(text.count("container_ids(p.docker, p.project)"), 2,
                                 "a scan site stopped using the shared population")
 
@@ -234,6 +236,92 @@ class ExitScanWiring(unittest.TestCase):
             self.assertIn(f'{const} = "{spelling}"', chaos,
                           f"tests/exit/scan_population.py and tests/chaos/conftest.py disagree "
                           f"about {const}; oaf-runner's backends/docker.py is the upstream")
+
+
+class ReadLog(unittest.TestCase):
+    """A container that vanishes between the `ps` and the read must not be recorded as a clean
+    empty log. `docker logs` on a removed container exits non-zero and prints `No such container`
+    on stderr; the previous code ignored the exit code and stored that sentence as the log, which
+    scans clean. Unreachable until boxes entered the population -- compose services do not vanish."""
+
+    def test_a_readable_container_gives_its_name_and_both_streams(self) -> None:
+        name, log = population.read_log(lambda *a: "/oaf-box-run_1-0-ab\n", "cid",
+                                        logs=lambda cid: (0, "out+err"))
+        self.assertEqual((name, log), ("oaf-box-run_1-0-ab", "out+err"))
+
+    def test_docker_logs_keeps_both_streams(self) -> None:
+        """Most containers log to stderr. Reading stdout alone would make the scan blind to
+        exactly the output it exists to read, and nothing else here would notice."""
+        import subprocess as real
+
+        class Done:
+            returncode, stdout, stderr = 0, "on-stdout ", "on-stderr"
+
+        seen = {}
+
+        def fake(cmd, **kw):
+            seen["cmd"], seen["kw"] = cmd, kw
+            return Done()
+
+        original = population.subprocess.run
+        population.subprocess.run = fake
+        try:
+            code, text = population.docker_logs("cid")
+        finally:
+            population.subprocess.run = original
+        self.assertEqual(code, 0)
+        self.assertIn("on-stdout", text)
+        self.assertIn("on-stderr", text, "docker logs dropped stderr, where most containers write")
+        self.assertEqual(seen["cmd"], ["docker", "logs", "cid"])
+        self.assertTrue(seen["kw"].get("capture_output"))
+        self.assertIsNotNone(seen["kw"].get("timeout"), "an unbounded docker logs can hang the suite")
+
+    def test_gone_at_inspect_raises_gone(self) -> None:
+        def docker(*args: str) -> str:
+            raise AssertionError("docker inspect exited 1: error: no such object: cid")
+        with self.assertRaises(population.Gone):
+            population.read_log(docker, "cid", logs=lambda cid: (0, ""))
+
+    def test_gone_at_logs_raises_gone_and_never_returns_the_error_text(self) -> None:
+        with self.assertRaises(population.Gone):
+            population.read_log(lambda *a: "/box\n", "cid",
+                                logs=lambda cid: (1, "Error response from daemon: No such container: cid"))
+
+    def test_a_real_docker_failure_is_not_swallowed_as_gone(self) -> None:
+        """Only a missing container is Gone. Anything else is a fault and must be loud, or the
+        scan would quietly skip a container it simply failed to read."""
+        with self.assertRaises(AssertionError) as caught:
+            population.read_log(lambda *a: "/box\n", "cid",
+                                logs=lambda cid: (1, "permission denied while talking to the docker daemon"))
+        self.assertNotIsInstance(caught.exception, population.Gone)
+        self.assertIn("permission denied", str(caught.exception))
+
+    def test_an_inspect_failure_that_is_not_gone_propagates(self) -> None:
+        def docker(*args: str) -> str:
+            raise AssertionError("docker inspect exited 1: permission denied")
+        with self.assertRaises(AssertionError) as caught:
+            population.read_log(docker, "cid", logs=lambda cid: (0, ""))
+        self.assertNotIsInstance(caught.exception, population.Gone)
+
+
+class ExitScanHandlesGone(unittest.TestCase):
+    """The call sites must record a vanished container, not drop it silently."""
+
+    EXIT = ROOT / "tests" / "integration" / "test_phase3_exit.py"
+
+    def test_both_sites_catch_gone_and_refuse_to_claim_a_clean_scan(self) -> None:
+        text = self.EXIT.read_text()
+        self.assertEqual(text.count("except Gone:"), 2, "a scan site does not handle a vanished container")
+        self.assertEqual(text.count("assert not unread"), 2,
+                         "a scan site treats containers it could not read as if they were clean")
+
+    def test_no_site_reads_logs_without_checking_the_exit_code(self) -> None:
+        """The defect in plain form: `docker logs` straight into the scanned texts."""
+        text = self.EXIT.read_text()
+        for line in text.splitlines():
+            if '"docker", "logs"' in line or "'docker', 'logs'" in line:
+                self.fail(f"a scan site shells out to docker logs without read_log: {line.strip()}")
+
 
 if __name__ == "__main__":
     unittest.main()
