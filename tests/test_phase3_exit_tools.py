@@ -27,6 +27,7 @@ def _load(name: str):
 
 
 secret_scan = _load("check_no_secret")
+population = _load("scan_population")
 lines = _load("check_lines")
 once = _load("exactly_once")
 TOKEN = "ghp-PLANTED-unit"
@@ -137,3 +138,104 @@ class ExactlyOnce(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScanPopulation(unittest.TestCase):
+    """dotclaude#12: exit line 3 scanned `com.docker.compose.project` alone, and `oaf-runner`
+    puts no compose label on a box -- so the one container a secret reaches was never read.
+    These hold the population open; `ExitScanWiring` below holds the call sites to it."""
+
+    PROJECT = "oaf-e2e-1"
+    BOX = "boxbox"          # a box: runner-owned, no compose label
+    SERVICE = "svcsvc"      # a stack service: compose label, not runner-owned
+
+    def _docker(self, *, box: bool = True):
+        """A fake `docker` that answers each filter set the way a real daemon would: the stack's
+        services for the compose filter, the runner's own objects for the ownership filter."""
+        self.calls: list[str] = []
+
+        def docker(*args: str) -> str:
+            joined = " ".join(args)
+            self.calls.append(joined)
+            if f"label={population.COMPOSE_PROJECT_LABEL}={self.PROJECT}" in joined:
+                return f"{self.SERVICE}\n"
+            if f"label={population.MANAGED_LABEL}=oaf-runner" in joined:
+                return f"{self.BOX}\n" if box else ""
+            raise AssertionError(f"unexpected docker call: {joined}")
+
+        return docker
+
+    def test_a_box_is_in_the_population(self) -> None:
+        """The control. Before the fix this returned the service alone; a box carries no compose
+        label, so scanning the compose project could not read it."""
+        ids = population.container_ids(self._docker(), self.PROJECT)
+        self.assertIn(self.BOX, ids, "a runner-owned box is not in the scan population")
+        self.assertIn(self.SERVICE, ids, "the stack's own services left the population")
+
+    def test_the_two_filters_are_separate_docker_calls(self) -> None:
+        """Docker ANDs repeated `--filter label=`. Asking for the compose label and the ownership
+        label in one call returns the containers carrying both, which is none of them -- so a
+        single-call version of this helper would scan nothing and still look healthy."""
+        population.container_ids(self._docker(), self.PROJECT)
+        self.assertEqual(len(self.calls), 2, self.calls)
+        for call in self.calls:
+            both = (f"{population.COMPOSE_PROJECT_LABEL}={self.PROJECT}" in call
+                    and f"{population.MANAGED_LABEL}=oaf-runner" in call)
+            self.assertFalse(both, f"both populations asked for in one call: {call}")
+
+    def test_the_ownership_filter_is_narrowed_to_this_install(self) -> None:
+        """Without the install label the scan would read every box on a shared daemon, including
+        another installation's."""
+        population.container_ids(self._docker(), self.PROJECT)
+        owned = [c for c in self.calls if f"label={population.MANAGED_LABEL}=oaf-runner" in c]
+        self.assertEqual(len(owned), 1, self.calls)
+        self.assertIn(f"label={population.INSTALL_LABEL}={self.PROJECT}", owned[0])
+
+    def test_exited_containers_are_included(self) -> None:
+        """A box is reaped seconds after it exits; `ps` without `-a` would be a race."""
+        population.container_ids(self._docker(), self.PROJECT)
+        for call in self.calls:
+            self.assertTrue(call.startswith("ps -aq"), call)
+
+    def test_a_container_in_both_populations_is_read_once(self) -> None:
+        def docker(*args: str) -> str:
+            return "same\n"
+        self.assertEqual(population.container_ids(docker, self.PROJECT), ["same"])
+
+    def test_no_boxes_still_returns_the_stack(self) -> None:
+        ids = population.container_ids(self._docker(box=False), self.PROJECT)
+        self.assertEqual(ids, [self.SERVICE])
+
+
+class ExitScanWiring(unittest.TestCase):
+    """The guards that stop the fix being undone. They live here, not in the exit suite, because
+    a guard inside the file it guards is deleted by the same edit -- and this file is carried by
+    the unit job, not the one that runs the exit suite."""
+
+    EXIT = ROOT / "tests" / "integration" / "test_phase3_exit.py"
+
+    def test_the_exit_suite_enumerates_no_containers_of_its_own(self) -> None:
+        """Any `docker ps` in the exit suite that filters on the compose project is a second
+        population that has not been fixed."""
+        text = self.EXIT.read_text()
+        stray = [ln.strip() for ln in text.splitlines()
+                 if "ps" in ln and f"label={population.COMPOSE_PROJECT_LABEL}=" in ln]
+        self.assertEqual(stray, [], "the exit suite enumerates containers without container_ids()")
+
+    def test_the_exit_suite_uses_the_helper(self) -> None:
+        text = self.EXIT.read_text()
+        self.assertIn("from scan_population import container_ids", text)
+        self.assertGreaterEqual(text.count("container_ids(p.docker, p.project)"), 2,
+                                "a scan site stopped using the shared population")
+
+    def test_the_labels_match_the_other_copy_in_this_repository(self) -> None:
+        """`oaf-runner` is the upstream for these strings and is not checked out by this repo's
+        CI, so this cannot read it. What it can do is refuse to let the two in-repo copies drift:
+        if one is corrected and the other is not, this fails and names both."""
+        chaos = (ROOT / "tests" / "chaos" / "conftest.py").read_text()
+        for const, spelling in (("LABEL_MANAGED", f"{population.MANAGED_LABEL}=oaf-runner"),
+                                ("LABEL_INSTALL", population.INSTALL_LABEL)):
+            self.assertIn(f'{const} = "{spelling}"', chaos,
+                          f"tests/exit/scan_population.py and tests/chaos/conftest.py disagree "
+                          f"about {const}; oaf-runner's backends/docker.py is the upstream")
+
