@@ -46,10 +46,11 @@ dependency `current_context`, which returns a frozen `TenantContext` (`tenant_id
 operation takes a parameter or body field that normalises to `tenantid` unless it is explicitly
 allow-listed. **The allowlist is a list of `operationId`s** (Task 11 ruling R9), kept in
 [`contracts/README.md`](contracts/README.md#tenant-naming-operationid-allowlist): `createBuyerTenant`,
-the publisher operations that name a child buyer, and the operator operations under `/v1/operator/…`
-that name a workspace or list tenants in their body (`createInstallationRunnerGroup`,
-`updateInstallationRunnerGroup`, `updateEgressAllowlist`, `createInstallDelegation`; fourteen entries
-since phase 5 start (2027-01-01, glue#57), thirteen after Task 11 fix round 2,
+the publisher operations that name a child buyer (`createInstallDelegation` among them since phase 5
+start, 2027-01-01, glue#57: `POST /v1/install-delegations`, a publisher-admin door, not an operator
+one), and the operator operations under `/v1/operator/…` that name a workspace or list tenants in
+their body (`createInstallationRunnerGroup`, `updateInstallationRunnerGroup`,
+`updateEgressAllowlist`); fourteen entries since phase 5 start, thirteen after Task 11 fix round 2,
 which removed `createBuyerApiKey` under ruling R34 and added `updateEgressAllowlist` under ruling R30). An operation that names a tenant passes only by being on that list; passing
 because a parameter is called something else (`buyer_id`, `workspace_id`, `admitted_tenants`) is not
 acceptable, so `check_openapi` must also treat those names as tenant names (kernel follow-up, listed

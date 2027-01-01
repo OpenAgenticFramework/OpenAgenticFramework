@@ -502,16 +502,25 @@ print(f"identity refusals: {id_tables} mapping tables, {id_rows} rows, {id_cells
 #         today's count and not the verdict: a floor that tracked the verdict would report a module
 #         map that was read perfectly well as unparsed, on the one branch where a contract is still
 #         a draft. What a floor is for is proving the map was read at all.
-MIN_KIND_ROWS, MIN_KIND_FULL = 18, 16
+# Floors count DISTINCT modules, not rows: on a row count, duplicating one module's row hides
+# another module's disappearance and the floor still passes. MIN_KIND_HEADERS is the third floor,
+# for finding (b) below: a full contract with no Status, Kind or Owning phase row at all declared
+# nothing, and a rule that only rejects a matching row says nothing about a missing one.
+MIN_KIND_ROWS, MIN_KIND_FULL, MIN_KIND_HEADERS = 18, 16, 16
 MAP_ROW = re.compile(r"^\| (M\d\d)[^|]*\| \[[^\]]+\]\([^)]+\) \|[^|]*\|[^|]*\| (.*?) \|\s*$", re.M)
 DRAFTY = re.compile(r"\b(draft|provisional)\b", re.I)
 FULLY = re.compile(r"\bfull\b", re.I)
 HEADER_ROW = re.compile(r"^\| (?:\*\*)?(Status|Kind|Owning phase)(?:\*\*)? \| (.*?) \|\s*$")
 PARENS = re.compile(r"\([^()]*\)")
 
-kind_rows = kind_full = 0
+kind_full = kind_headers = 0
+seen_mods: set[str] = set()
 for mod, kind in MAP_ROW.findall(section(README, r"^## Module map")):
-    kind_rows += 1
+    if mod in seen_mods:
+        fails["kind"].append(f"the module map has {mod} twice; a duplicate row inflates the count "
+                             f"that is supposed to prove every module is listed")
+        continue
+    seen_mods.add(mod)
     if mod not in FILES:
         fails["kind"].append(f"the module map's {mod} row names a file this check did not read")
         continue
@@ -527,11 +536,21 @@ for mod, kind in MAP_ROW.findall(section(README, r"^## Module map")):
         continue                      # a draft contract is allowed to say it is one
     kind_full += 1
     t = FILES[mod]
+    declared = 0
     for line in t.splitlines()[:30]:  # (b) the header table, where the kind is declared
         m = HEADER_ROW.match(line)
-        if m and DRAFTY.search(m.group(2)):
+        if not m:
+            continue
+        declared += 1
+        if DRAFTY.search(m.group(2)):
             fails["kind"].append(f"{mod}: the map calls it full, its header's {m.group(1)} row says "
                                  f"{m.group(2)!r}")
+    if not declared:
+        # Deleting the header rows must not be the way to pass this check. Rejecting only a row that
+        # says the wrong thing makes silence the safest thing a contract can say, which is backwards.
+        fails["kind"].append(f"{mod}: the map calls it full and its first 30 lines declare no Status, "
+                             f"Kind or Owning phase row at all, so the contract itself claims nothing")
+    kind_headers += 1 if declared else 0
     for i, line in enumerate(t.splitlines(), 1):
         if line.startswith("#") and DRAFTY.search(line):      # (c)
             fails["kind"].append(f"{mod}:{i}: the map calls it full, this heading is marked draft or "
@@ -540,12 +559,14 @@ for mod, kind in MAP_ROW.findall(section(README, r"^## Module map")):
             if re.search(r"\bprovisional\b", par, re.I):
                 fails["kind"].append(f"{mod}:{i}: the map calls it full and this names something "
                                      f"provisional: {par[:80]}")
-if kind_rows < MIN_KIND_ROWS or kind_full < MIN_KIND_FULL:
+kind_rows = len(seen_mods)
+if kind_rows < MIN_KIND_ROWS or kind_full < MIN_KIND_FULL or kind_headers < MIN_KIND_HEADERS:
     fails["kind"].append(
-        f"only {kind_rows} module-map rows and {kind_full} full contracts read, expected at least "
-        f"{MIN_KIND_ROWS} and {MIN_KIND_FULL}: the module map was renamed, moved or not parsed")
-print(f"contract kinds: {kind_rows} module-map rows, {kind_full} full contracts checked; "
-      f"problems: {len(fails['kind'])}")
+        f"only {kind_rows} distinct module-map rows, {kind_full} full contracts and {kind_headers} "
+        f"declared headers read, expected at least {MIN_KIND_ROWS}, {MIN_KIND_FULL} and "
+        f"{MIN_KIND_HEADERS}: the module map was renamed, moved or not parsed")
+print(f"contract kinds: {kind_rows} module-map rows, {kind_full} full contracts, "
+      f"{kind_headers} declared headers checked; problems: {len(fails['kind'])}")
 
 # ---- 10. secondary reads for an on-behalf-of run (OpenAgenticFramework#357, ruling R12 option A)
 #         An on-behalf-of run is admitted to the operations in `allowed_operations`, and a publish or a

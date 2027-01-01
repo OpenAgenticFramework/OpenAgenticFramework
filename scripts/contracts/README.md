@@ -6,7 +6,7 @@ can run them (Ruling (2026-10-29) L62; the walkthrough check is P1-43).
 
 | Script | What it does |
 |---|---|
-| `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 13-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
+| `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 14-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional, and every full contract declares its kind at all. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
 | `check_user_help.py` | The user help (P3-16): every page of `docs/user` in `en` and `es` with its "what you can do here" and limits sections; every relative link and heading anchor in `docs/user` and `docs/help` resolves; the platform's internal word for a workspace never appears; and every help topic has its `docs/help/<topic>.md` linking its pages in both languages. With `--ui <oaf-ui checkout>` it also reads `src/shell/help.ts` and `src/shell/nav.ts`: the screens' help links still point at `docs/help`, and every navigation id and literal `helpUrl("...")` topic is covered or listed as deferred. Its negative controls are in `tests/test_user_help_check.py`. |
 | `plant_faults.py` | Copies the directory and the walkthrough once per known fault (22), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
 
@@ -18,7 +18,7 @@ python3 -I scripts/contracts/plant_faults.py docs/architecture/contracts
 python3 -I scripts/contracts/check_user_help.py [--ui ../oaf-ui]
 ```
 
-Expected on this branch: every count line ends in `0` problems, and `planted faults: 38 of 38 caught`.
+Expected on this branch: every count line ends in `0` problems, and `planted faults: 40 of 40 caught`.
 
 **The walkthrough check** (check 8) reads `docs/overview/README.md`, which is not inside the contracts
 directory: the path is the second argument, and defaults to `<contracts-dir>/../../overview/README.md`.
@@ -72,6 +72,15 @@ fails on its own: there is no such kind, and M12 carried "full for phase 1, draf
 phase 0 to phase 5 while every other check passed the file, because the others read names and none of
 them asks whether the text behind a name was ever written.
 
+Three things it does that are easy to leave out, and each is a hole a review found in the first
+draft of it. It rejects a full contract that declares **no** Status, Kind or Owning phase row at all,
+not only one that declares the wrong thing: a rule that fires on a bad row and not a missing one
+makes deleting the row the cheapest way to pass. Its floors count **distinct** modules, because on a
+row count a duplicated row hides a module that went missing. And the three faults that test it name
+the message they expect, not just the `kind` tag, because every one of them could also trip a floor,
+and a planted fault caught by the wrong rule is a control that passes while the thing it guards is
+broken.
+
 It reads declarations and headings and **never prose**, which is the whole design of it. "Draft" is a
 domain word in this repo — an agent's draft, a workflow's draft — and a word scan over M06, M08 and
 M15 would report dozens of them. A check that cannot be trusted on those files is a check somebody
@@ -82,3 +91,9 @@ When a contract edit moves an anchor a planted fault relies on, `plant_faults.py
 contract starts naming something in more places than it used to, widen the fault to `ALL` instead:
 a fault that is planted and not caught reads exactly like a check that works (the
 `owner-def-module` fault, glue#42).
+
+An `EXPECT` entry may be `"<tag>"` or `("<tag>", "<substring>")`; the pair form requires the reported
+line to contain that substring, for a fault the target check could report for more than one reason.
+A fault's `old` and `new` may also be equal-length tuples, for a hole that only opens when more than
+one line goes: `kind-no-declaration` has to remove two header rows, because removing one leaves the
+other declaring the kind.

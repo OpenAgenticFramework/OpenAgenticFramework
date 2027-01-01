@@ -28,7 +28,9 @@ Phase 5 (draft):
 - `M01.issue_oauth_client_session` — MCP OAuth sign-in: the user signs in through M1's own login, and M1 issues the session for the chosen workspace.
 - `M01.rate_limit_for` — per-key limit settings (phase 5).
 - `M03.create_secret`, `M03.replace_secret_value`, `M03.delete_secret`, `M03.use_secret` — outbound webhook signing secrets are stored encrypted by M3 and used by M12 to sign (ruling R4; M12 joins design 6.3's out-of-run list).
-- `oaf.enqueue_webhook_delivery(uuid)` (definer in M01's `oaf` schema) — each delivery is a job keyed on its delivery row (ruling R6).
+- `oaf.enqueue_webhook_delivery(uuid, text)` (definer in M01's `oaf` schema) — each delivery is a job keyed on its delivery row (ruling R6).
+- `oaf.mint_bound_job_credential(text, uuid)`, `oaf.delivery_binding(uuid)`, `oaf.finish_delivery_job(uuid, integer, text)` — the delivery job's bound credential, its scope, and its outcome (README A95, A186, A187).
+- The emitters' `<schema>.enqueue_event_job(uuid, text)` (A77) — how a subscribable event becomes a job whose credential already carries the event's tenant (README *Event consumers: which credential*, step 2).
 - `M13.record_audit` — subscription changes; every MCP action is audited with source `mcp`, set by M12 in the call context (ruling R5).
 - `M10.proxy_fetch` — every outbound webhook delivery (and the subscription's address check) goes through M10's egress proxy, which refuses private, loopback, link-local, cloud-metadata and platform-internal ranges and connects only to the address it checked (ruling R18); a subscription URL that resolves there is `webhook.url_invalid`.
 - `M02.get_tenant_state` — deliveries pause while a tenant is suspended.
@@ -61,7 +63,8 @@ not, and says why:
 | Table | Scope | Holds |
 |---|---|---|
 | `webhook_subscriptions` | tenant | `id` (`whs_…`), URL, `event_types text[]`, `active`, the M3 handle of the signing secret, `created_by`, `created_at`, `paused_by_suspension` (set and cleared by the tenancy events of section 4, never by the tenant) |
-| `webhook_deliveries` | tenant | `id` (`whd_…`), subscription, **event key** (the emitter and event id the delivery is for), attempt count, `next_attempt_at`, last status (`queued`, `sending`, `delivered`, `failed`, `dropped`), last response code, `delivered_at`, `created_at`. The delivery log the "resend" button reads (6.11). Unique on `(subscription_id, event_key, resend_of)`, so one event produces one delivery per subscription however many times its consumer runs, and a resend is a new row naming the one it repeats |
+| `webhook_deliveries` | tenant | `id` (`whd_…`), subscription, **`emitter`** (the schema the event came from) and **`event_id`**, `status` (`queued`, `sending`, `delivered`, `failed`, `dropped`), `attempt_count`, `next_attempt_at`, `delivered_at`, `resend_of`, `created_at`. Two columns for the event, not one: an event is identified by its emitter **and** its id, because each module writes its own outbox and an id is only unique within one (README *Event consumers: which credential*). Unique on `(subscription_id, emitter, event_id, resend_of)` **`NULLS NOT DISTINCT`** (PostgreSQL 15+; the image ships 16). Without that clause the constraint would not constrain the ordinary case at all: `resend_of` is null for every first delivery, nulls are distinct to a unique index by default, and a consumer that ran twice would insert two rows and deliver twice. This is the one row per subscription per event that section 7's test asserts. The delivery log the "resend" button reads (6.11) is this table joined to the attempts belor subscription however many times its consumer runs, and a resend is a new row naming the one it repeats |
+| `webhook_delivery_attempts` | tenant | `id`, delivery, `attempt_no`, `started_at`, `finished_at`, `response_code` (null for a transport failure), `error`, `outcome` (`delivered`, `retrying`, `failed`, `dropped`). **One row per attempt, inserted and never updated.** The delivery row carries the current state and `attempt_count`; the history lives here. A mutable last-response field on the delivery row cannot answer "what did this endpoint do the last six times", which is the question a tenant debugging a webhook actually has, and the contract promising every attempt is kept needs somewhere to keep them |
 | `mcp_authorization_codes` | tenant | the MCP authorization flow's short-lived codes: code hash, client, user, the workspace the user chose, PKCE challenge and method, redirect URI, `expires_at` (60 s), `used_at`. Tenant-scoped because the code already names the workspace the session will act in |
 | `mcp_oauth_clients` | **installation** | `id` (`mcc_…`), client name, redirect URIs, registration method (`dynamic` or `operator`), `created_at`, `disabled_at`. **No `tenant_id`, and this is not an oversight:** a client registers itself (RFC 7591) *before* anybody signs in, and the same client is used by people in different workspaces, so there is no tenant to attribute it to at the moment it is written. What is tenant-scoped is the *code* and the *session*, both of which name the workspace the user chose. Written only through `m12_outside_doors.register_oauth_client(text, text[], text)` (A189), read by the flow; no row of it is ever returned to a caller of another workspace, because it belongs to none |
 | `outbox` | — | none in phase 5: M12 emits no module events. Listed so a later event has its home (ruling R10) |
@@ -166,12 +169,13 @@ already cites. `WebhookDelivery`, `McpTool` and `McpResult` are defined by phase
 class OutboundWebhooks(Protocol):
     async def deliver(self, event: Event) -> None:
         """Fan an event out to the tenant's matching subscriptions; signed, retried with back-off.
-        Called by the consumer loop, which holds no credential: it enqueues one delivery row and one
-        job per matching subscription through `oaf.enqueue_webhook_delivery(uuid)` (A18) and returns.
-        The sending itself is the job's."""
+        Called by the event job, under a credential whose tenant the emitter's own definer set: it
+        enqueues one delivery row and one job per matching subscription through
+        `oaf.enqueue_webhook_delivery(uuid, text)` (A18) and returns. The consumer loop itself holds
+        nothing and only turns a subscribable event into that job. The sending is the job's."""
     async def resend(self, ctx: TenantContext, delivery_id: str) -> WebhookDelivery:
         """Queue a new attempt of a logged delivery: a new row naming the one it repeats, with the
-        same event key and body, attempt count back to 0."""
+        same emitter, event id and body, attempt count back to 0."""
 
 class McpServer(Protocol):
     async def list_tools(self, ctx: TenantContext) -> list[McpTool]:
@@ -192,10 +196,10 @@ class WebhookDelivery(BaseModel):
     id: str                               # whd_…
     subscription_id: str
     event_type: str
-    event_key: str                        # emitter and event id; the idempotency of a delivery
-    attempt: int                          # 0 before the first send
+    emitter: str                          # the schema the event came from
+    event_id: str                         # unique only within that emitter, so both are carried
+    attempt_count: int                    # 0 before the first send; the attempts themselves are rows
     status: Literal["queued", "sending", "delivered", "failed", "dropped"]
-    response_code: int | None             # the target's status on the last attempt
     next_attempt_at: datetime | None
     resend_of: str | None                 # the delivery this one repeats
     created_at: datetime
@@ -244,25 +248,49 @@ documented way to do it (ADR 0011 point 4).
 **The delivery job, and the credential it holds.** Delivery is work with neither a user nor a run, so
 it follows the shape M11's firings already have, definer for definer (ruling R6, README C67):
 
-1. The consumer loop, holding nothing, calls `oaf.enqueue_webhook_delivery(uuid)` (A18) with the event
-   id. The definer reads the event's tenant from the emitter's own row, matches the tenant's active
-   subscriptions, inserts one `webhook_deliveries` row per match, and enqueues one job per row with a
-   **bound** `job` credential from `oaf.mint_bound_job_credential('webhook_delivery', delivery_id)`
-   (A95), whose tenant and scope come from M12's own binding definer `oaf.delivery_binding(uuid)`
-   (A186). The loop never learns the tenant.
-2. The job runs under that credential, which reaches **one** delivery row, **one** subscription and
-   **one** secret. It sends through `M10.proxy_fetch` (ruling R18, README C36) — never directly — so
-   the address is re-checked at every attempt and DNS rebinding buys nothing.
-3. `oaf.finish_delivery_job(uuid, boolean)` (A187) records the attempt's outcome, sets the next
-   attempt time or the final status, and revokes the credential either way, as A172 does for a
-   firing. A retry is a fresh credential for a fresh attempt, never the same one held open.
+1. The consumer loop, holding nothing, reads the **emitter's** outbox through that emitter's own
+   reader (`<schema>.read_outbox`, or `m09_orchestrator.read_run_events` for run events), which
+   answers ids and types and no payload body. For a subscribable type it calls the **emitter's**
+   `<schema>.enqueue_event_job(uuid, 'webhook_delivery')` (A77), which **takes the tenant from its own
+   event row** and enqueues one event job. This is step 2 of README *Event consumers: which
+   credential*, unchanged and not a new path: M12 is an ordinary event consumer here, and the reason
+   it must be is that no definer of M12's may read another module's tables (rulings R24, R33, R38),
+   so nothing M12 owns can learn an event's tenant by looking the event up.
+2. `oaf_worker` takes that job with `oaf.dequeue_event_job('webhook_delivery')` (A156) and runs it
+   under the event job's `job` credential, **whose tenant is the event's**, established by the
+   emitter's own definer in step 1. Under that credential it calls
+   `oaf.enqueue_webhook_delivery(uuid, text)` (A18) with the event id and the emitter's schema name.
+   A18 therefore reads **no** emitter table and takes **no** tenant from its caller: the tenant is
+   already the credential's, which is the same trick that lets every other event job work. It matches
+   that tenant's active subscriptions, inserts one `webhook_deliveries` row per match, and enqueues one
+   delivery job per row with a **bound** `job` credential from
+   `oaf.mint_bound_job_credential('webhook_delivery', delivery_id)` (A95), whose tenant and scope come
+   from M12's own binding definer `oaf.delivery_binding(uuid)` (A186). A18's owner is on A95's
+   `EXECUTE` list beside the owners of A39 and A80, which is the grant that makes this call legal.
+3. The delivery job runs under that bound credential, which reaches **one** delivery row, **one**
+   subscription and **one** secret. It sends through `M10.proxy_fetch` (ruling R18, README C36) — never
+   directly — so the address is re-checked at every attempt and DNS rebinding buys nothing.
+4. `oaf.finish_delivery_job(uuid, integer, text)` (A187) takes the job, the **HTTP status the target
+   returned** (null for a transport failure) and an error string. Not a boolean: the rule below turns
+   on *which* failure it was, and 410 and a connection reset both arrive as "false". It inserts the
+   `webhook_delivery_attempts` row, sets the delivery's next attempt time or its final status, and
+   revokes the credential either way, as A172 does for a firing. A retry is a fresh credential for a
+   fresh attempt, never the same one held open.
+
+   **A retry mints again.** A95 admits a source row inserted in the current transaction, which is what
+   a first attempt is. A retry can be up to 24 hours later and the delivery row is long committed, so
+   A95 gains the same exception it already makes for a reopened firing: a `webhook_delivery` row whose
+   `next_attempt_at` has arrived and whose previous credential A187 has revoked may be minted for
+   again. Without that clause the first retry fails on A95's own precondition and the back-off
+   schedule below is unreachable after attempt one.
 
 **Retries.** 2xx is delivered. Anything else, and any transport failure, is retried at **1 min, 5 min,
 30 min, 2 h, 6 h and 24 h** — six attempts after the first, about 33 hours — then the delivery is
 `failed` and stays in the log. A 410 from the target is `dropped` at once with no retry, and the
 subscription is deactivated: 410 is the target saying the endpoint is gone, and retrying it for 33
 hours is how a decommissioned URL becomes an outage somebody has to notice. Every attempt is a row in
-the log with its status and response code; none is overwritten.
+`webhook_delivery_attempts` with its response code and outcome; none is overwritten, and the delivery
+row's `attempt_count` is a count of them rather than the record of them.
 
 **Suspension and deletion** (6.2). `tenancy.tenant.suspended` sets `paused_by_suspension` on the
 tenant's subscriptions and stops the jobs; queued deliveries stay queued and their `next_attempt_at`
@@ -337,7 +365,16 @@ carry no credential, and they return no tenant data.
    nothing until a person signs in and consents. Redirect URIs are matched **exactly**, never by
    prefix; a mismatch is `mcp.oauth_redirect_uri_invalid` (400) **shown to the user, not redirected**,
    because redirecting a bad redirect URI is how an open redirector is built. An operator can disable
-   a client (`disabled_at`), and a disabled or unknown client is `mcp.oauth_client_not_found` (404).
+   a client (`disabled_at`) through `PATCH /v1/operator/oauth/clients/{client_id}`
+   (`setOAuthClientDisabled`, section 3), and a disabled or unknown client is
+   `mcp.oauth_client_not_found` (404).
+
+   **That path needs no definer, and the difference is worth stating** because section 1 says the
+   table is written through `register_oauth_client` (A189). A definer exists for work with **no
+   user** (ruling R6): registration is unauthenticated by definition, so it needs one. An operator
+   disabling a client has an operator session, so `oaf-api` writes the row under that credential the
+   way it writes every other installation row. A definer here would be a second, weaker way into the
+   same table, which is the thing definers exist to avoid.
 2. **PKCE is required**, `S256` only (no `plain`). A request without a challenge is
    `mcp.oauth_invalid_request` (400). These clients are public clients on people's machines; the code
    is the whole secret, and without PKCE anything that can see a redirect can spend it.
@@ -354,7 +391,15 @@ carry no credential, and they return no tenant data.
    `m12_outside_doors.consume_authorization_code(text)` (A188) — single use, keyed on the code's own
    row hash, 60 s lifetime, answering the client, user, workspace and PKCE challenge and never a
    tenant id to an unauthenticated caller — verifies the PKCE verifier, and then asks M1 for the
-   session. So there is one session mechanism in the platform (ADR 0009), one revocation path, and an
+   session.
+
+   **The whole exchange is one transaction, and a failed PKCE check rolls it back**, so `used_at`
+   is committed only by an exchange that succeeded. The definer marks the code used before the
+   verifier is checked because it must: the mark and the read have to be one statement or two
+   requests race for one code. But if that were the end of it, anyone who intercepted a code without
+   its verifier could burn it by presenting it with a wrong one, and the legitimate client would lose
+   a sign-in to an attacker who gained nothing. Rolling back is what makes single-use mean "used
+   once, successfully" rather than "touched once, by anybody". So there is one session mechanism in the platform (ADR 0009), one revocation path, and an
    MCP client's access dies with the user's access rather than outliving it. Refresh is the session
    refresh M1 already has; `revokeOAuthToken` revokes that session through M1.
 
@@ -432,6 +477,8 @@ MCP OAuth sign-in (section 2b *MCP OAuth sign-in*; the names are settled):
 | `GET /.well-known/oauth-protected-resource` | `getOAuthProtectedResourceMetadata` | — | RFC 9728 metadata | — | none (public) |
 | `GET /.well-known/oauth-authorization-server` | `getOAuthAuthorizationServerMetadata` | — | RFC 8414 metadata | — | none (public) |
 | `POST /v1/oauth/clients` | `registerOAuthClient` | `{client_name, redirect_uris[]}` | 201 `{client_id, ...}` | `mcp.oauth_invalid_request`, `mcp.oauth_redirect_uri_invalid` | none (public, RFC 7591) |
+| `PATCH /v1/operator/oauth/clients/{client_id}` | `setOAuthClientDisabled` | `{disabled: bool}` | `McpOAuthClient` | `mcp.oauth_client_not_found` | `session`, `api_key` (operator) |
+| `GET /v1/operator/oauth/clients` | `listOAuthClients` | `limit`, `cursor` | `Page[McpOAuthClient]` | `request.bad_cursor` | `session`, `api_key` (operator) |
 | `GET /v1/oauth/authorize` | `startOAuthAuthorization` | `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state` | 302 to the consent screen, then to `redirect_uri` with the code | `mcp.oauth_client_not_found`, `mcp.oauth_redirect_uri_invalid`, `mcp.oauth_invalid_request`, `mcp.oauth_access_denied` | none at the start; the consent screen needs a `session` |
 | `POST /v1/oauth/token` | `createOAuthToken` | `{grant_type, code, code_verifier, client_id, redirect_uri}` or a refresh | `{access_token, token_type, expires_in, refresh_token}` — an M1 `session` | `mcp.oauth_invalid_request`, `mcp.oauth_client_not_found` | none (the code and the verifier are the proof) |
 | `POST /v1/oauth/revocation` | `revokeOAuthToken` | `{token}` | 200 | `mcp.oauth_invalid_request` | none (RFC 7009) |
@@ -637,7 +684,8 @@ webhook signing secrets (was OQ 5) — ruling R4.
 Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling R17):
 
 - **A:** A18 (`oaf.enqueue_webhook_delivery`, phase 5; its owner, grants and body written 2027-01-01,
-  glue#57), A186 (`oaf.delivery_binding(uuid)`), A187 (`oaf.finish_delivery_job(uuid, boolean)`), A188
+  glue#57), A186 (`oaf.delivery_binding(uuid)`), A187 (`oaf.finish_delivery_job(uuid, integer,
+  text)`), A188
   (`m12_outside_doors.consume_authorization_code(text)`), A189
   (`m12_outside_doors.register_oauth_client(text, text[], text)`).
 - **B:** B1 (outbound webhook signing secrets).
@@ -741,3 +789,28 @@ this contract's phase 5 Task 0: the sections design 8 point 2 says are finished 
 
 7. **Open question 6 closed**: `oaf-worker` delivers. It already runs this module's consumers, and the
    job's bound credential means the choice of process is operational, not a permission.
+
+### Review round (2027-01-01, glue#57)
+
+The first round on [#253](https://github.com/OpenAgenticFramework/OpenAgenticFramework/pull/253)
+found that the delivery half of this contract did not hold together, and the repairs are above
+rather than in a later issue because a Task 0 that ships a rule nobody can implement has not done
+its job. What changed, and why each was wrong:
+
+1. **A18 read the emitter.** It was written to take the event's tenant from the emitting module's own
+   row, and no definer of M12's may read another module's tables (R24, R33, R38), so its exhaustive
+   grant list could not contain the grant its body needed. M12 is now an ordinary event consumer: the
+   emitter's own `enqueue_event_job` sets the tenant, and A18 runs under that credential.
+2. **A18 took one id for a two-part key.** Each module writes its own outbox and an event id is
+   unique only within one, so two emitters could collide. It takes the emitter and the id.
+3. **A95 would not have let A18 call it.** Its `EXECUTE` list named the owners of A39 and A80 and
+   M12's role is neither, so the first enqueue would have failed on permissions. A grant to call a
+   definer is not a grant that definer's callee honours.
+4. **A95 would not have let a retry mint.** It admits a row inserted in the current transaction; a
+   retry is up to 24 hours later, so the schedule was unreachable past the first attempt.
+5. **The delivery uniqueness did not constrain the ordinary case.** `resend_of` is null on every
+   first delivery and a unique index treats nulls as distinct, so the same event could insert twice
+   and deliver twice. `NULLS NOT DISTINCT`.
+6. **A187 could not tell a 410 from a reset.** It took a boolean, and the rule turns on which failure
+   it was: one deactivates the subscription, the other retries.
+7. **Every attempt was promised a row with nowhere to put it.** `webhook_delivery_attempts` exists.
