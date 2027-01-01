@@ -218,13 +218,22 @@ class ExitScanWiring(unittest.TestCase):
                  if "ps" in ln and f"label={population.COMPOSE_PROJECT_LABEL}=" in ln]
         self.assertEqual(stray, [], "the exit suite enumerates containers without container_ids()")
 
+    def test_the_summary_counts_the_ids_it_scanned_not_a_second_query(self) -> None:
+        """A second `ps` after the scan would report a different set of containers from the one
+        that was read."""
+        text = self.EXIT.read_text()
+        self.assertNotIn("owned_ids(", text, "the box count comes from a second enumeration")
+        self.assertIn("stack, owned = populations(p.docker, p.project)", text)
+
     def test_the_exit_suite_uses_the_helper(self) -> None:
         text = self.EXIT.read_text()
         imported = [ln for ln in text.splitlines() if ln.startswith("from scan_population import ")]
         self.assertEqual(len(imported), 1, imported)
         self.assertIn("container_ids", imported[0])
-        self.assertGreaterEqual(text.count("container_ids(p.docker, p.project)"), 2,
-                                "a scan site stopped using the shared population")
+        # Either helper is fine -- `populations` where the summary needs the split, plain
+        # `container_ids` where only the union is read -- but both sites must come from here.
+        sites = text.count("container_ids(p.docker, p.project)") + text.count("populations(p.docker, p.project)")
+        self.assertEqual(sites, 2, f"{sites} scan site(s) take their population from scan_population, expected 2")
 
     def test_the_labels_match_the_other_copy_in_this_repository(self) -> None:
         """`oaf-runner` is the upstream for these strings and is not checked out by this repo's
@@ -309,18 +318,22 @@ class ReadLog(unittest.TestCase):
         the log, a slow or failing read on a deliberately excluded container would fail the scan."""
         population.container_name(lambda *a: "/github-stub\n", "cid")
 
-    def test_owned_ids_asks_only_the_ownership_filter(self) -> None:
+    def test_populations_returns_both_halves_from_one_pass(self) -> None:
+        """The scan needs the union, and the summary needs the runner-owned count. Asking twice
+        would be two moments: a box reaped in between is scanned and then reported absent, and a
+        box started in between is reported as scanned when it was not."""
         calls = []
 
         def docker(*args):
-            calls.append(" ".join(args))
-            return "b1 b2\n"
+            joined = " ".join(args)
+            calls.append(joined)
+            return "svc\n" if population.COMPOSE_PROJECT_LABEL in joined else "box\n"
 
-        self.assertEqual(population.owned_ids(docker, "proj"), ["b1", "b2"])
-        self.assertEqual(len(calls), 1, calls)
-        self.assertIn(f"label={population.MANAGED_LABEL}=oaf-runner", calls[0])
-        self.assertIn(f"label={population.INSTALL_LABEL}=proj", calls[0])
-        self.assertNotIn(population.COMPOSE_PROJECT_LABEL, calls[0])
+        stack, owned = population.populations(docker, "proj")
+        self.assertEqual((stack, owned), (["svc"], ["box"]))
+        self.assertEqual(len(calls), 2, calls)
+        self.assertNotIn(population.COMPOSE_PROJECT_LABEL, calls[1])
+        self.assertIn(f"label={population.INSTALL_LABEL}=proj", calls[1])
 
 
 class ExitScanHandlesGone(unittest.TestCase):

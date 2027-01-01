@@ -92,7 +92,7 @@ sys.path[:0] = [str(HERE), str(ROOT / "tests" / "exit")]
 
 # Helpers only (no test_* names), so pytest collects nothing of the phase 4 suite here.
 from check_no_secret import planted_control, scan  # noqa: E402
-from scan_population import Gone, container_ids, container_name, owned_ids, read_log  # noqa: E402
+from scan_population import Gone, container_ids, container_name, populations, read_log  # noqa: E402
 from test_phase4_workflows import READY_BOUND_S, TERMINAL, Platform, _explain, _steps, _wait  # noqa: E402
 from assistant_undo import NotRun, undo_an_assistant_change  # noqa: E402
 from exactly_once import TOOL as TOOL_ONCE  # noqa: E402
@@ -457,7 +457,8 @@ def _tool_run(platform: Platform, shared: dict, *, approval_off: bool,
     # label, so enumerating the project alone never read the one container a secret reaches
     # (dotclaude#12). What this still does not read is the inside of a live box.
     texts = {"run events": json.dumps(evs), "run": json.dumps(run), "run steps": json.dumps(run_steps(p, run_id))}
-    ids = container_ids(p.docker, p.project)
+    stack, owned = populations(p.docker, p.project)
+    ids = list(dict.fromkeys([*stack, *owned]))
     unread: list[str] = []
     for cid in ids:
         try:
@@ -474,9 +475,8 @@ def _tool_run(platform: Platform, shared: dict, *, approval_off: bool,
         texts["audit"] = json.dumps(audit)
     hits = scan(texts, [GITHUB_TOKEN])
     assert hits == {}, f"the planted token was found: {hits}"
-    boxes = len(owned_ids(p.docker, p.project))
     print(f"phase3: run {run_id} ({'approval off' if approval_off else 'approved ' + action['id']}) opened its pull request; "
-          f"token in none of {len(texts)} texts ({len(ids)} containers, {boxes} of them the runner's). "
+          f"token in none of {len(texts)} texts ({len(ids)} containers, {len(owned)} of them the runner's). "
           f"A box swept before this ran is in neither count and is not scanned: #250", flush=True)
     return run_id, action
 

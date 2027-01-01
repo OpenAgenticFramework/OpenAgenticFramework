@@ -39,7 +39,7 @@ import subprocess
 from typing import Callable
 
 __all__ = ["COMPOSE_PROJECT_LABEL", "MANAGED_LABEL", "INSTALL_LABEL", "Gone",
-           "container_ids", "container_name", "filters", "owned_ids", "read_log"]
+           "container_ids", "container_name", "filters", "populations", "read_log"]
 
 # Mirrored from oaf-runner's docker backend. `test_phase3_exit_tools.py` reads them back out of
 # that file and fails if they drift, so this is a checked copy rather than a comment asking
@@ -60,17 +60,30 @@ def filters(project: str) -> list[list[str]]:
     ]
 
 
-def container_ids(docker: Callable[..., str], project: str) -> list[str]:
-    """Every container id either population names, in a stable order and never twice.
+def populations(docker: Callable[..., str], project: str) -> tuple[list[str], list[str]]:
+    """``(stack ids, runner-owned ids)``, from one pass of the two queries.
+
+    Both are returned together because the caller needs the union to scan and the second list to
+    say how many boxes it read, and asking twice would be two different moments: a box reaped in
+    between would be scanned and then reported as absent, or a box started in between reported as
+    scanned when it was not. One enumeration, one answer.
 
     `docker` is a callable taking `docker`'s own arguments and returning stdout, so this is
     testable without a daemon."""
-    seen: dict[str, None] = {}
+    out: list[list[str]] = []
     for flt in filters(project):
         args = ["ps", "-aq"]
         for one in flt:
             args += ["--filter", one]
-        for cid in docker(*args).split():
+        out.append(docker(*args).split())
+    return out[0], out[1]
+
+
+def container_ids(docker: Callable[..., str], project: str) -> list[str]:
+    """Every container id either population names, in a stable order and never twice."""
+    seen: dict[str, None] = {}
+    for group in populations(docker, project):
+        for cid in group:
             seen.setdefault(cid, None)
     return list(seen)
 
@@ -130,16 +143,8 @@ def read_log(docker: Callable[..., str], cid: str,
         raise AssertionError(f"docker logs {cid} exited {code}: {text.strip()[-300:]}")
     return text
 
-
-def owned_ids(docker: Callable[..., str], project: str) -> list[str]:
-    """Just the runner-owned half of the population, so a caller can say how many boxes it read.
-
-    **A box reaped before this runs is not here and is not in ``container_ids`` either**, so it is
-    not scanned and nothing reports it missing -- there is no record of a container that was
-    already gone. Reading inside a live box, and keeping one alive long enough to do it, is
-    OpenAgenticFramework#250. Until that lands, box coverage is whatever has not yet been swept,
-    which is why the exit run prints the count rather than implying it scanned them all."""
-    args = ["ps", "-aq"]
-    for one in filters(project)[1]:
-        args += ["--filter", one]
-    return docker(*args).split()
+# **A box reaped before `populations` runs is in neither list and is not scanned**, and nothing
+# reports it missing: there is no record of a container that was already gone. Reading inside a
+# live box, and keeping one alive long enough to do it, is OpenAgenticFramework#250. Until that
+# lands, box coverage is whatever the sweeper has not yet taken, which is why the exit run prints
+# the number it read instead of implying it read them all.
