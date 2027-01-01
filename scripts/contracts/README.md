@@ -8,7 +8,7 @@ can run them (Ruling (2026-10-29) L62; the walkthrough check is P1-43).
 |---|---|
 | `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 14-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional, every full contract declares its kind at all, and no label line in a full contract's body marks a part of it draft. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
 | `check_user_help.py` | The user help (P3-16): every page of `docs/user` in `en` and `es` with its "what you can do here" and limits sections; every relative link and heading anchor in `docs/user` and `docs/help` resolves; the platform's internal word for a workspace never appears; and every help topic has its `docs/help/<topic>.md` linking its pages in both languages. With `--ui <oaf-ui checkout>` it also reads `src/shell/help.ts` and `src/shell/nav.ts`: the screens' help links still point at `docs/help`, and every navigation id and literal `helpUrl("...")` topic is covered or listed as deferred. Its negative controls are in `tests/test_user_help_check.py`. |
-| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (42), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
+| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (45), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
 
 Run them from the repository root (`check_user_help.py` covers the user help, P3-16):
 
@@ -18,7 +18,7 @@ python3 -I scripts/contracts/plant_faults.py docs/architecture/contracts
 python3 -I scripts/contracts/check_user_help.py [--ui ../oaf-ui]
 ```
 
-Expected on this branch: every count line ends in `0` problems, and `planted faults: 42 of 42 caught`.
+Expected on this branch: every count line ends in `0` problems, and `planted faults: 45 of 45 caught`.
 
 **The walkthrough check** (check 8) reads `docs/overview/README.md`, which is not inside the contracts
 directory: the path is the second argument, and defaults to `<contracts-dir>/../../overview/README.md`.
@@ -79,6 +79,19 @@ because M01 writes some rows `p_policy text` where list A writes `text`. Tighten
 disagreements older than that issue, `oaf.mint_restore_session` and `oaf.check_setup_token`, which
 need their module's owner to say which side is right: they are in `SIG_UNRESOLVED`, dated and
 ticketed, so the check ships and the disagreement stays visible instead of being normalised away.
+
+**`SIG_UNRESOLVED` excuses a pair, never a name**, and that distinction is the whole value of it. A
+set of names would switch signature checking off for those two functions permanently, so the next
+and unrelated disagreement on either would pass in silence: an exception written to keep a question
+visible would be the thing hiding it. Each entry names the exact `(list A, M01)` pair it excuses,
+any other pair on that name still fails, the outstanding entries print in the check's count line on
+every run, and an entry whose disagreement has gone away fails as stale so it cannot sit there
+excusing the next one. Three planted faults cover those three properties.
+
+It compares the **cross-module index** too. A signature is written down in three places, and the
+round that added the first comparison put a stale one in the third: 44 of the index's 54
+signature-bearing mentions name a list A definer, so the comparison costs nothing and covers a layer
+the other two do not.
 
 Four things check 11 does that are easy to leave out, and each is a hole a review found in the first
 draft of it. It rejects a full contract that declares **no** Status, Kind or Owning phase row at all,

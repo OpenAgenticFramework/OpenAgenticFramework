@@ -234,9 +234,18 @@ def norm_sig(sig: str) -> str:
         parts.append(toks[-1] if len(toks) > 1 and toks[0].startswith("p_") else a)
     return f"{name}({', '.join(parts)})"
 # Two signatures that disagreed before this check existed and are not this issue's to settle: each
-# needs its module's owner to say which is right. Listed, dated and ticketed rather than normalised
-# away, so the check ships and the disagreement stays visible.
-SIG_UNRESOLVED = {"oaf.mint_restore_session", "oaf.check_setup_token"}  # glue#57, 2027-01-01
+# needs its module's owner to say which is right. Each entry pins the EXACT pair it excuses,
+# (list A, M01), and not the name: a set of names would switch the check off for those functions
+# for good, so a later and unrelated disagreement on one of them would pass silently, which is the
+# opposite of keeping the question visible. An entry whose two sides have come to agree, or whose
+# name no longer appears, fails as stale, so an exception cannot outlive the disagreement it was
+# written for. The outstanding count prints on every run.
+SIG_UNRESOLVED = {  # glue#57, 2027-01-01
+    "oaf.mint_restore_session": ("oaf.mint_restore_session(uuid, text, uuid)",
+                                 "oaf.mint_restore_session(uuid, text, uuid, uuid)"),
+    "oaf.check_setup_token": ("oaf.check_setup_token(text, text)",
+                              "oaf.check_setup_token(text)"),
+}
 
 body = {k: re.split(r"^## Amendments", t, flags=re.M)[0] for k, t in FILES.items()}
 m01_tab = section(FILES["M01"], r"^### Definer functions in `oaf`", r"^## |^### ")
@@ -248,7 +257,11 @@ for l in m01_tab.splitlines():
         m01_first_col |= set(def_re.findall(cell))
         for sig in SIG_RE.findall(cell):
             m01_sigs.setdefault(sig.split("(")[0], norm_sig(sig))
-owner_checked = 0
+idx_sigs: dict[str, str] = {}
+for sig in SIG_RE.findall(section(README, r"^## Cross-module operation index")):
+    idx_sigs.setdefault(sig.split("(")[0], norm_sig(sig))
+owner_checked = sig_excused = 0
+sig_seen: set[str] = set()
 for line in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| ([^|]*) \| [^|]* \|$", line)
     if not m:
@@ -267,13 +280,37 @@ for line in asec.splitlines():
         fails["owner_def"].append(f"A{n} {f}: not defined in {', '.join('M'+o for o in owners)} (outside its Amendments note)")
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
-    elif schema == "oaf" and f not in SIG_UNRESOLVED:
+    elif schema == "oaf":
         want = SIG_RE.findall(fcell)
-        if want and f in m01_sigs and norm_sig(want[0]) != m01_sigs[f]:
+        if want and f in m01_sigs:
+            a_sig, m_sig = norm_sig(want[0]), m01_sigs[f]
+            exc = SIG_UNRESOLVED.get(f)
+            if a_sig != m_sig:
+                # A name can have more than one list A row, so an exception is spent by the row
+                # whose pair it names, not by the name appearing. Any other disagreement fails.
+                if exc == (a_sig, m_sig):
+                    sig_excused += 1
+                    sig_seen.add(f)
+                else:
+                    extra = " (and not the pair SIG_UNRESOLVED excuses)" if exc is not None else ""
+                    fails["owner_def"].append(
+                        f"A{n} {f}: list A says {a_sig} and M01 section 2's table says "
+                        f"{m_sig}; one definer, two signatures{extra}")
+    # The dependency index is a third place a signature is written down, and the same defect landed
+    # there while list A and M01 agreed (glue#57 round 3). 44 of its 54 signature-bearing mentions
+    # name a list A definer, so checking it costs nothing and covers a layer the rest does not.
+    if fns and (idx_sig := idx_sigs.get(fns[0])) and (w := SIG_RE.findall(fcell)):
+        if norm_sig(w[0]) != idx_sig:
             fails["owner_def"].append(
-                f"A{n} {f}: list A says {norm_sig(want[0])} and M01 section 2's table says "
-                f"{m01_sigs[f]}; one definer, two signatures")
-print(f"README A definers checked against their owner's contract: {owner_checked}; problems: {len(fails['owner_def'])}")
+                f"A{n} {fns[0]}: list A says {norm_sig(w[0])} and the cross-module index says "
+                f"{idx_sig}; one definer, two signatures")
+for f in sorted(set(SIG_UNRESOLVED) - sig_seen):
+    fails["owner_def"].append(
+        f"SIG_UNRESOLVED excuses a signature disagreement on {f} that no longer happens; delete "
+        f"the entry rather than leaving it to excuse the next one")
+print(f"README A definers checked against their owner's contract: {owner_checked}; "
+      f"signature exceptions outstanding: {sig_excused} "
+      f"({', '.join(sorted(SIG_UNRESOLVED)) or 'none'}); problems: {len(fails['owner_def'])}")
 
 # ---- 8. the walkthrough names only operations that exist, every arrow names one, and every
 #         sequence diagram still renders (Task 43)

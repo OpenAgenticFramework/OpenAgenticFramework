@@ -251,17 +251,22 @@ it follows the shape M11's firings already have, definer for definer (ruling R6,
 1. The consumer loop, holding nothing, reads the **emitter's** outbox through that emitter's own
    reader (`<schema>.read_outbox`, or `m09_orchestrator.read_run_events` for run events), which
    answers ids and types and no payload body. For a subscribable type it calls the **emitter's**
-   `<schema>.enqueue_event_job(uuid, 'webhook_delivery')` (A77), which **takes the tenant from its own
+   `<schema>.enqueue_event_job(uuid, 'm12')` (A77), which **takes the tenant from its own
    event row** and enqueues one event job. This is step 2 of README *Event consumers: which
    credential*, unchanged and not a new path: M12 is an ordinary event consumer here, and the reason
    it must be is that no definer of M12's may read another module's tables (rulings R24, R33, R38),
    so nothing M12 owns can learn an event's tenant by looking the event up.
-2. `oaf_worker` takes that job with `oaf.dequeue_event_job('webhook_delivery')` (A156) and runs it
+2. `oaf_worker` takes that job with `oaf.dequeue_event_job('m12')` (A156) and runs it
    under the event job's `job` credential, **whose tenant is the event's**, established by the
    emitter's own definer in step 1. Under that credential it calls
    `oaf.enqueue_webhook_delivery(uuid, text, text)` (A18) with the event id, the emitter's schema
    name and the **event type**. All three ride the job row: A77 reads them from the emitter's own
-   event row, A92 records them and A156 hands them back. The type decides which subscriptions match,
+   event row, A92 records them and A156 hands them back, the emitter among the columns A156 returns.
+
+   **`m12` and `webhook_delivery` are two different fields and both are right.** `m12` is the
+   **consumer**, A92's fixed set, which is module-named like `m06` and `m13`; `webhook_delivery` is
+   A95's **source kind**, beside `oauth_flow` and `webhook_firing`. They are written two lines apart
+   and the temptation to make them match is the reason this sentence is here. The type decides which subscriptions match,
    so it is no more the caller's word than the tenant is.
    A18 therefore reads **no** emitter table and takes **no** tenant from its caller: the tenant is
    already the credential's, which is the same trick that lets every other event job work. It matches

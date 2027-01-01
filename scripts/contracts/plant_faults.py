@@ -52,7 +52,13 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           # body through this whole issue, and M01 and the README declared one definer with two
           # signatures while check 7 reported no problem.
           "kind-draft-label": ("kind", "this label marks a part of the body draft or provisional"),
-          "owner-def-signature": ("owner_def", "one definer, two signatures")}
+          "owner-def-signature": ("owner_def", "one definer, two signatures"),
+          # The exception mechanism itself. An exception excuses one pair, not a name, and it has
+          # to fall over when it stops applying; both are easy to build the other way round and
+          # neither failure would show up anywhere.
+          "sig-exception-is-not-a-bypass": ("owner_def", "and not the pair SIG_UNRESOLVED excuses"),
+          "sig-exception-went-stale": ("owner_def", "no longer happens"),
+          "owner-def-index-signature": ("owner_def", "the cross-module index says")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
  "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),
@@ -194,6 +200,19 @@ faults = {
  # that exists and reported nothing.
  "owner-def-signature": ("M01-identity.md",
      "`oaf.finish_delivery_job(uuid, integer, text)`", "`oaf.finish_delivery_job(uuid, boolean)`", ALL),
+ # A DIFFERENT disagreement on an excused name. A set of names would switch the check off for that
+ # function for good and this would pass; an excused pair leaves every other pair failing.
+ "sig-exception-is-not-a-bypass": ("M01-identity.md",
+     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text)`", ALL),
+ # An exception that no longer applies, because the two sides have come to agree. Nothing would
+ # report it and the entry would sit there excusing whatever disagreed next.
+ "sig-exception-went-stale": ("M01-identity.md",
+     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text, uuid)`", ALL),
+ # A signature that disagrees only in the dependency index: list A and M01 agree, so comparing
+ # those two says nothing about it.
+ "owner-def-index-signature": ("README.md",
+     "definers `oaf.enqueue_webhook_delivery(uuid, text, text)`",
+     "definers `oaf.enqueue_webhook_delivery(uuid, text)`"),
  # An operation name nobody settled, in a contract that calls itself full. The names in M12's OAuth
  # table were "provisional" for five phases and a reader had no way to know which were safe to use.
  "kind-provisional-name": ("M12-outside-doors.md",
