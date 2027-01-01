@@ -3490,8 +3490,8 @@ M10 carries the other half (*Remote-runner amendments* there). No definer and no
    `run.run.waiting{wait_kind: runner}` as it does for every other kind, and `run.run.resumed` when the
    job is taken.
 
-   **The run's own `max_run_time` is the only thing that ends the wait.** There is deliberately no
-   separate "no runner" timeout: a default nobody set would cancel the overnight runs a self-hosted
+   **The wait ends when a runner takes the job; the run's own `max_run_time` is the only *limit* on
+   how long it may go unanswered.** There is deliberately no separate "no runner" timeout: a default nobody set would cancel the overnight runs a self-hosted
    runner exists to serve, and a run that cannot wait says so with the limit it already has.
 
    **A waiting run holds no box and no credential**, as every unclaimed run does, so nothing is revoked

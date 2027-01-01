@@ -24,7 +24,7 @@ TICKET = "oaf-runner#86"
 # The C row this file is about. Pinned, so a later amendment on another subject
 # does not redirect the citation test at a row this file never checked.
 C_NUMBER = 102
-C_SUBJECT = "the broker's MCP route"
+C_SUBJECT = "**the broker's MCP route**"
 # Rule 1: the methods a run may send to a pinned MCP server, admitted with no pinned tool.
 PROTOCOL_METHODS = ("initialize", "notifications/initialized", "tools/list", "ping")
 # How the body must parse before any method is read.
@@ -393,13 +393,18 @@ class McpAmendmentListed(unittest.TestCase):
         """
         rows = {num: row for num, row in self.c_rows()}
         self.assertIn(C_NUMBER, rows, f"the C list has no row {C_NUMBER}")
-        self.assertIn(TICKET, rows[C_NUMBER], f"C{C_NUMBER} is no longer {C_SUBJECT}")
+        self.assertIn(TICKET, rows[C_NUMBER], f"C{C_NUMBER} no longer cites {TICKET}")
+        # The subject, not only the ticket: a row can keep its ticket reference and be rewritten
+        # about something else entirely, and then this file pins a number it no longer checks.
+        self.assertIn(C_SUBJECT, rows[C_NUMBER], f"C{C_NUMBER} is no longer {C_SUBJECT}")
         for prefix in ("M05", "M10"):
             amend = named_section(contract(prefix), "Amendments")
             self.assertGreater(len(amend), 200, f"{prefix}: the Amendments list was not parsed")
             (line,) = [p for p in amend.split("\n- ") if p.startswith("**C:**")]
-            self.assertIn(
-                f"C{C_NUMBER}", line, f"{prefix} does not cite C{C_NUMBER} in its C list"
+            # On a boundary, not as a substring: "C104" is inside "C1040", and the C list will
+            # reach four digits long before anybody remembers this line exists.
+            self.assertRegex(
+                line, rf"\bC{C_NUMBER}\b", f"{prefix} does not cite C{C_NUMBER} in its C list"
             )
 
 if __name__ == "__main__":

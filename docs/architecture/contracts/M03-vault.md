@@ -478,7 +478,7 @@ class Signing(Protocol):
 | `MasterKeys.*` | `oaf-api` (operator endpoints, M13 health), the M17 commands | `session` (operator) or none (M17 commands, health) | yes (mutating) | `vault.master_key_exists`, `vault.backup_invalid`, `vault.rotation_in_progress`, `vault.destroy_condition_not_met`, `vault.key_not_found` |
 | `ensure_publisher_key`, `sign` | `oaf-api` (M14; M5 for root-signed revocation lists, ruling R15) | `session`, `api_key` | yes | `vault.signing_key_not_found`, `auth.forbidden` |
 | `installation_root_public_key` | `oaf-api` (M5, M14) | none (installation scope) | no | `vault.signing_key_not_found` |
-| `sign_runner_certificate` | `oaf-runner` | none (scope and tenant come from the runner row M10 created, ADR 0017 point 2) | yes | `vault.unavailable` |
+| `sign_runner_certificate` | `oaf-runner` | none (scope and tenant come from the runner row M10 created, ADR 0017 point 2) | yes | `vault.signing_key_not_found`, `vault.unavailable` |
 | `runner_ca_certificate` | `oaf-runner` (the gateway, at start and when the CA rotates) | none (installation scope; the certificate is public) | no | `vault.signing_key_not_found`, `vault.unavailable` |
 
 **Module identity for `use_secret`** (design 6.3, fix round 1). M4, M5, M12 and M13 run in-process in

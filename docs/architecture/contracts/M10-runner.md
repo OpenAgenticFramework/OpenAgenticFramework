@@ -21,6 +21,7 @@
 | `M03.credential_for_broker` | the current credential for a brokered **connection** route, through a ≤ 60 s cache (ADR 0019 rule 7) |
 | `M03.credential_for_broker_provider(run_id, provider_id)` | the current key for a **provider** route, per request (≤ 60 s cache, ADR 0019 rule 7); M3 refuses a provider not in the run's `RunScope.providers` (ruling R22) |
 | `M03.mint_for_run`, `M03.revoke_minted` (M3's `VaultInternalV1`, amended 2026-11-19, oaf-kernel#185) | minted, short-lived credentials (≤ 1 h) a box must hold (6.3 way 2), and the revocation of exactly what a failed start minted (oaf-kernel#168) |
+| `M03.sign_runner_certificate`, `M03.runner_ca_certificate` (phase 6, glue#42) | the 7-day client certificate a runner registers and renews with, and the CA certificate it pins the chain from on its first call |
 | `M03.injection_for_run` | "enters the box" secrets, local backends only (6.3 way 3; ADR 0017 point 12) |
 | `M03.sign_runner_certificate` | sign a runner's CSR with the runner CA, which never leaves M3 (ADR 0017 point 2) |
 | `M04.record_usage` | usage of record for every LLM call from a box (ADR 0001 rule 7), forwarding the run's credential hash (ruling R2) and the trusted `version_ref` from the `BrokerGrant` as `UsageRecordIn.version_ref` |
@@ -50,7 +51,7 @@ operator-authorised paths (the pattern of ADR 0006 rule 8).
 | `runners` (tenant) and `installation_runners` (installation) | id, group, **server-side labels**, reported automatic labels and mismatch flag, ephemeral, capacity, version, **current and previous certificate fingerprints**, status (`idle`, `busy`, `offline`), `last_seen` (server receive time), revoked |
 | `runner_registration_tokens` (tenant) and `installation_runner_registration_tokens` | hash, group, custom labels, ephemeral, expires (1 h), used (ADR 0017 point 1) |
 | `runner_groups` (tenant) and `installation_runner_groups` | id, name, which agents and workflows may use it; installation groups also list admitted tenants (6.10) |
-| `remote_jobs` (tenant) | queued remote work: run id, required labels, runner group, the release version floor, assigned runner, lease generation, lease expiry, status (`waiting_for_runner`, `assigned`, `running`, `ended`), queued at, assigned at, attempts. `waiting_for_runner` is the state a job sits in while no live runner matches it: section 3, *A run waiting for a runner* |
+| `remote_jobs` (tenant) | queued remote work: run id, required labels, runner group, the release version floor, assigned runner, lease generation, lease expiry, status (`waiting_for_runner`, `assigned`, `running`, `ended`), queued at, assigned at, attempts. Two columns exist so that A38 can decide without reading another module's tables: `definition` (the run's agent or workflow, kind and id), which the group rule tests, and `binds_injected_connection` (boolean), which M9 writes when it queues the job, from the route kinds it has already resolved for that run. `waiting_for_runner` is the state a job sits in while no live runner matches it: section 3, *A run waiting for a runner* |
 | `outbox` | runner facts as module events, written in the transaction of the change (ruling R10) |
 | Platform images | digest-pinned per release (ADR 0021): minimal engine, one per engine A CLI, the workflow image, the diagnostic image. Tenants cannot bring images (6.10) |
 | `oaf-remote-runner` local state | the runner's private key (`0600` in a `0700` directory), certificate, install method — on the runner machine only (ADR 0022 point 3) |
@@ -60,7 +61,8 @@ operator-authorised paths (the pattern of ADR 0006 rule 8).
 
 **`oaf_egress_writer`** (RA1; ruled 2026-11-03 (security check)): `NOLOGIN`, **not** `BYPASSRLS` (both egress tables are installation-scope with no RLS, so nothing needs it). Grants, and nothing else: `SELECT (position, target, port, tenants, route_kinds, reason)`, `INSERT` and `DELETE` on `m10_runner.egress_allowlist` (table-wide `INSERT` because A143 writes every column of each new row, and `DELETE` is table-wide by design: A143 replaces the whole list); `SELECT (cidr)` on `m10_runner.egress_platform_networks`; `EXECUTE` on `oaf.current_credential_is_operator()` (A46) and `oaf.current_subject()`. It owns A143 and A144 only; no login and no application role is a member of it, and the guard asserts `NOLOGIN NOBYPASSRLS` for it. **The audit is not a definer call:** `M13.record_installation_audit` is M13 code that inserts as the caller's login (`oaf_worker` holds `INSERT` only on M13's `installation_audit`), so `oaf-runner` writes the entry in the same transaction as A143 and a failed audit rolls the replacement back; the owner holds no M13 privilege, which keeps A143 off another module's tables (R24–R38).
 
-**`oaf_runner_gateway`** (glue#42): the owner of the five gateway definers of section 3 (A181–A185).
+**`oaf_runner_gateway`** (glue#42): the owner of A38 and of the five gateway definers of section 3
+(A181–A185).
 `NOLOGIN`, **`BYPASSRLS`** — a remote runner presents a certificate, not a credential, so there is no
 `oaf.current_tenant()` for the tenant wall to compare against and the wall cannot do this work. The
 definers are the wall instead: each is keyed on the runner row the channel's certificate names, and
@@ -68,8 +70,8 @@ none of them takes a tenant, a scope or a job from its caller. Grants, and nothi
 `INSERT`, `UPDATE` on `m10_runner.runners`, `m10_runner.installation_runners` and
 `m10_runner.remote_jobs`; `SELECT` on `m10_runner.runner_groups`, `m10_runner.installation_runner_groups`
 and `m10_runner.boxes`; `INSERT` on `m10_runner.outbox`; `EXECUTE` on `oaf.assign_remote_job(uuid)`
-(A38). It holds nothing on any other module's tables (R24–R38), owns A181–A185 and nothing else, and no
-login and no application role is a member of it. The five are executable by **`oaf_worker` only**
+(A38). It holds nothing on any other module's tables (R24–R38), owns A38 and A181–A185 and nothing else, and no
+login and no application role is a member of it. The six are executable by **`oaf_worker` only**
 (RA1: the runner's login is `oaf_worker`, never `oaf_app`), pinned by full signature.
 
 **`job` credential:** no M10 table admits it (ruling of 2026-10-29): `proxy_fetch` under a job reads and
@@ -696,7 +698,12 @@ other models are.
 - `RunnerRenewal(csr: bytes, version: str)` → `RunnerRenewed(certificate: bytes, ca_certificate: bytes,
   not_after: datetime)`.
 - `RunnerPoll(free_capacity: int >= 0, version: str, reported_labels: list[str])` →
-  `RunnerAssignment | None`; `None` is section 3's 204.
+  `RunnerPollResult(assignment: RunnerAssignment | None, required_version: str, poll_after_s: int)`.
+  A bare `RunnerAssignment | None` was the phase 0 sketch and it has nowhere to put the release floor,
+  which the poll needs in the one case where there is no assignment: a runner below the floor is
+  answered 426 with the version it must reach, and "no job" and "you are too old for any job" are not
+  the same answer. `assignment` `None` with the runner at or above the floor is section 3's 204.
+  `poll_after_s` lets the platform slow a runner down without a release.
 - `RunnerAssignment(run_id: str, lease: Lease, spec: ResolvedBoxSpec, run_token: SecretStr,
   broker_token: SecretStr, required_version: str)`. `spec` is the one M9 resolved, with no secret in
   it. Both tokens are **already bound to this runner id** when the assignment is answered
@@ -707,10 +714,14 @@ other models are.
 - `RunnerHeartbeat(leases: list[Lease], free_capacity: int >= 0, version: str)` →
   `RunnerHeartbeatAck(stale: list[str], revoked: bool, required_version: str)`. `stale` is the run ids
   whose lease is no longer this runner's: it destroys those boxes at once (ADR 0017 point 9).
-- `RunnerProblemReport(run_id: str, code: RunnerProblemCode, message: str)` — what a runner sends when a
-  box cannot be started or destroyed. M10 turns it into `M09.report_box_state`, so a remote failure
-  reaches the run's stream by the path a local one already takes and the run view does not need to know
-  which machine ran the box.
+- `RunnerProblemReport(run_id: str, lease: Lease, code: RunnerProblemCode, message: str)` — what a
+  runner sends when a box cannot be started or destroyed. It carries **the lease, not just the run id**:
+  a report can arrive after the lease expired and the run was assigned to another runner, and a run id
+  on its own would attribute the first machine's failure to the second machine's attempt. M10 checks the
+  fencing and lease generation against the job row and **records but does not apply** a report whose
+  generation is not current, exactly as ADR 0013 has every other late writer treated. A report that
+  passes becomes `M09.report_box_state`, so a remote failure reaches the run's stream by the path a
+  local one already takes and the run view does not need to know which machine ran the box.
 
 **No message carries a tenant id**, in either direction. A tenant-scoped runner is already one tenant's,
 and an installation-scoped runner learns only the run ids it is assigned — the same rule the operator's
@@ -1256,21 +1267,45 @@ and M9 resumes or fails the run. Each response carries the release-pinned versio
 finishes, updates (ADR 0022 point 6) and restarts; too old a runner gets no new jobs. An ephemeral
 runner's identity is revoked when its one job ends.
 
-**The assignment rule, in order** (A38's body; glue#42). Every test below reads rows, never the poll
-request: a runner that lies about its labels, its tenant or its version changes nothing but its own
-mismatch flag.
+**The assignment rule, in order** (A38's body; glue#42). Every test but one reads rows: a runner that
+lies about its labels or its tenant changes nothing but its own mismatch flag. The exception is named
+in test 2 and is deliberate.
 
-1. The runner row is live, not revoked, and `last_seen` is within the offline threshold.
+A38 runs inside A183's transaction, which has already taken the **runner row** `FOR UPDATE` (section 3,
+*The gateway's definers*). That lock is not decoration: test 6 counts the runner's own leases, and two
+polls from one runner that both read "zero unfinished" would both be right and the runner would hold
+two jobs on a capacity of one. `SKIP LOCKED` on the job row prevents two runners taking one job; only
+the runner-row lock prevents one runner taking two.
+
+1. The runner row is **not revoked**, re-read under that lock. It deliberately does **not** test
+   `last_seen` against the offline threshold: A181 set `last_seen = now()` three statements earlier,
+   on this very poll, so the test could never fail and a test that cannot fail is worse than no test.
+   A runner that is polling is live by the fact of the poll. The offline threshold is the **sweeper's**
+   instrument, for a runner that has stopped polling, and it is the sweeper that expires the leases.
 2. The runner's reported version is at or above the release floor. Below it, the poll answers no job
    and the floor, and `oaf-runner` returns `runner.version_too_old` (426).
+
+   **The version is the one claim the platform takes from the runner**, because nothing else knows it:
+   the binary reports which binary it is. Understating it costs the runner its own work, which is the
+   runner's business. Overstating it gets the runner a job its code may mishandle, and what bounds that
+   is not this test but the lease: the job fails or the lease expires, the run returns to
+   `waiting_for_runner`, and ADR 0013's fencing stops the stale box. Recording the reported version on
+   the row (A181, A183) is what makes the lie visible in the operator's runner list afterwards, which
+   is the honest thing a row can do about a self-report. This is written down because a later reader
+   will otherwise assume the version came from somewhere trustworthy.
 3. The job is in `waiting_for_runner` and its required labels are a **subset** of the runner's
    **server-side** labels.
 4. Either the runner is tenant-scoped and its tenant equals the job's, or it is installation-scoped and
-   its group admits the job's tenant **and** the job's agent or workflow. Both sides come from rows.
-5. The job's run binds no "enters the box" connection (ADR 0017 point 12). This is the second of two
-   independent checks; the first is M6's and M8's at publish, and neither is allowed to be the only one.
+   its group admits the job's tenant **and** the job's `definition` (section 1). Both sides come from
+   rows this definer's owner may read.
+5. The job's `binds_injected_connection` is false (ADR 0017 point 12). The **column**, not a join: this
+   definer's grants reach M10's own tables and no other module's (section 1), which is what makes the
+   grant list worth enumerating, so the test it performs has to be answerable from a column M9 wrote
+   when it queued the job. M9 has already resolved the run's routes by then, so it knows the answer and
+   A38 does not have to go looking for it. This is the second of two independent checks; the first is
+   M6's and M8's at publish, and neither is allowed to be the only one.
 6. The runner has free capacity, counted from its own unfinished leases and not from the number it
-   reported.
+   reported, under the row lock the preamble names.
 
 The first job that passes all six, oldest first, is taken `FOR UPDATE SKIP LOCKED` and moved to
 `assigned` with a new lease generation and expiry. Nothing passes partially: a job that fails any test
@@ -1320,10 +1355,10 @@ no user (ruling R6, README C6). Owner `oaf_runner_gateway` (section 1); plpgsql,
 
 | Definer | Does |
 |---|---|
-| `m10_runner.authenticate_runner(uuid, text)` (A181) | Runner id from the certificate subject, and the certificate's fingerprint. `VOLATILE`. Answers one row — scope, tenant, group, **server-side** labels, ephemeral, capacity, recorded version, status, and whether the fingerprint is the row's current one or the previous one in a renewal overlap — or raises 22023, which `oaf-runner` answers `runner.certificate_invalid` (401) when no live row carries that id or the fingerprint is neither recorded, and `runner.revoked` (401) when the row is revoked. It sets `last_seen = now()`, the time the platform **received** the request (ADR 0017 point 8; the runner's clock is never read), and writes `runner.runner.came_online` to `m10_runner.outbox` when the row was `offline`. Every other definer here takes the runner id this one answered, never one from the request |
+| `m10_runner.authenticate_runner(uuid, text)` (A181) | Runner id from the certificate subject, and the certificate's fingerprint. `VOLATILE`. Answers one row — scope, tenant, group, **server-side** labels, ephemeral, capacity, recorded version, status, whether the fingerprint is the row's current one or the previous one in a renewal overlap, and whether the row is revoked. It **raises 22023 for exactly one case**, an unrecognised certificate: no row carries that id, or the fingerprint is neither the current nor the previous one. `oaf-runner` answers that `runner.certificate_invalid` (401). A **revoked** runner whose certificate is recognised gets a row with `revoked` true instead, answered `runner.revoked` (401) on a poll and carried as `RunnerHeartbeatAck.revoked` on a heartbeat. Two refusals with one SQLSTATE would leave the gateway unable to tell them apart, and they are not the same event: one is a stranger, the other is a machine the operator turned off and which has boxes to destroy. It sets `last_seen = now()`, the time the platform **received** the request (ADR 0017 point 8; the runner's clock is never read), and writes `runner.runner.came_online` to `m10_runner.outbox` when the row was `offline`. Every other definer here takes the runner id this one answered, never one from the request |
 | `m10_runner.renew_runner_certificate(uuid, text, text, timestamptz)` (A182) | Runner id, the fingerprint the channel authenticated with, the new certificate's fingerprint, its `not_after`. Raises 22023 (`runner.renewal_refused`, 403) unless the channel's fingerprint is the row's **current** one, so a certificate served during an overlap can never mint a successor (ADR 0017 point 3). Moves current to previous, records the new one as current, and drops the previous one at the runner's first request with the new certificate or after 24 hours, whichever comes first. The runner id does not change |
-| `m10_runner.take_remote_job(uuid, int, text, text[])` (A183) | The poll: runner id, free capacity, reported version, reported automatic labels. `VOLATILE`. It records the reported labels, and raises the mismatch flag and writes `runner.label.mismatch_flagged` when they differ from the recorded ones — never adopting them (ADR 0017 point 5). Then it applies *The assignment rule, in order* above, calling `oaf.assign_remote_job(uuid)` (A38) for the match, and answers at most one assignment: run id, fencing generation, lease generation and lease expiry. It answers nothing — not an error — when no job matches, which is the 204 |
-| `m10_runner.renew_runner_leases(uuid, jsonb)` (A184) | The heartbeat: runner id, and the leases the runner claims to hold, each `{run_id, generation}`. It renews every one whose generation is still current on the job row, pushing its expiry, and answers `stale` for every run id in the argument the runner no longer holds — a later generation, another runner, or no job at all. It **never creates a lease**: a run id a runner invented comes back stale, not assigned. The runner destroys each stale box at once (ADR 0017 point 9) |
+| `m10_runner.take_remote_job(uuid, int, text, text[])` (A183) | The poll: runner id, free capacity, reported version, reported automatic labels. `VOLATILE`. It takes the runner row `FOR UPDATE` first, so two concurrent polls from one runner serialise and cannot both see the same free capacity. It records the reported labels, and raises the mismatch flag and writes `runner.label.mismatch_flagged` when they differ from the recorded ones — never adopting them (ADR 0017 point 5). Then it applies *The assignment rule, in order* above, calling `oaf.assign_remote_job(uuid)` (A38) for the match, and answers at most one assignment: run id, fencing generation, lease generation and lease expiry. It answers no assignment — not an error — when no job matches, which is the 204. It answers the release floor either way, because the 426 case has no assignment to carry it |
+| `m10_runner.renew_runner_leases(uuid, jsonb)` (A184) | The heartbeat: runner id, and the leases the runner claims to hold, each `{run_id, generation}`. It renews every one whose generation is still current on the job row **and whose expiry is still in the future**, pushing that expiry. Everything else comes back `stale`: a later generation, another runner, no job at all, **or a lease that has already expired**. An expired lease is not renewable, and this is the rule that makes fencing mean anything: the sweeper expires the leases of a runner that stopped answering, M9 returns the run to `waiting_for_runner` and another runner may already have it, so a heartbeat arriving late from the first machine must not be able to take its lease back. It **never creates a lease**: a run id a runner invented comes back stale, not assigned. The runner destroys each stale box at once (ADR 0017 point 9) |
 | `m10_runner.forward_grant(uuid, uuid)` (A185) | Runner id, run id. `STABLE`. True only when that run's remote job is assigned to that runner and its lease has not expired; the second half of the forward rule above. It answers a boolean and nothing about the run, so a refusal tells the runner it was refused and nothing more |
 
 Registration does not appear here: it consumes its token and writes the runner row through
@@ -1342,8 +1377,10 @@ otherwise have to guess at each:
 - **A waiting run holds no box and no credential.** It has not been claimed, so there is nothing to
   revoke and nothing for the sweeper to find; its run credential is minted by the claim that starts it,
   as for every other run.
-- **It waits indefinitely, and the run's own `max_run_time` is what ends it.** There is no separate
-  "no runner" timeout. A tenant whose only runner is off overnight finds the run still waiting in the
+- **It waits until a runner takes the job, and the run's own `max_run_time` is the only *limit* on
+  that wait.** The ordinary ending is a poll: a runner matches, takes the job, and M9 resumes the run.
+  `max_run_time` is what ends the wait when no runner ever comes, and there is no separate "no runner"
+  timeout. A tenant whose only runner is off overnight finds the run still waiting in the
   morning — which is what a self-hosted runner implies — and a run that cannot wait that long says so
   with its own limit rather than with a platform default nobody set.
 - **A runner that goes offline holding the job puts the run back here.** Its leases expire (ADR 0017
@@ -2488,13 +2525,17 @@ note and are **not** here; they are still owed.
 2. **The forward paths** (section 3 *The forward paths*). What `/runner/v1/forward/api/…` and
    `/runner/v1/forward/broker/…` carry, the rebuild rather than a relay, and the two independent tests a
    forwarded token passes. One error code: `runner.not_assigned` (403, section 5).
-3. **The five gateway definers** (sections 1 and 3; A181–A185, owner `oaf_runner_gateway`). A runner
-   holds no credential, so each gateway request reaches the database through a definer keyed on its
-   runner row. Registration stays `oaf.consume_runner_registration(text)` (A37): it runs before a runner
-   row exists.
-4. **The assignment rule, in order** (section 3; A38's body). The six tests, each read from rows, and
-   the statement that a job failing any of them stays queued rather than failing.
+3. **The five gateway definers** (sections 1 and 3; A181–A185, owner `oaf_runner_gateway`, which owns
+   A38 as well). A runner holds no credential, so each gateway request reaches the database through a
+   definer keyed on its runner row. Registration stays `oaf.consume_runner_registration(text)` (A37):
+   it runs before a runner row exists.
+4. **The assignment rule, in order** (section 3; A38's body). The six tests and the statement that a
+   job failing any of them stays queued rather than failing. Five read rows this definer's owner is
+   granted; the sixth, the release floor, reads the runner's own reported version, which is said out
+   loud there because nothing else knows which binary is running. Two tests are answered from columns
+   of `remote_jobs` (`definition`, `binds_injected_connection`) rather than from another module's
+   tables, so the exhaustive grant list of section 1 stays exhaustive and stays true.
 5. **A run waiting for a runner** (sections 1 and 3; C107). `remote_jobs.status` gains
-   `waiting_for_runner`; a waiting run holds no box and no credential, waits under its own
-   `max_run_time` and no other timeout, and returns here when its runner goes offline. M09 carries the
-   matching half.
+   `waiting_for_runner`; a waiting run holds no box and no credential, ends its wait when a runner
+   takes the job and is limited only by its own `max_run_time`, and returns here when its runner goes
+   offline. M09 carries the matching half.
