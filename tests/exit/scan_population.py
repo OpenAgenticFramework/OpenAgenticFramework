@@ -39,11 +39,15 @@ import subprocess
 from typing import Callable
 
 __all__ = ["COMPOSE_PROJECT_LABEL", "MANAGED_LABEL", "INSTALL_LABEL", "Gone",
-           "container_ids", "container_name", "filters", "populations", "read_log"]
+           "container_ids", "container_name", "filters", "populations", "read_log",
+           "read_container_texts"]
 
-# Mirrored from oaf-runner's docker backend. `test_phase3_exit_tools.py` reads them back out of
-# that file and fails if they drift, so this is a checked copy rather than a comment asking
-# somebody to keep two places in step.
+# Mirrored from oaf-runner's docker backend. `test_phase3_exit_tools.py` pins them against
+# `tests/chaos/conftest.py`, the other copy **in this repository** -- CI does not check oaf-runner
+# out, so a guard reading it would skip in silence and report nothing. That pin catches one copy
+# drifting from the other. It does **not** catch both agreeing while upstream renames a label: the
+# symptom then is zero boxes in the population and a green scan, which is why the exit run prints
+# the number of runner-owned containers it read.
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 MANAGED_LABEL = "org.openagenticframework.managed"
 INSTALL_LABEL = "org.openagenticframework.install"
@@ -122,8 +126,7 @@ def container_name(docker: Callable[..., str], cid: str) -> str:
         raise
 
 
-def read_log(docker: Callable[..., str], cid: str,
-             logs: Callable[[str], tuple[int, str]] = docker_logs) -> str:
+def read_log(cid: str, logs: Callable[[str], tuple[int, str]] = docker_logs) -> str:
     """The container's log text, or raise ``Gone``.
 
     The population now holds boxes, and a box is removed seconds after its run ends, so a
@@ -148,3 +151,42 @@ def read_log(docker: Callable[..., str], cid: str,
 # live box, and keeping one alive long enough to do it, is OpenAgenticFramework#250. Until that
 # lands, box coverage is whatever the sweeper has not yet taken, which is why the exit run prints
 # the number it read instead of implying it read them all.
+
+
+def read_container_texts(docker: Callable[..., str], project: str,
+                         skip: Callable[[str], bool] = lambda name: False,
+                         logs: Callable[[str], tuple[int, str]] = docker_logs,
+                         ) -> tuple[dict[str, str], list[str], int]:
+    """Read every container's log for the scan. ``(texts, unread ids, runner-owned read)``.
+
+    This lives here, and not inline at the two exit-scan call sites, because a loop written twice
+    in an integration file that needs a whole docker stack to run **cannot be unit-tested**, so the
+    only guards possible over it were greps for its source text -- and `except Gone: pass` passes a
+    grep. The behaviour that matters is that a container which could not be read is reported and
+    never recorded as an empty, clean log, and that is only worth asserting if something can
+    execute it.
+
+    `skip` is given the container's name and decides, **before the log is read**, whether to pass
+    it over: the forge stub holds the planted token by design. Skipping after the read would make a
+    slow or failing read on a deliberately excluded container fail the scan.
+
+    A container listed by the `ps` and removed before the read lands in `unread`. The caller must
+    refuse rather than claim a clean scan over it."""
+    stack, owned = populations(docker, project)
+    owned_set = set(owned)
+    texts: dict[str, str] = {}
+    unread: list[str] = []
+    read_owned = 0
+    for cid in dict.fromkeys([*stack, *owned]):
+        try:
+            name = container_name(docker, cid)
+            if skip(name):
+                continue
+            texts[f"logs {name}"] = read_log(cid, logs=logs)
+        except Gone:
+            unread.append(cid)
+            continue
+        if cid in owned_set:
+            read_owned += 1
+    return texts, unread, read_owned
+
