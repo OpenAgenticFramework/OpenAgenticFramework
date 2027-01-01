@@ -858,7 +858,7 @@ cookie-only request with no bearer is gated too (amended 2026-11-05, oaf-api#281
 | **proposed:** `oaf.enqueue_oauth_refresh(uuid)` | `oaf_worker` | M5 | ruling R6: keyed on the connection row |
 | **proposed (fix round 1):** `oaf.enqueue_due_oauth_refreshes()` | `oaf_worker` (`oaf-api`'s refresh loop) | M5 | M05 fix I14: one refresh job per connection whose access token expires within 10 minutes, keyed on the connection rows |
 | **withdrawn (fix round 2, rulings R33, R38):** `oaf.read_outbox(text, bigint, int)`, `oaf.enqueue_event_job(text, uuid, text)`, `oaf.tenant_lifecycle_event(uuid)` | — | — | a generic definer reading another module's table by name is what R24 forbids. Replaced by **each emitting module's own definers**: `<schema>.read_outbox(bigint, int)` (owner `<schema>_outbox_reader`, `SELECT` on that outbox only), `<schema>.enqueue_event_job(uuid, text)` (one `job` per consumer and event, tenant from that module's event row) and M2's `m02_tenancy.tenant_lifecycle_event(uuid)` (README *Event consumers*). The job they enqueue is written through `oaf.enqueue_event_job_row(uuid, text, uuid, text)` below |
-| **proposed (fix round 2, R38):** `oaf.enqueue_event_job_row(uuid, text, uuid, text)` | the module event-job owners (`<schema>_event_jobs`) only | M1 | inserts one `oaf.jobs` row (tenant, consumer, event id), idempotent on (consumer, event id); reads no module table — the tenant comes from the calling module definer, which read it from its own event row. Its `EXECUTE` list is pinned by the guard, and `consumer` must be one of the fixed consumer names (`m06`, `m08`, `m13`, `m14`, `m15`), else refused (minor m-D) |
+| **proposed (fix round 2, R38):** `oaf.enqueue_event_job_row(uuid, text, uuid, text)` | the module event-job owners (`<schema>_event_jobs`) only | M1 | inserts one `oaf.jobs` row (tenant, consumer, event id), idempotent on (consumer, event id); reads no module table — the tenant comes from the calling module definer, which read it from its own event row. Its `EXECUTE` list is pinned by the guard, and `consumer` must be one of the fixed consumer names (`m06`, `m08`, `m13`, `m14`, `m15`, and `m12` from phase 5 start, 2027-01-01, glue#57, which is how an outbound webhook's event becomes a job), else refused (minor m-D) |
 | **proposed (fix round 1):** `oaf.publish_catalogue_entry(uuid)` | `oaf_app` | M14 | M14 fix I19: keyed on the publisher's `template_versions` row; writes the installation-scope catalogue entry |
 | **proposed (fix round 1; changed in fix rounds 2 and 3, rulings R27, R33; Ruling (2026-10-29) T9):** `oaf.redeem_file_link(uuid, text)` | `oaf_app` | **M18** (written and migrated by M18's repository; owner **`m18_link_lookup`**, `NOLOGIN BYPASSRLS` with `SELECT` on `m18_files.file_links` only and `EXECUTE` on `oaf.mint_file_link_credential`; no `UPDATE` anywhere) | keyed on the `file_links` row and its secret (verified inside, against the stored hash): refuses an expired or wrong-secret link, writes nothing, then calls `oaf.mint_file_link_credential` with the row's **`tenant_id`**, link id, `issuing_credential_id`, file id and method; never reads `oaf.credentials` itself and never adopts the issuing credential. Every later step runs under the minted `file_link` credential with RLS (M18) |
 | **proposed (fix round 2; changed in fix round 3, R27; Rulings (2026-10-29) T9, T14):** `oaf.mint_file_link_credential(uuid, uuid, uuid, uuid, text, timestamptz)` | the owner of `oaf.redeem_file_link` only | M1 | (link row's tenant, link id, issuing `credential_id`, file id, method, link expiry): refuses unless the issuing credential is live **and its `tenant_id` equals the link row's tenant**; for a `PUT` link the partial unique index makes a second credential fail (single use, race-free); mints a `file_link` credential in that tenant bound to that link, reaching only that file and method, expiring at the end of the request (never after the link), and records on it the issuing credential's id, kind and subject **read from M1's own `oaf.credentials` row** (T14: the audit actor is never a caller argument); returns its bearer value for the request's `scoped_transaction` and its non-secret `credential_id`. Owned by M1's minting role |
@@ -2144,9 +2144,17 @@ M08 amendments of this date, P4S-40). M1's part:
 ## Phase 5 start amendments (2027-01-01, glue#57)
 
 Written by [glue#57](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/57), which
-writes M12's phase 5 sections. README entries C109 and C110. No definer, no new error code, no
-change to any table or operation signature: what changes is what this contract states about two
-things it already offers.
+writes M12's phase 5 sections. README entries C109 and C110, and list A entries A186, A187 and
+A190. No new error code and no change to an operation's signature; the database changes are three
+rows in section 2's `oaf` table for M12's delivery definers, and two signatures there that gained an
+argument, A18 and A92.
+
+That sentence read "no definer, no change to any table or operation signature" until the review
+rounds of this issue made it untrue: the first draft of M12's delivery path needed nothing of M1's,
+and the versions that could actually be implemented needed a minting definer, a finishing definer, a
+dequeue definer, and an event job that carries the emitter and type its consumer may not go and
+read. An amendment note that describes the first draft is worse than none, because it is the thing a
+later reader checks instead of the diff.
 
 1. **`issue_oauth_client_session` is not a new kind of credential** (section 2). It issues an
    ordinary `session`: this module's lifetime, refresh and revocation, dying when the user's access

@@ -72,26 +72,39 @@ fails on its own: there is no such kind, and M12 carried "full for phase 1, draf
 phase 0 to phase 5 while every other check passed the file, because the others read names and none of
 them asks whether the text behind a name was ever written.
 
-**Check 7 compares signatures, not just names** (glue#57 round 2). It used to confirm that a list A
-definer had a row in M01 section 2's table; M01 and the README declared `finish_delivery_job` with
-two different argument lists and it reported no problem. Parameter names are normalised away first,
-because M01 writes some rows `p_policy text` where list A writes `text`. Tightening it found two
-disagreements older than that issue, `oaf.mint_restore_session` and `oaf.check_setup_token`, which
-need their module's owner to say which side is right: they are in `SIG_UNRESOLVED`, dated and
-ticketed, so the check ships and the disagreement stays visible instead of being normalised away.
+**Check 7 compares signatures wherever they are written** (glue#57). Three review rounds found the
+same defect three times — list A against M01's table, then list A against the dependency index,
+then M01's own first declaration against a later one — and the first two were patched as separate
+pairwise comparisons. They are one rule, and it is now written once: a definer has one signature,
+and every place that spells it out must spell out the same one. That covers the places nobody has
+thought of, which is what the pairwise versions kept failing to do.
 
-**`SIG_UNRESOLVED` excuses a pair, never a name**, and that distinction is the whole value of it. A
-set of names would switch signature checking off for those two functions permanently, so the next
-and unrelated disagreement on either would pass in silence: an exception written to keep a question
-visible would be the thing hiding it. Each entry names the exact `(list A, M01)` pair it excuses,
-any other pair on that name still fails, the outstanding entries print in the check's count line on
-every run, and an entry whose disagreement has gone away fails as stale so it cannot sit there
-excusing the next one. Three planted faults cover those three properties.
+Two things make it usable. Only **type** signatures count, because the contracts also write call
+sites like `delete_buyer_tenant(buyer_id)`: measured over the corpus, comparing those too reports 42
+names instead of 3, every one of them prose. And overloads are read **per line**, so
+`mint_api_key(text)` and `mint_api_key(text, timestamptz)` named together wherever either appears is
+one consistent claim rather than a disagreement.
 
-It compares the **cross-module index** too. A signature is written down in three places, and the
-round that added the first comparison put a stale one in the third: 44 of the index's 54
-signature-bearing mentions name a list A definer, so the comparison costs nothing and covers a layer
-the other two do not.
+It found three disagreements older than this issue — `oaf.mint_restore_session`,
+`oaf.check_setup_token` and `m03_vault.create_file_key_for_link` — each needing its module's owner
+to say which side is right.
+
+**`SIG_UNRESOLVED` excuses a set of signatures, never a name**, and that distinction is the whole
+value of it. A set of names would switch signature checking off for those functions permanently, so
+the next and unrelated disagreement on one would pass in silence: an exception written to keep a
+question visible would be the thing hiding it. Each entry names the exact set it excuses, any other
+set on that name still fails, the outstanding entries print in the check's count line on every run,
+and an entry whose disagreement has gone away fails as stale so it cannot sit there excusing the
+next one. Three planted faults cover those properties.
+
+**What this rule does not cover**, because it was asked and is worth recording: the same family of
+defect also appears in *enumerated sets*, such as A92's list of admitted event-job consumers, which
+M01's table and list A both describe. There is no cheap general form for that one. Measured, exactly
+**two** rows in the corpus have either side naming a module token and only **one** has both sides
+enumerating, so a comparison rule would check a population of one and report the other as a
+disagreement because one side enumerates and the other says "a fixed set, which gains `m12`". The
+convention it would need — every such row enumerating in full — is a writing rule imposed on two
+hundred rows to catch one. Fixed by hand, and named here so the next one is not patched silently.
 
 Four things check 11 does that are easy to leave out, and each is a hole a review found in the first
 draft of it. It rejects a full contract that declares **no** Status, Kind or Owning phase row at all,

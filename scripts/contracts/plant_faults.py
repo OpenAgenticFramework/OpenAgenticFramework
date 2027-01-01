@@ -52,13 +52,13 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           # body through this whole issue, and M01 and the README declared one definer with two
           # signatures while check 7 reported no problem.
           "kind-draft-label": ("kind", "this label marks a part of the body draft or provisional"),
-          "owner-def-signature": ("owner_def", "one definer, two signatures"),
+          "owner-def-signature": ("owner_def", "one definer, more than one signature"),
           # The exception mechanism itself. An exception excuses one pair, not a name, and it has
           # to fall over when it stops applying; both are easy to build the other way round and
           # neither failure would show up anywhere.
-          "sig-exception-is-not-a-bypass": ("owner_def", "and not the pair SIG_UNRESOLVED excuses"),
+          "sig-exception-is-not-a-bypass": ("owner_def", "and not the set SIG_UNRESOLVED excuses"),
           "sig-exception-went-stale": ("owner_def", "no longer happens"),
-          "owner-def-index-signature": ("owner_def", "the cross-module index says")}
+          "owner-def-index-signature": ("owner_def", "one definer, more than one signature")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
  "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),

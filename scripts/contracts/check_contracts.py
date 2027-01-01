@@ -220,48 +220,90 @@ for n in NEW:
 # ---- 7. every README A definer is defined by its semantic owner: named (schema-qualified, or as
 #         `name(` under a schema heading) in the owner's own contract outside its Amendments note;
 #         and every oaf.* one is also in M01 section 2's oaf table (Task 12)
-# A definer's SIGNATURE, not only its name. Check 7 used to confirm a row existed in M01's table,
-# which let M12 and M01 carry `finish_delivery_job(uuid, boolean)` and `(uuid, integer, text)` at the
-# same time and pass (glue#57 review round 2). Parameter names are stripped before comparing, because
-# M01 writes some rows `p_policy text` and list A writes `text`, and those are the same signature.
+# A definer's SIGNATURE, wherever it is written down. Three rounds of review found the same defect
+# three times -- list A against M01's table, then list A against the dependency index, then M01's
+# own first declaration against its later one -- and each was patched as its own comparison. They
+# are one rule: a definer has one signature, and every place that spells it out must spell out the
+# same one. That covers the two locations nobody has thought of yet, which the pairwise versions
+# could not.
+#
+# Only TYPE signatures count. The contracts also write call sites, `delete_buyer_tenant(buyer_id)`
+# and `dequeue_event_job('m12')`, which are illustrations and not declarations; measured over the
+# corpus, comparing those too reports 42 names instead of 3, all of them prose.
+#
+# Overloads are read per line: the signatures written on one line are that line's claim about the
+# function, so `mint_api_key(text)` and `mint_api_key(text, timestamptz)` named together on every
+# line that names either is one consistent claim, not a disagreement.
 SIG_RE = re.compile(r"`((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
-def norm_sig(sig: str) -> str:
+SQL_TYPE = re.compile(r"^(?:uuid|text|int|integer|bigint|smallint|boolean|bool|jsonb|json|bytea|"
+                      r"timestamptz|timestamp|numeric|inet|date|interval)(?:\[\])?$", re.I)
+def type_sig(sig: str) -> str | None:
+    """The signature as types, or None if this is a call site rather than a declaration."""
     name, args = sig.split("(", 1)
-    args = args.rstrip(")")
-    parts = []
-    for a in (x.strip() for x in args.split(",") if x.strip()):
-        toks = a.split()
-        parts.append(toks[-1] if len(toks) > 1 and toks[0].startswith("p_") else a)
-    return f"{name}({', '.join(parts)})"
-# Two signatures that disagreed before this check existed and are not this issue's to settle: each
-# needs its module's owner to say which is right. Each entry pins the EXACT pair it excuses,
-# (list A, M01), and not the name: a set of names would switch the check off for those functions
-# for good, so a later and unrelated disagreement on one of them would pass silently, which is the
-# opposite of keeping the question visible. An entry whose two sides have come to agree, or whose
-# name no longer appears, fails as stale, so an exception cannot outlive the disagreement it was
-# written for. The outstanding count prints on every run.
+    out = []
+    for a in (x.strip() for x in args.rstrip(")").split(",")):
+        if not a:
+            continue
+        t = a.split()[-1] if len(a.split()) > 1 else a   # drop p_-style parameter names
+        if not SQL_TYPE.match(t):
+            return None
+        out.append(t.lower().replace("integer", "int"))
+    return f"{name}({', '.join(out)})"
+
+# Disagreements that predate this check and are not glue#57's to settle: each needs its module's
+# owner to say which side is right. An entry pins the exact SET of signatures it excuses, never the
+# name, so any other disagreement on that name still fails; the outstanding entries print in the
+# count line on every run; and an entry whose disagreement has gone away fails as stale, so a
+# resolved one cannot sit there excusing the next one.
 SIG_UNRESOLVED = {  # glue#57, 2027-01-01
-    "oaf.mint_restore_session": ("oaf.mint_restore_session(uuid, text, uuid)",
-                                 "oaf.mint_restore_session(uuid, text, uuid, uuid)"),
-    "oaf.check_setup_token": ("oaf.check_setup_token(text, text)",
-                              "oaf.check_setup_token(text)"),
+    "oaf.mint_restore_session": {"oaf.mint_restore_session(uuid, text, uuid)",
+                                 "oaf.mint_restore_session(uuid, text, uuid, uuid)"},
+    "oaf.check_setup_token": {"oaf.check_setup_token(text)",
+                              "oaf.check_setup_token(text, text)"},
+    # The bare `()` mentions read as shorthand rather than a claim of no arguments, but the
+    # function takes three, and which way to write it is M03's call.
+    "m03_vault.create_file_key_for_link": {"m03_vault.create_file_key_for_link()",
+                                           "m03_vault.create_file_key_for_link(int, bytea, bytea)"},
 }
 
 body = {k: re.split(r"^## Amendments", t, flags=re.M)[0] for k, t in FILES.items()}
 m01_tab = section(FILES["M01"], r"^### Definer functions in `oaf`", r"^## |^### ")
 m01_first_col = set()
-m01_sigs: dict[str, str] = {}
 for l in m01_tab.splitlines():
     if l.startswith("|") and l.count("|") > 2:
-        cell = l.split("|")[1]
-        m01_first_col |= set(def_re.findall(cell))
-        for sig in SIG_RE.findall(cell):
-            m01_sigs.setdefault(sig.split("(")[0], norm_sig(sig))
-idx_sigs: dict[str, str] = {}
-for sig in SIG_RE.findall(section(README, r"^## Cross-module operation index")):
-    idx_sigs.setdefault(sig.split("(")[0], norm_sig(sig))
-owner_checked = sig_excused = 0
+        m01_first_col |= set(def_re.findall(l.split("|")[1]))
+
+# README is in this scan, not just the module contracts: list A and the dependency index both live
+# there, and they are two of the three places the pairwise checks used to compare.
+# Every type declaration anywhere in the corpus, grouped by name and then by the set of signatures
+# each LINE declares. One group per name means every line agrees; more than one means two places
+# say different things, wherever those places are.
+sig_lines: dict[str, dict[frozenset, list[str]]] = {}
+for mod, text in sorted({**FILES, "README": README}.items()):
+    for i, line in enumerate(text.splitlines(), 1):
+        per_name: dict[str, set] = {}
+        for raw in SIG_RE.findall(line):
+            t = type_sig(raw)
+            if t:
+                per_name.setdefault(t.split("(")[0], set()).add(t)
+        for name, sigs in per_name.items():
+            sig_lines.setdefault(name, {}).setdefault(frozenset(sigs), []).append(f"{mod}:{i}")
+sig_excused = 0
 sig_seen: set[str] = set()
+for name, groups in sorted(sig_lines.items()):
+    if len(groups) == 1:
+        continue
+    all_sigs = set().union(*groups)
+    exc = SIG_UNRESOLVED.get(name)
+    if exc == all_sigs:
+        sig_excused += 1
+        sig_seen.add(name)
+        continue
+    extra = " (and not the set SIG_UNRESOLVED excuses)" if exc is not None else ""
+    spelt = "; ".join(f"{sorted(g)} at {', '.join(locs[:2])}" for g, locs in sorted(
+        groups.items(), key=lambda kv: sorted(kv[0])))
+    fails["owner_def"].append(f"{name}: one definer, more than one signature{extra} -- {spelt}")
+owner_checked = 0
 for line in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| ([^|]*) \| [^|]* \|$", line)
     if not m:
@@ -280,30 +322,6 @@ for line in asec.splitlines():
         fails["owner_def"].append(f"A{n} {f}: not defined in {', '.join('M'+o for o in owners)} (outside its Amendments note)")
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
-    elif schema == "oaf":
-        want = SIG_RE.findall(fcell)
-        if want and f in m01_sigs:
-            a_sig, m_sig = norm_sig(want[0]), m01_sigs[f]
-            exc = SIG_UNRESOLVED.get(f)
-            if a_sig != m_sig:
-                # A name can have more than one list A row, so an exception is spent by the row
-                # whose pair it names, not by the name appearing. Any other disagreement fails.
-                if exc == (a_sig, m_sig):
-                    sig_excused += 1
-                    sig_seen.add(f)
-                else:
-                    extra = " (and not the pair SIG_UNRESOLVED excuses)" if exc is not None else ""
-                    fails["owner_def"].append(
-                        f"A{n} {f}: list A says {a_sig} and M01 section 2's table says "
-                        f"{m_sig}; one definer, two signatures{extra}")
-    # The dependency index is a third place a signature is written down, and the same defect landed
-    # there while list A and M01 agreed (glue#57 round 3). 44 of its 54 signature-bearing mentions
-    # name a list A definer, so checking it costs nothing and covers a layer the rest does not.
-    if fns and (idx_sig := idx_sigs.get(fns[0])) and (w := SIG_RE.findall(fcell)):
-        if norm_sig(w[0]) != idx_sig:
-            fails["owner_def"].append(
-                f"A{n} {fns[0]}: list A says {norm_sig(w[0])} and the cross-module index says "
-                f"{idx_sig}; one definer, two signatures")
 for f in sorted(set(SIG_UNRESOLVED) - sig_seen):
     fails["owner_def"].append(
         f"SIG_UNRESOLVED excuses a signature disagreement on {f} that no longer happens; delete "

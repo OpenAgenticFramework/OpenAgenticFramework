@@ -894,7 +894,7 @@ the owner, grants, arguments and body it has been carrying as a bare name since 
 in two ways for it: its source kinds gain `webhook_delivery`, and its `EXECUTE` list gains **A190's**
 owner, which is what mints a delivery credential. A95 also gains the clause that admits a committed
 delivery row, because A190 mints at pickup and a delivery row is committed by then at the first
-attempt as much as at the sixth. The two `oaf.*` ones are listed in M01 section 2's `oaf` table, as every
+attempt as much as at the sixth. The three `oaf.*` ones, A186, A187 and A190, are listed in M01 section 2's `oaf` table, as every
 `oaf` definer is.
 
 **The tenant-naming allowlist goes to fourteen** (C111). C24's wording, this file's allowlist section,
