@@ -39,7 +39,7 @@ import subprocess
 from typing import Callable
 
 __all__ = ["COMPOSE_PROJECT_LABEL", "MANAGED_LABEL", "INSTALL_LABEL", "Gone",
-           "container_ids", "filters", "read_log"]
+           "container_ids", "container_name", "filters", "owned_ids", "read_log"]
 
 # Mirrored from oaf-runner's docker backend. `test_phase3_exit_tools.py` reads them back out of
 # that file and fails if they drift, so this is a checked copy rather than a comment asking
@@ -97,9 +97,21 @@ def docker_logs(cid: str, timeout: float = 120) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
+def container_name(docker: Callable[..., str], cid: str) -> str:
+    """The container's name, or ``Gone``. Separate from ``read_log`` so a caller can decide to
+    skip a container **before** paying to read it: the forge stub holds the token by design, and
+    folding the two together made a timeout on a deliberately excluded container fail the scan."""
+    try:
+        return docker("inspect", "--format", "{{.Name}}", cid).strip().lstrip("/")
+    except Exception as exc:                      # Platform.docker raises AssertionError
+        if _gone(str(exc)):
+            raise Gone(cid) from None
+        raise
+
+
 def read_log(docker: Callable[..., str], cid: str,
-             logs: Callable[[str], tuple[int, str]] = docker_logs) -> tuple[str, str]:
-    """``(name, log text)`` for one container, or raise ``Gone``.
+             logs: Callable[[str], tuple[int, str]] = docker_logs) -> str:
+    """The container's log text, or raise ``Gone``.
 
     The population now holds boxes, and a box is removed seconds after its run ends, so a
     container can disappear between the ``ps`` that listed it and the read that follows.
@@ -111,16 +123,23 @@ def read_log(docker: Callable[..., str], cid: str,
     Compose services do not vanish mid-run, so this was unreachable until the population widened.
 
     Any other docker failure is a real fault and is raised, not swallowed."""
-    try:
-        name = docker("inspect", "--format", "{{.Name}}", cid).strip().lstrip("/")
-    except Exception as exc:                      # Platform.docker raises AssertionError
-        if _gone(str(exc)):
-            raise Gone(cid) from None
-        raise
     code, text = logs(cid)
     if code != 0:
         if _gone(text):
             raise Gone(cid) from None
-        raise AssertionError(f"docker logs {name} exited {code}: {text.strip()[-300:]}")
-    return name, text
+        raise AssertionError(f"docker logs {cid} exited {code}: {text.strip()[-300:]}")
+    return text
 
+
+def owned_ids(docker: Callable[..., str], project: str) -> list[str]:
+    """Just the runner-owned half of the population, so a caller can say how many boxes it read.
+
+    **A box reaped before this runs is not here and is not in ``container_ids`` either**, so it is
+    not scanned and nothing reports it missing -- there is no record of a container that was
+    already gone. Reading inside a live box, and keeping one alive long enough to do it, is
+    OpenAgenticFramework#250. Until that lands, box coverage is whatever has not yet been swept,
+    which is why the exit run prints the count rather than implying it scanned them all."""
+    args = ["ps", "-aq"]
+    for one in filters(project)[1]:
+        args += ["--filter", one]
+    return docker(*args).split()

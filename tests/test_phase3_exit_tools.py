@@ -245,9 +245,10 @@ class ReadLog(unittest.TestCase):
     scans clean. Unreachable until boxes entered the population -- compose services do not vanish."""
 
     def test_a_readable_container_gives_its_name_and_both_streams(self) -> None:
-        name, log = population.read_log(lambda *a: "/oaf-box-run_1-0-ab\n", "cid",
-                                        logs=lambda cid: (0, "out+err"))
-        self.assertEqual((name, log), ("oaf-box-run_1-0-ab", "out+err"))
+        self.assertEqual(population.container_name(lambda *a: "/oaf-box-run_1-0-ab\n", "cid"),
+                         "oaf-box-run_1-0-ab")
+        self.assertEqual(population.read_log(lambda *a: "", "cid", logs=lambda cid: (0, "out+err")),
+                         "out+err")
 
     def test_docker_logs_keeps_both_streams(self) -> None:
         """Most containers log to stderr. Reading stdout alone would make the scan blind to
@@ -280,18 +281,18 @@ class ReadLog(unittest.TestCase):
         def docker(*args: str) -> str:
             raise AssertionError("docker inspect exited 1: error: no such object: cid")
         with self.assertRaises(population.Gone):
-            population.read_log(docker, "cid", logs=lambda cid: (0, ""))
+            population.container_name(docker, "cid")
 
     def test_gone_at_logs_raises_gone_and_never_returns_the_error_text(self) -> None:
         with self.assertRaises(population.Gone):
-            population.read_log(lambda *a: "/box\n", "cid",
+            population.read_log(lambda *a: "", "cid",
                                 logs=lambda cid: (1, "Error response from daemon: No such container: cid"))
 
     def test_a_real_docker_failure_is_not_swallowed_as_gone(self) -> None:
         """Only a missing container is Gone. Anything else is a fault and must be loud, or the
         scan would quietly skip a container it simply failed to read."""
         with self.assertRaises(AssertionError) as caught:
-            population.read_log(lambda *a: "/box\n", "cid",
+            population.read_log(lambda *a: "", "cid",
                                 logs=lambda cid: (1, "permission denied while talking to the docker daemon"))
         self.assertNotIsInstance(caught.exception, population.Gone)
         self.assertIn("permission denied", str(caught.exception))
@@ -300,8 +301,26 @@ class ReadLog(unittest.TestCase):
         def docker(*args: str) -> str:
             raise AssertionError("docker inspect exited 1: permission denied")
         with self.assertRaises(AssertionError) as caught:
-            population.read_log(docker, "cid", logs=lambda cid: (0, ""))
+            population.container_name(docker, "cid")
         self.assertNotIsInstance(caught.exception, population.Gone)
+
+    def test_naming_a_container_never_reads_its_log(self) -> None:
+        """The forge stub holds the token by design and is skipped by name. If naming also read
+        the log, a slow or failing read on a deliberately excluded container would fail the scan."""
+        population.container_name(lambda *a: "/github-stub\n", "cid")
+
+    def test_owned_ids_asks_only_the_ownership_filter(self) -> None:
+        calls = []
+
+        def docker(*args):
+            calls.append(" ".join(args))
+            return "b1 b2\n"
+
+        self.assertEqual(population.owned_ids(docker, "proj"), ["b1", "b2"])
+        self.assertEqual(len(calls), 1, calls)
+        self.assertIn(f"label={population.MANAGED_LABEL}=oaf-runner", calls[0])
+        self.assertIn(f"label={population.INSTALL_LABEL}=proj", calls[0])
+        self.assertNotIn(population.COMPOSE_PROJECT_LABEL, calls[0])
 
 
 class ExitScanHandlesGone(unittest.TestCase):
@@ -314,6 +333,19 @@ class ExitScanHandlesGone(unittest.TestCase):
         self.assertEqual(text.count("except Gone:"), 2, "a scan site does not handle a vanished container")
         self.assertEqual(text.count("assert not unread"), 2,
                          "a scan site treats containers it could not read as if they were clean")
+
+    def test_a_skipped_container_is_named_before_it_is_read(self) -> None:
+        """`container_name` must be called before the `github-stub` test, and `read_log` after it,
+        or the excluded container is read anyway."""
+        text = self.EXIT.read_text()
+        for block in text.split("for cid in ")[1:]:
+            head = block[:600]
+            if "container_name" not in head:
+                continue
+            self.assertLess(head.index("container_name"), head.index("github-stub"),
+                            "a scan site reads before it knows what it is reading")
+            self.assertLess(head.index("github-stub"), head.index("read_log"),
+                            "a scan site reads the log of a container it then discards")
 
     def test_no_site_reads_logs_without_checking_the_exit_code(self) -> None:
         """The defect in plain form: `docker logs` straight into the scanned texts."""

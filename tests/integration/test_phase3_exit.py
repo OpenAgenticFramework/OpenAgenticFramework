@@ -92,7 +92,7 @@ sys.path[:0] = [str(HERE), str(ROOT / "tests" / "exit")]
 
 # Helpers only (no test_* names), so pytest collects nothing of the phase 4 suite here.
 from check_no_secret import planted_control, scan  # noqa: E402
-from scan_population import Gone, container_ids, read_log  # noqa: E402
+from scan_population import Gone, container_ids, container_name, owned_ids, read_log  # noqa: E402
 from test_phase4_workflows import READY_BOUND_S, TERMINAL, Platform, _explain, _steps, _wait  # noqa: E402
 from assistant_undo import NotRun, undo_an_assistant_change  # noqa: E402
 from exactly_once import TOOL as TOOL_ONCE  # noqa: E402
@@ -461,13 +461,12 @@ def _tool_run(platform: Platform, shared: dict, *, approval_off: bool,
     unread: list[str] = []
     for cid in ids:
         try:
-            name, log = read_log(p.docker, cid)
+            name = container_name(p.docker, cid)
+            if "github-stub" in name:
+                continue  # the forge itself holds the token: it is the upstream
+            texts[f"logs {name}"] = read_log(p.docker, cid)
         except Gone:
             unread.append(cid)          # never a clean empty text: see scan_population.read_log
-            continue
-        if "github-stub" in name:
-            continue  # the forge itself holds the token: it is the upstream
-        texts[f"logs {name}"] = log
     assert not unread, (f"{len(unread)} container(s) were listed and then removed before the scan "
                         f"read them, so this run cannot say the token is absent from them: {unread}")
     status, audit = p.api("GET", "/v1/audit?limit=200")
@@ -475,8 +474,10 @@ def _tool_run(platform: Platform, shared: dict, *, approval_off: bool,
         texts["audit"] = json.dumps(audit)
     hits = scan(texts, [GITHUB_TOKEN])
     assert hits == {}, f"the planted token was found: {hits}"
+    boxes = len(owned_ids(p.docker, p.project))
     print(f"phase3: run {run_id} ({'approval off' if approval_off else 'approved ' + action['id']}) opened its pull request; "
-          f"token in none of {len(texts)} texts ({len(ids)} containers)", flush=True)
+          f"token in none of {len(texts)} texts ({len(ids)} containers, {boxes} of them the runner's). "
+          f"A box swept before this ran is in neither count and is not scanned: #250", flush=True)
     return run_id, action
 
 
@@ -918,13 +919,12 @@ def platform_texts(p: Platform, run_id: str, run: dict, evs: list[dict]) -> dict
     unread: list[str] = []
     for cid in container_ids(p.docker, p.project):
         try:
-            name, log = read_log(p.docker, cid)
+            name = container_name(p.docker, cid)
+            if "github-stub" in name:
+                continue  # the upstream holds the secret by design
+            texts[f"logs {name}"] = read_log(p.docker, cid)
         except Gone:
             unread.append(cid)          # never a clean empty text: see scan_population.read_log
-            continue
-        if "github-stub" in name:
-            continue  # the upstream holds the secret by design
-        texts[f"logs {name}"] = log
     assert not unread, (f"{len(unread)} container(s) were listed and then removed before the scan "
                         f"read them, so this run cannot say the token is absent from them: {unread}")
     status, audit = p.api("GET", "/v1/audit?limit=200")
