@@ -79,7 +79,7 @@ No other M9 table admits `job`; a run's own work uses its `run` credential.
 | `event_epoch` | One row, one integer: the failover epoch, bumped by the promotion procedure before the new primary accepts writers (ADR 0015 rule 8). Not a tenant table: no `tenant_id`, readable by the application roles, writable only by the promotion procedure |
 | `steps` | One row per step execution: run, node id (workflows) or engine step, item index, attempt, status, timing, tokens, retries, error; input and output (null when summary-only) or a file reference. Phase 4 adds `port` (the output port a platform node chose, nullable) and `skip_reason` (nullable; the four reasons of `run.step.skipped`) (P4S-16) |
 | `run_inputs` | Long-lived runs' input queue: run, sequence number, payload (null after handling when summary-only), received, handled (6.6) |
-| `waits` | What a waiting run waits for: kind (`pending_action`, `timer`, `child`, `event`, `input`), wake time, target id, resolved |
+| `waits` | What a waiting run waits for: kind (`pending_action`, `timer`, `child`, `event`, `input`, `runner`), wake time, target id, resolved. A `runner` wait (glue#42) has no wake time: it ends when a remote runner takes the job, not at a time anybody can name |
 | `operation_ledger` | One row per write/act call: idempotency key (unique per tenant, derived from run, step, item), tool pin `(package, version, tool schema version)`, intent (its `args_digest` included, kept when summary-only; amended 2026-11-18, oaf-kernel#176), state (`intended`, `succeeded`, `failed`, `outcome_unknown`, `reconciled`), result (null when summary-only), **fencing generation of every write** (ADR 0013 condition (c)), times |
 | `pending_actions` | id, kind (`tool_approval`, `workflow_approval`, `form`, `assistant_change`, `unknown_outcome`), run and step (nullable for `assistant_change`), **creator** (`created_by_kind`: `run` or `session`/`api_key`/`delegation`; `created_by_subject`: the person or key, null for a run creator; **`created_by_user`**: the person behind a person creator's credential, from M01 A170, null for a run creator and wherever A170 answers null, amended 2026-11-17, oaf-orchestrator#61; `created_by_run`), ledger key (for `tool_approval` and `unknown_outcome`), **`confirms`** (for `assistant_change`: the one call it allows — `operation_id`, target kind and id, **the draft `revision` and its `content_hash`**, ruling R26) and `used_at`, **`change_diff`** (for `assistant_change`: the diff rendered by the target's module at that revision, R26), subject and description, form schema, deadline, deadline outcome (`reject`, `approve`, `fail_run`; **never `approve` for a run-created action**, R25), status (`open`, `approved`, `rejected`, `expired`, `cancelled`), answering actor and its credential kind (`answered_by_kind`: `session`, `api_key`, `delegation`, `approval_link`, `deadline`, or `setting` — an assistant run's `assistant_change` answered by the workspace's *act without asking* setting, actor the admin who turned it on; amended 2026-11-27, OpenAgenticFramework#572; or by a build conversation's waiver, actor the conversation's user; amended 2026-11-27, OpenAgenticFramework#591), comment, form values, answered time |
 | `run_settings` | Per tenant: retention days (default 30, 6.10); `item_reference_threshold_mb` (default 10, 1..100, phase 4; P4S-17) |
@@ -1383,7 +1383,7 @@ omitted and errors carry no data (6.10).
 |---|---|
 | `run.run.queued` | `run_id`, `definition`, `trigger`, `parent_run_id`, `test` |
 | `run.run.starting` | `run_id`, `attempt`, `fencing` |
-| `run.run.started` | `run_id`, `box_id` |
+| `run.run.started` | `run_id`, `box_id`, `runner_id?` (the remote runner the box is on; absent for a local box, glue#42) |
 | `run.run.generation_assigned` (amended 2026-12-09, OpenAgenticFramework#33 and #34) | `run_id`, `release_generation`, `reason` (`created`, or `first_claim` / `upgrade` for a run from before #34), `source` (`frozen` or `current`) |
 | `run.run.waiting` | `run_id`, `wait_kind`, `pending_action_id?`, `wake_at?` |
 | `run.run.resumed` | `run_id`, `wait_kind`, `box_id` |
@@ -1414,7 +1414,7 @@ omitted and errors carry no data (6.10).
 | `run.child.resolved` | `run_id`, `child_run_id`, `outcome` |
 | `run.child_result.ignored` | `run_id`, `child_run_id` (arrived after the parent moved on, 6.6) |
 | `run.pending_action.created` / `run.pending_action.approved` / `run.pending_action.rejected` / `run.pending_action.expired` / `run.pending_action.cancelled` | `pending_action_id`, `kind`, `run_id?`, `by?`, `approval?` and `enabled_by?` (`.approved` by the act-without-asking setting or a build conversation's waiver only: `act_without_asking`, `first_build` or `build_without_asking`; amended 2026-11-27, OpenAgenticFramework#572 and OpenAgenticFramework#591) (a pending action with no run is written to M9's `outbox`, ruling R10) |
-| `run.box.lost` | `run_id`, `box_id`, `reason` |
+| `run.box.lost` | `run_id`, `box_id`, `reason` (`backend_gone`, `lease_expired`, `runner_offline` — the last when a remote runner stopped answering and its leases expired, glue#42) |
 
 **Box-reportable types** (accepted on `appendRunEvents` from the run's own credential; anything else is
 `run.event_type_invalid`): `run.engine.started`, `run.log.appended`, `run.output.produced`,
@@ -2000,7 +2000,7 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
   (untrusted marking from every outside tool call); fix round 3: C70 (the webhook lookup, `get_triggered_run`); fix round 4: C71; phase 3 start: C84
   (`definition.version` omittable for an agent, P3S-17), C86 (the kernel's `DefinitionVersionRef`, which
   `DefinitionRef`'s conversion helpers take, P3S-20); phase 6: C91 (`runs.git_binding`, resolved at start
-  and inherited by a child; G4). Phase 4 start (glue#81): C94 (the frontier), C95 (the item-reference threshold,
+  and inherited by a child; G4); remote runners: C107 (a run waiting for a runner, with M10). Phase 4 start (glue#81): C94 (the frontier), C95 (the item-reference threshold,
   `FileRef`, `ItemsRef`, `StepAssignment`, `StepResult`), C96 (`sendRunInput` with `event_key`), C97 (code-node
   limits), C98 (approval recipients and grouping).
 
@@ -3476,3 +3476,35 @@ connection that is, so its reader could check only that the routes agreed with e
    from that `oaf-box`. No other service reads a `StepAssignment`.
 7. **Section 7**: `test_workflow_step_carries_its_nodes_pin_and_only_its_connections_routes` also asserts
    the `connection_id` of each step.
+
+## Remote-runner amendments (2027-01-01, glue#42)
+
+Written by [glue#42](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/42): the
+three remote-runner items *Phase 6 amendments (2026-11-13, P6)* above left owed. README entry C107;
+M10 carries the other half (*Remote-runner amendments* there). No definer and no new error code.
+
+1. **`waiting_for_runner`** (sections 1, 2 and 4). A run whose remote job no live runner matches goes
+   to `waiting`, with `status_reason` `waiting_for_runner` and a `waits` row of kind **`runner`**. It is
+   a wait, not a failure and not a queue fault, and it is the one wait kind with **no wake time**: it
+   ends when a runner polls and takes the job, which is not a moment M9 can name in advance. M9 writes
+   `run.run.waiting{wait_kind: runner}` as it does for every other kind, and `run.run.resumed` when the
+   job is taken.
+
+   **The run's own `max_run_time` is the only thing that ends the wait.** There is deliberately no
+   separate "no runner" timeout: a default nobody set would cancel the overnight runs a self-hosted
+   runner exists to serve, and a run that cannot wait says so with the limit it already has.
+
+   **A waiting run holds no box and no credential**, as every unclaimed run does, so nothing is revoked
+   and nothing is swept while it waits. `generations_in_use` counts it, as it counts any run that is
+   queued, running, waiting or paused: its next claim will read its pinned generation.
+
+2. **`runner_id?` on `run.run.started`** (section 4). Present when the box is on a remote runner, absent
+   for a local one. Events carry the run id already (6.10), so one trace covers several machines; this
+   field is what says **which** machine, which is the first question asked of a run that behaved
+   differently on one runner than on another.
+
+3. **`runner_offline` on `run.box.lost`** (section 4). The reason M9 records when a remote runner stopped
+   answering and its leases expired (ADR 0017 point 8), beside the reasons a local backend gives. The
+   run returns to `waiting_for_runner` for the next poll, and whether it is resumed or failed is decided
+   by the **run's** attempt count under ADR 0013's lease rules — not the job's. A job that has bounced
+   between two offline runners has not spent an attempt the run itself did not spend.

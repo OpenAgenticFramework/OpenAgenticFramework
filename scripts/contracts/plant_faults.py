@@ -6,11 +6,16 @@ Usage: python3 -I plant_faults.py [contracts-dir [walkthrough.md]]
        (defaults: docs/architecture/contracts, and the walkthrough beside it at ../overview/README.md).
 A fault counts as caught only when the check it targets reports it (`FAIL [<check>]`) and the exit
 code is non-zero. Exits non-zero unless every fault is caught. A fault whose file is `@walkthrough`
-is planted in a copy of the walkthrough instead of in the contracts directory."""
+is planted in a copy of the walkthrough instead of in the contracts directory.
+A fault is `(file, old, new)` and replaces the first occurrence, or `(file, old, new, ALL)` and
+replaces every one. Use ALL where the check reads "is this name anywhere in the contract": removing
+one of several occurrences leaves the check satisfied by the rest, so the fault is planted and the
+run still passes -- which reads exactly like a check that works."""
 import sys, shutil, pathlib, subprocess, tempfile
 src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "docs/architecture/contracts"); sp = pathlib.Path(tempfile.mkdtemp(prefix="oaf-plant-"))
 WALK = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else src.parent.parent / "overview" / "README.md"
 WALKTHROUGH = "@walkthrough"
+ALL = -1               # replace every occurrence, not the first
 CHECK = str(pathlib.Path(__file__).resolve().parent / "check_contracts.py")
 missed = []
 # The check each planted fault must trip (the tag in its FAIL line).
@@ -44,7 +49,11 @@ faults = {
  "definers-owner-r5": ("README.md", "| 105 | `oaf.revoke_firing_credentials(uuid)` (owned by M1's minting role; executable only by A100's owner;", "| 105 | `oaf.revoke_firing_credentials(uuid)` (pinned;"),
  "amend-r5": ("M11-triggers.md", "A105 (`oaf.revoke_firing_credentials(uuid)`", "A999 (`oaf.revoke_firing_credentials(uuid)`"),
  "owner-def-m01": ("M01-identity.md", "| **proposed (fix round 5; listed here in Task 12):** `oaf.revoke_firing_credentials(uuid)` |", "| **proposed (fix round 5; listed here in Task 12):** the firing-credential revoker |"),
- "owner-def-module": ("M10-runner.md", "Assignment (definer `oaf.assign_remote_job(uuid)`, README A38,", "Assignment (definer, README A38,"),
+ # Check 7 asks whether the owner's contract names the function ANYWHERE outside its Amendments
+ # note, so this fault has to take every occurrence. M10 named it once until glue#42 gave
+ # `oaf_runner_gateway` its `EXECUTE` grant and A183 its call, and a one-occurrence fault then
+ # planted cleanly and was not caught.
+ "owner-def-module": ("M10-runner.md", "`oaf.assign_remote_job(uuid)`", "the remote-job assignment definer", ALL),
  "owner-def-m09": ("M09-orchestrator.md", "| `oaf.queue_depth()` | platform health", "| `queue depth` | platform health"),
  "mref-r5": ("M18-files.md", "| `M03.create_file_key`, `M03.unwrap_file_key`", "| `M03.create_file_key_r5`, `M03.unwrap_file_key`"),
  # The walkthrough's sequence diagrams (Task 43): a name no contract has, and an arrow that names nothing.
@@ -142,7 +151,9 @@ if not (src / "README.md").exists():
     sys.exit(f"no contracts directory at {src}")
 if not WALK.is_file():
     sys.exit(f"no walkthrough at {WALK}")
-for name, (f, old, new) in faults.items():
+for name, fault in faults.items():
+    f, old, new = fault[:3]
+    times = fault[3] if len(fault) > 3 else 1
     d = sp / f"plant-{name}"
     if d.exists(): shutil.rmtree(d)
     shutil.copytree(src, d)
@@ -151,7 +162,7 @@ for name, (f, old, new) in faults.items():
     p = w if f == WALKTHROUGH else d / f
     s = p.read_text()
     assert s.count(old) >= 1, (name, "anchor missing")
-    p.write_text(s.replace(old, new, 1))
+    p.write_text(s.replace(old, new) if times == ALL else s.replace(old, new, times))
     r = subprocess.run([sys.executable, "-I", CHECK, str(d), str(w)], capture_output=True, text=True)
     fl = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]
     print(f"{name:20} exit={r.returncode} {fl[:2]}")
