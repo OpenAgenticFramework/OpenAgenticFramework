@@ -5,7 +5,11 @@
 Usage: python3 -I plant_faults.py [contracts-dir [walkthrough.md]]
        (defaults: docs/architecture/contracts, and the walkthrough beside it at ../overview/README.md).
 A fault counts as caught only when the check it targets reports it (`FAIL [<check>]`) and the exit
-code is non-zero. Exits non-zero unless every fault is caught. A fault whose file is `@walkthrough`
+code is non-zero. An `EXPECT` entry may be `"<tag>"`, or `("<tag>", "<substring>")` to require that
+the reported line also contains that substring. The pair form is for a fault that a check could
+report for more than one reason: a planted fault caught by the wrong rule is a negative control that
+passes while the thing it guards is broken, which reads exactly like a working check. The three
+`kind` faults use it, because every one of them could also trip that check's floors. Exits non-zero unless every fault is caught. A fault whose file is `@walkthrough`
 is planted in a copy of the walkthrough instead of in the contracts directory.
 A fault is `(file, old, new)` and replaces the first occurrence, or `(file, old, new, ALL)` and
 replaces every one. Use ALL where the check reads "is this name anywhere in the contract": removing
@@ -34,7 +38,27 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           "secondary-write": "secondary", "secondary-unknown-op": "secondary",
           "secondary-heading-moved": "secondary", "secondary-no-rule": "secondary",
           "secondary-not-on-behalf-of": "secondary", "secondary-unbound": "secondary",
-          "secondary-m15-not-a-tool": "secondary"}
+          "secondary-m15-not-a-tool": "secondary",
+          # Pinned to the rule each one is about, not just to the tag: making M12's kind cell
+          # mixed also drops the full count to the floor, so "FAIL [kind]" alone would not say
+          # which rule fired.
+          "kind-full-and-draft": ("kind", "full and draft at once is not a kind"),
+          "kind-draft-heading": ("kind", "this heading is marked draft or provisional"),
+          "kind-provisional-name": ("kind", "names something provisional"),
+          "kind-no-declaration": ("kind", "declare no Status, Kind or Owning phase row at all"),
+          "kind-duplicate-row": ("kind", "twice"),
+          # The label line and the signature match, both added in review round 2 because the
+          # control set walked past the real thing they are for: "Phase 5 (draft):" sat in M12's
+          # body through this whole issue, and M01 and the README declared one definer with two
+          # signatures while check 7 reported no problem.
+          "kind-draft-label": ("kind", "this label marks a part of the body draft or provisional"),
+          "owner-def-signature": ("owner_def", "one definer, more than one signature"),
+          # The exception mechanism itself. An exception excuses one pair, not a name, and it has
+          # to fall over when it stops applying; both are easy to build the other way round and
+          # neither failure would show up anywhere.
+          "sig-exception-is-not-a-bypass": ("owner_def", "and not the set SIG_UNRESOLVED excuses"),
+          "sig-exception-went-stale": ("owner_def", "no longer happens"),
+          "owner-def-index-signature": ("owner_def", "one definer, more than one signature")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
  "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),
@@ -44,7 +68,9 @@ faults = {
  "amend": ("M10-runner.md", "C66 (embedded IPv4", "C67 (embedded IPv4"),
  "amend-uncited": ("M10-runner.md", "C66 (embedded IPv4", "C42 (embedded IPv4"),
  "definers": ("M09-orchestrator.md", "| `oaf.enqueue_job()` |", "| `oaf.enqueue_job()`, `oaf.made_up_definer(uuid)` |"),
- "definers-owner": ("README.md", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (owned by M1's minting role; executable only by the owners of A39 and A80, pinned;", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (pinned;"),
+ # Anchor updated 2027-01-01 (glue#57): A95's execute list gained A18's owner, so the old anchor
+ # stopped matching. The fault is the same one, stripping the owner and execute clause.
+ "definers-owner": ("README.md", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (owned by M1's minting role; executable only by the owners of A39, A80 and A190, pinned", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (pinned"),
  "amend-r3": ("M11-triggers.md", "A95 and A97", "A95 and A100"),
  "definers-owner-r5": ("README.md", "| 105 | `oaf.revoke_firing_credentials(uuid)` (owned by M1's minting role; executable only by A100's owner;", "| 105 | `oaf.revoke_firing_credentials(uuid)` (pinned;"),
  "amend-r5": ("M11-triggers.md", "A105 (`oaf.revoke_firing_credentials(uuid)`", "A999 (`oaf.revoke_firing_credentials(uuid)`"),
@@ -145,6 +171,53 @@ faults = {
  "secondary-m15-not-a-tool": ("M15-meta-assistant.md",
      "| `getWorkflow` | `workflow.read` | `run_workflows` |",
      "| `listWorkflows` | `workflow.read` | `run_workflows` |"),
+ # Contract kinds (glue#57): a contract the module map calls full that still says draft or
+ # provisional. M12 said both from phase 0 to phase 5 and every other check passed it the whole
+ # time, because they read names and none of them asks whether the text behind a name was written.
+ # The kind cell claims two kinds at once, which is what M12's said.
+ "kind-full-and-draft": ("README.md",
+     "| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md) | `oaf-api`, `oaf-sdk-python`, `oaf-sdk-typescript` | 1 (gateway); 5 (the rest) | full",
+     "| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md) | `oaf-api`, `oaf-sdk-python`, `oaf-sdk-typescript` | 1 (gateway); 5 (the rest) | full for phase 1; **draft** for phase 5 --"),
+ # The map says full and one section of the contract is still marked draft: the shape that survives
+ # a kind cell somebody remembered to update.
+ "kind-draft-heading": ("M12-outside-doors.md",
+     "### 2b. Outbound webhooks and the MCP server (phase 5)",
+     "### 2b. Outbound webhooks and the MCP server (phase 5, draft)"),
+ # A full contract that declares nothing at all. Rejecting only a header row that says the wrong
+ # thing would make deleting the row the cheapest way to pass.
+ "kind-no-declaration": ("M12-outside-doors.md",
+     ("| **Status** | Full", "| **Owning phase** |"),
+     ("| Status-was | Full", "| Owning-phase-was |")),
+ # A duplicated module-map row. On a row count this inflates the total and hides a module that went
+ # missing; the floor passes and the check reports nothing.
+ "kind-duplicate-row": ("README.md",
+     "| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md)",
+     "| M11 Triggers | [M11-triggers.md](M11-triggers.md) | `oaf-triggers` | 2 | full |\n| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md)"),
+ # A part of a full contract's body declared draft by a label: not a header row, not a heading, and
+ # the exact line that survived this issue until round 2 found it.
+ "kind-draft-label": ("M12-outside-doors.md", "\nPhase 5:\n", "\nPhase 5 (draft):\n"),
+ # One definer, two signatures, in the two places that both declare it. Check 7 read this as a row
+ # that exists and reported nothing.
+ "owner-def-signature": ("M01-identity.md",
+     "`oaf.finish_delivery_job(uuid, integer, text)`", "`oaf.finish_delivery_job(uuid, boolean)`", ALL),
+ # A DIFFERENT disagreement on an excused name. A set of names would switch the check off for that
+ # function for good and this would pass; an excused pair leaves every other pair failing.
+ "sig-exception-is-not-a-bypass": ("M01-identity.md",
+     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text)`", ALL),
+ # An exception that no longer applies, because the two sides have come to agree. Nothing would
+ # report it and the entry would sit there excusing whatever disagreed next.
+ "sig-exception-went-stale": ("M01-identity.md",
+     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text, uuid)`", ALL),
+ # A signature that disagrees only in the dependency index: list A and M01 agree, so comparing
+ # those two says nothing about it.
+ "owner-def-index-signature": ("README.md",
+     "definers `oaf.enqueue_webhook_delivery(uuid, text, text)`",
+     "definers `oaf.enqueue_webhook_delivery(uuid, text)`"),
+ # An operation name nobody settled, in a contract that calls itself full. The names in M12's OAuth
+ # table were "provisional" for five phases and a reader had no way to know which were safe to use.
+ "kind-provisional-name": ("M12-outside-doors.md",
+     "| `POST /v1/oauth/revocation` | `revokeOAuthToken` | RFC 7009 | unchanged |",
+     "| `POST /v1/oauth/revocation` | `revokeOAuthToken` (name provisional) | RFC 7009 | unchanged |"),
 }
 assert set(EXPECT) == set(faults), "every planted fault needs its expected check"
 if not (src / "README.md").exists():
@@ -161,12 +234,21 @@ for name, fault in faults.items():
     w.write_text(WALK.read_text())
     p = w if f == WALKTHROUGH else d / f
     s = p.read_text()
-    assert s.count(old) >= 1, (name, "anchor missing")
-    p.write_text(s.replace(old, new) if times == ALL else s.replace(old, new, times))
+    # `old` and `new` may be tuples of the same length: one fault, several edits, for a hole that
+    # only opens when more than one line goes. A full contract declares its kind in up to three
+    # header rows, so deleting one proves nothing.
+    pairs = list(zip(old, new)) if isinstance(old, tuple) else [(old, new)]
+    for o, n in pairs:
+        assert s.count(o) >= 1, (name, "anchor missing", o[:60])
+        s = s.replace(o, n) if times == ALL else s.replace(o, n, times)
+    p.write_text(s)
     r = subprocess.run([sys.executable, "-I", CHECK, str(d), str(w)], capture_output=True, text=True)
     fl = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]
     print(f"{name:20} exit={r.returncode} {fl[:2]}")
-    if r.returncode == 0 or not any(l.startswith(f"FAIL [{EXPECT[name]}]") for l in fl):
+    want = EXPECT[name]
+    tag, want_text = want if isinstance(want, tuple) else (want, "")
+    hit = [l for l in fl if l.startswith(f"FAIL [{tag}]") and want_text in l]
+    if r.returncode == 0 or not hit:
         missed.append(name)
     shutil.rmtree(d); w.unlink()
 shutil.rmtree(sp)

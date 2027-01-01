@@ -6,9 +6,9 @@ can run them (Ruling (2026-10-29) L62; the walkthrough check is P1-43).
 
 | Script | What it does |
 |---|---|
-| `check_contracts.py` | Nine checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 13-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; and (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
+| `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 14-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional, every full contract declares its kind at all, and no label line in a full contract's body marks a part of it draft. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
 | `check_user_help.py` | The user help (P3-16): every page of `docs/user` in `en` and `es` with its "what you can do here" and limits sections; every relative link and heading anchor in `docs/user` and `docs/help` resolves; the platform's internal word for a workspace never appears; and every help topic has its `docs/help/<topic>.md` linking its pages in both languages. With `--ui <oaf-ui checkout>` it also reads `src/shell/help.ts` and `src/shell/nav.ts`: the screens' help links still point at `docs/help`, and every navigation id and literal `helpUrl("...")` topic is covered or listed as deferred. Its negative controls are in `tests/test_user_help_check.py`. |
-| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (22), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
+| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (45), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
 
 Run them from the repository root (`check_user_help.py` covers the user help, P3-16):
 
@@ -18,7 +18,7 @@ python3 -I scripts/contracts/plant_faults.py docs/architecture/contracts
 python3 -I scripts/contracts/check_user_help.py [--ui ../oaf-ui]
 ```
 
-Expected on this branch: every count line ends in `0` problems, and `planted faults: 28 of 28 caught`.
+Expected on this branch: every count line ends in `0` problems, and `planted faults: 45 of 45 caught`.
 
 **The walkthrough check** (check 8) reads `docs/overview/README.md`, which is not inside the contracts
 directory: the path is the second argument, and defaults to `<contracts-dir>/../../overview/README.md`.
@@ -65,5 +65,69 @@ backticked, a second table under either table's header, or a second mapping tabl
 each would otherwise hide a row from every other assertion. And the status beside each mapped code
 must be the one section 5 gives that code.
 
+**The contract-kind check** (check 11, glue#57) reads the module map's Kind column, and for every
+module it calls **full** also that contract's own `Status`, `Kind` and `Owning phase` header rows, its
+headings, and any parenthesis naming something provisional. A kind cell that says full *and* draft
+fails on its own: there is no such kind, and M12 carried "full for phase 1, draft for phase 5" from
+phase 0 to phase 5 while every other check passed the file, because the others read names and none of
+them asks whether the text behind a name was ever written.
+
+**Check 7 compares signatures wherever they are written** (glue#57). Three review rounds found the
+same defect three times — list A against M01's table, then list A against the dependency index,
+then M01's own first declaration against a later one — and the first two were patched as separate
+pairwise comparisons. They are one rule, and it is now written once: a definer has one signature,
+and every place that spells it out must spell out the same one. That covers the places nobody has
+thought of, which is what the pairwise versions kept failing to do.
+
+Two things make it usable. Only **type** signatures count, because the contracts also write call
+sites like `delete_buyer_tenant(buyer_id)`: measured over the corpus, comparing those too reports 42
+names instead of 3, every one of them prose. And overloads are read **per line**, so
+`mint_api_key(text)` and `mint_api_key(text, timestamptz)` named together wherever either appears is
+one consistent claim rather than a disagreement.
+
+It found three disagreements older than this issue — `oaf.mint_restore_session`,
+`oaf.check_setup_token` and `m03_vault.create_file_key_for_link` — each needing its module's owner
+to say which side is right.
+
+**`SIG_UNRESOLVED` excuses a set of signatures, never a name**, and that distinction is the whole
+value of it. A set of names would switch signature checking off for those functions permanently, so
+the next and unrelated disagreement on one would pass in silence: an exception written to keep a
+question visible would be the thing hiding it. Each entry names the exact set it excuses, any other
+set on that name still fails, the outstanding entries print in the check's count line on every run,
+and an entry whose disagreement has gone away fails as stale so it cannot sit there excusing the
+next one. Three planted faults cover those properties.
+
+**What this rule does not cover**, because it was asked and is worth recording: the same family of
+defect also appears in *enumerated sets*, such as A92's list of admitted event-job consumers, which
+M01's table and list A both describe. There is no cheap general form for that one. Measured, exactly
+**two** rows in the corpus have either side naming a module token and only **one** has both sides
+enumerating, so a comparison rule would check a population of one and report the other as a
+disagreement because one side enumerates and the other says "a fixed set, which gains `m12`". The
+convention it would need — every such row enumerating in full — is a writing rule imposed on two
+hundred rows to catch one. Fixed by hand, and named here so the next one is not patched silently.
+
+Four things check 11 does that are easy to leave out, and each is a hole a review found in the first
+draft of it. It rejects a full contract that declares **no** Status, Kind or Owning phase row at all,
+not only one that declares the wrong thing: a rule that fires on a bad row and not a missing one
+makes deleting the row the cheapest way to pass. Its floors count **distinct** modules, because on a
+row count a duplicated row hides a module that went missing. And the three faults that test it name
+the message they expect, not just the `kind` tag, because every one of them could also trip a floor,
+and a planted fault caught by the wrong rule is a control that passes while the thing it guards is
+broken.
+
+It reads declarations and headings and **never prose**, which is the whole design of it. "Draft" is a
+domain word in this repo — an agent's draft, a workflow's draft — and a word scan over M06, M08 and
+M15 would report dozens of them. A check that cannot be trusted on those files is a check somebody
+turns off.
+
 When a contract edit moves an anchor a planted fault relies on, `plant_faults.py` stops with
-`anchor missing`: update the anchor in its `faults` table rather than deleting the fault.
+`anchor missing`: update the anchor in its `faults` table rather than deleting the fault. When a
+contract starts naming something in more places than it used to, widen the fault to `ALL` instead:
+a fault that is planted and not caught reads exactly like a check that works (the
+`owner-def-module` fault, glue#42).
+
+An `EXPECT` entry may be `"<tag>"` or `("<tag>", "<substring>")`; the pair form requires the reported
+line to contain that substring, for a fault the target check could report for more than one reason.
+A fault's `old` and `new` may also be equal-length tuples, for a hole that only opens when more than
+one line goes: `kind-no-declaration` has to remove two header rows, because removing one leaves the
+other declaring the kind.

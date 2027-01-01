@@ -1416,6 +1416,18 @@ omitted and errors carry no data (6.10).
 | `run.pending_action.created` / `run.pending_action.approved` / `run.pending_action.rejected` / `run.pending_action.expired` / `run.pending_action.cancelled` | `pending_action_id`, `kind`, `run_id?`, `by?`, `approval?` and `enabled_by?` (`.approved` by the act-without-asking setting or a build conversation's waiver only: `act_without_asking`, `first_build` or `build_without_asking`; amended 2026-11-27, OpenAgenticFramework#572 and OpenAgenticFramework#591) (a pending action with no run is written to M9's `outbox`, ruling R10) |
 | `run.box.lost` | `run_id`, `box_id`, `reason` (`backend_gone`, `lease_expired`, `runner_offline` — the last when a remote runner stopped answering and its leases expired, glue#42) |
 
+**The two readers are not the same reader** (2027-01-01, glue#57). The SSE stream serves a credential
+the gateway has already resolved, inside the platform, and passes the payload through. An outbound
+webhook leaves the platform for an address a tenant typed, and its consumer loop holds no credential
+at all: it reads through `m09_orchestrator.read_run_events(bigint, int)`, which answers event ids,
+types and the allowlisted id fields and **never a payload body** (README *Event consumers: which
+credential*, step 1). So M12 can say what a delivery's body is without asking anything of this
+module: the reader it is allowed to use cannot return a run's output, its log lines or its tool
+calls, whether or not the run is summary-only. A subscriber is told which run finished and fetches
+the rest with its own credential (M12 section 2b *Outbound webhooks*). Three event types go out this
+way — `run.run.succeeded`, `run.run.failed`, `run.pending_action.created` — and adding a fourth is a
+change to M12's subscribable set, not to this one.
+
 **Box-reportable types** (accepted on `appendRunEvents` from the run's own credential; anything else is
 `run.event_type_invalid`): `run.engine.started`, `run.log.appended`, `run.output.produced`,
 `run.engine.finished`, `run.engine.failed`, `run.llm_call.started` (amended 2026-11-18, oaf-kernel#176), `run.llm_call.completed`, `run.tool_call.started`,
@@ -2000,7 +2012,9 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
   (untrusted marking from every outside tool call); fix round 3: C70 (the webhook lookup, `get_triggered_run`); fix round 4: C71; phase 3 start: C84
   (`definition.version` omittable for an agent, P3S-17), C86 (the kernel's `DefinitionVersionRef`, which
   `DefinitionRef`'s conversion helpers take, P3S-20); phase 6: C91 (`runs.git_binding`, resolved at start
-  and inherited by a child; G4); remote runners: C107 (a run waiting for a runner, with M10). Phase 4 start (glue#81): C94 (the frontier), C95 (the item-reference threshold,
+  and inherited by a child; G4); remote runners: C107 (a run waiting for a runner, with M10); phase 5
+  start: C108 (outbound webhooks in full: three of this module's run events are deliverable, read
+  through `read_run_events`, ids only). Phase 4 start (glue#81): C94 (the frontier), C95 (the item-reference threshold,
   `FileRef`, `ItemsRef`, `StepAssignment`, `StepResult`), C96 (`sendRunInput` with `event_key`), C97 (code-node
   limits), C98 (approval recipients and grouping).
 

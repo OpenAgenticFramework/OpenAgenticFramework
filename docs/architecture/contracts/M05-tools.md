@@ -443,6 +443,18 @@ signatures for `PackageMount.certificate_objects` (amended 2026-11-18, oaf-box#2
 | POST `/v1/mcp-servers/{mcp_server_id}/refresh` | `refreshMcpServer` | — | `McpSnapshot` (new tool schema versions; pinned versions unchanged) | `mcp_server.not_found`, `mcp_server.unreachable`, `mcp_server.invalid_tools` | session, api_key |
 | DELETE `/v1/mcp-servers/{mcp_server_id}` | `deleteMcpServer` | — | 204 | `mcp_server.not_found` | session, api_key |
 
+**Two MCP sides, two namespaces** (2027-01-01, glue#57). This section is about MCP servers the
+platform **imports from**: somebody else's server, reached outbound, its tools snapshotted into tool
+versions. The platform's own MCP server — the one an outside agent drives the platform through — is
+M12's (M12 section 2b *The MCP server*). They share a protocol and nothing else: different direction,
+different tables, different operations. Their error codes are deliberately in **different
+namespaces**, `mcp_server.*` here and `mcp.*` in M12, because the kernel's catalogue is one flat
+namespace and a shared prefix is how two contracts end up owning one message (the collision
+[glue#280](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/280) records for
+`webhook.not_found`). M12's server exposes four of this module's public operations as tools —
+`listTools`, `getTool`, `listConnections`, `listConnectionKinds` — with the caller's own permissions
+through `M01.authorize`; this module adds nothing for it and keeps no list of who may see what.
+
 **Where the MCP server is contacted (decided; was OQ 3; ruling R18).** Registration and refresh fetch
 `tools/list` **platform side through `M10.proxy_fetch`**, never with a direct socket from `oaf-api`: the
 proxy resolves the URL's host, refuses private, loopback, link-local, cloud-metadata and
@@ -856,7 +868,8 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
   `ActionSpec`s and operator-only extension install, P3S-3), C79 (`imap_smtp` injection-only, P3S-4),
   C80 (an imported MCP tool's effect and `read_tools`, P3S-5); phase 6: C87 (the `github_app`
   connection kind, mintable and repository-scoped, G1 and G4); C102 (the MCP route's method set and
-  `tools/call` tool-name rule, oaf-runner#86); C103 (the broker's OAuth 401 rule:
+  `tools/call` tool-name rule, oaf-runner#86); phase 5 start: C109 (M12's own MCP server, whose tool
+  set includes four of this module's read operations, and the two MCP namespaces); C103 (the broker's OAuth 401 rule:
   `report_connection_needs_attention`, `request_token_refresh` and `RouteSpec.auth`, oaf-runner#5); C104 (the `mail` route kind and `imap_smtp` brokered,
   superseding C79, OpenAgenticFramework#382).
 
@@ -2174,3 +2187,22 @@ connection alone and let dead ones pile up. oaf-api#129 built the answer, and se
 8. **What must be added.** `oaf-api`: the field, the two reads, the filter and the section 7 names with
    0 skipped — built by oaf-api#129, which this amendment records. `oaf-ui`: the uses and the hidden
    count on the connection's page, and the delete confirmation that reads them.
+
+## Phase 5 start amendments (2027-01-01, glue#57)
+
+Written by [glue#57](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/57), which
+writes M12's phase 5 sections. README entry C109. No operation, definer or error code changes here.
+
+1. **Two MCP sides, two namespaces** (section 3 *MCP servers*). This module imports from somebody
+   else's MCP server, outbound; M12 serves one, inbound. They share a protocol and nothing else, and
+   their error codes stay in separate namespaces, `mcp_server.*` here and `mcp.*` in M12, because the
+   kernel's catalogue is one flat namespace and a shared prefix is how two contracts come to own one
+   message. That is the defect
+   [glue#280](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/280) records for
+   `webhook.not_found`, and it is cheaper to say the rule here than to discover it a second time.
+
+2. **Four of this module's read operations are MCP tools** (C109). `listTools`, `getTool`,
+   `listConnections` and `listConnectionKinds` are in M12's tool set, each mapping to the one public
+   operation of that name and running with the caller's own permissions through `M01.authorize`.
+   Nothing is added here for them: an MCP caller is an API caller, and this module cannot tell them
+   apart, which is the point.

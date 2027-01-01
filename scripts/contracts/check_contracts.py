@@ -220,12 +220,89 @@ for n in NEW:
 # ---- 7. every README A definer is defined by its semantic owner: named (schema-qualified, or as
 #         `name(` under a schema heading) in the owner's own contract outside its Amendments note;
 #         and every oaf.* one is also in M01 section 2's oaf table (Task 12)
+# A definer's SIGNATURE, wherever it is written down. Three rounds of review found the same defect
+# three times -- list A against M01's table, then list A against the dependency index, then M01's
+# own first declaration against its later one -- and each was patched as its own comparison. They
+# are one rule: a definer has one signature, and every place that spells it out must spell out the
+# same one. That covers the two locations nobody has thought of yet, which the pairwise versions
+# could not.
+#
+# Only TYPE signatures count. The contracts also write call sites, `delete_buyer_tenant(buyer_id)`
+# and `dequeue_event_job('m12')`, which are illustrations and not declarations; measured over the
+# corpus, comparing those too reports 42 names instead of 3, all of them prose.
+#
+# Overloads are read per line: the signatures written on one line are that line's claim about the
+# function, so `mint_api_key(text)` and `mint_api_key(text, timestamptz)` named together on every
+# line that names either is one consistent claim, not a disagreement.
+SIG_RE = re.compile(r"`((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
+SQL_TYPE = re.compile(r"^(?:uuid|text|int|integer|bigint|smallint|boolean|bool|jsonb|json|bytea|"
+                      r"timestamptz|timestamp|numeric|inet|date|interval)(?:\[\])?$", re.I)
+def type_sig(sig: str) -> str | None:
+    """The signature as types, or None if this is a call site rather than a declaration."""
+    name, args = sig.split("(", 1)
+    out = []
+    for a in (x.strip() for x in args.rstrip(")").split(",")):
+        if not a:
+            continue
+        t = a.split()[-1] if len(a.split()) > 1 else a   # drop p_-style parameter names
+        if not SQL_TYPE.match(t):
+            return None
+        out.append(t.lower().replace("integer", "int"))
+    return f"{name}({', '.join(out)})"
+
+# Disagreements that predate this check and are not glue#57's to settle: each needs its module's
+# owner to say which side is right. An entry pins the exact SET of signatures it excuses, never the
+# name, so any other disagreement on that name still fails; the outstanding entries print in the
+# count line on every run; and an entry whose disagreement has gone away fails as stale, so a
+# resolved one cannot sit there excusing the next one.
+SIG_UNRESOLVED = {  # glue#57, 2027-01-01
+    "oaf.mint_restore_session": {"oaf.mint_restore_session(uuid, text, uuid)",
+                                 "oaf.mint_restore_session(uuid, text, uuid, uuid)"},
+    "oaf.check_setup_token": {"oaf.check_setup_token(text)",
+                              "oaf.check_setup_token(text, text)"},
+    # The bare `()` mentions read as shorthand rather than a claim of no arguments, but the
+    # function takes three, and which way to write it is M03's call.
+    "m03_vault.create_file_key_for_link": {"m03_vault.create_file_key_for_link()",
+                                           "m03_vault.create_file_key_for_link(int, bytea, bytea)"},
+}
+
 body = {k: re.split(r"^## Amendments", t, flags=re.M)[0] for k, t in FILES.items()}
 m01_tab = section(FILES["M01"], r"^### Definer functions in `oaf`", r"^## |^### ")
 m01_first_col = set()
 for l in m01_tab.splitlines():
     if l.startswith("|") and l.count("|") > 2:
         m01_first_col |= set(def_re.findall(l.split("|")[1]))
+
+# README is in this scan, not just the module contracts: list A and the dependency index both live
+# there, and they are two of the three places the pairwise checks used to compare.
+# Every type declaration anywhere in the corpus, grouped by name and then by the set of signatures
+# each LINE declares. One group per name means every line agrees; more than one means two places
+# say different things, wherever those places are.
+sig_lines: dict[str, dict[frozenset, list[str]]] = {}
+for mod, text in sorted({**FILES, "README": README}.items()):
+    for i, line in enumerate(text.splitlines(), 1):
+        per_name: dict[str, set] = {}
+        for raw in SIG_RE.findall(line):
+            t = type_sig(raw)
+            if t:
+                per_name.setdefault(t.split("(")[0], set()).add(t)
+        for name, sigs in per_name.items():
+            sig_lines.setdefault(name, {}).setdefault(frozenset(sigs), []).append(f"{mod}:{i}")
+sig_excused = 0
+sig_seen: set[str] = set()
+for name, groups in sorted(sig_lines.items()):
+    if len(groups) == 1:
+        continue
+    all_sigs = set().union(*groups)
+    exc = SIG_UNRESOLVED.get(name)
+    if exc == all_sigs:
+        sig_excused += 1
+        sig_seen.add(name)
+        continue
+    extra = " (and not the set SIG_UNRESOLVED excuses)" if exc is not None else ""
+    spelt = "; ".join(f"{sorted(g)} at {', '.join(locs[:2])}" for g, locs in sorted(
+        groups.items(), key=lambda kv: sorted(kv[0])))
+    fails["owner_def"].append(f"{name}: one definer, more than one signature{extra} -- {spelt}")
 owner_checked = 0
 for line in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| ([^|]*) \| [^|]* \|$", line)
@@ -245,7 +322,13 @@ for line in asec.splitlines():
         fails["owner_def"].append(f"A{n} {f}: not defined in {', '.join('M'+o for o in owners)} (outside its Amendments note)")
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
-print(f"README A definers checked against their owner's contract: {owner_checked}; problems: {len(fails['owner_def'])}")
+for f in sorted(set(SIG_UNRESOLVED) - sig_seen):
+    fails["owner_def"].append(
+        f"SIG_UNRESOLVED excuses a signature disagreement on {f} that no longer happens; delete "
+        f"the entry rather than leaving it to excuse the next one")
+print(f"README A definers checked against their owner's contract: {owner_checked}; "
+      f"signature exceptions outstanding: {sig_excused} "
+      f"({', '.join(sorted(SIG_UNRESOLVED)) or 'none'}); problems: {len(fails['owner_def'])}")
 
 # ---- 8. the walkthrough names only operations that exist, every arrow names one, and every
 #         sequence diagram still renders (Task 43)
@@ -479,6 +562,106 @@ if id_tables < MIN_ID_TABLES or id_rows < MIN_ID_ROWS or id_cells < MIN_ID_CELLS
         f"was renamed, moved or not parsed")
 print(f"identity refusals: {id_tables} mapping tables, {id_rows} rows, {id_cells} declared cells "
       f"checked; problems: {len(fails['identity'])}")
+
+# ---- 11. a contract the module map calls full does not still say draft or provisional
+#         A kind is a promise about what is written, and it is made in two places that drift apart:
+#         the module map's Kind column and the contract's own header table. M12 carried
+#         "full for phase 1, **draft** for phase 5" in both through phases 1 to 4 while every other
+#         check passed the file, because a name check reads names and nothing in it asks whether the
+#         text behind them was ever written. Marking a contract full is how a team is told it may
+#         build against it, so the marking has to be the thing that is checked.
+#         "draft" is also a domain word here -- an agent's draft, a workflow's draft -- and appears in
+#         ordinary prose in M06, M08 and M15. So this reads DECLARATIONS and HEADINGS, never prose:
+#           (a) the module map's Kind cell, which may not claim full and draft at once;
+#           (b) a full module's own `Status`, `Kind` and `Owning phase` rows, in its header table;
+#           (c) a full module's headings;
+#           (d) a parenthesis in a full module that says "provisional" -- the shape an unsettled
+#               operation name is written in ("OAuth endpoints (names provisional): ...").
+#         A module the map calls draft and not full is exempt from (b) to (d): saying so is what the
+#         column is for. A module that is full for one phase and draft for another fails (a), because
+#         there is no such kind -- it is a draft contract until the draft half is written.
+#         Floors, so a renamed column, a moved map or an unparsed row fails instead of passing on an
+#         empty answer sheet. Today: 18 map rows, 17 of them full. The full floor is 16, one below
+#         today's count and not the verdict: a floor that tracked the verdict would report a module
+#         map that was read perfectly well as unparsed, on the one branch where a contract is still
+#         a draft. What a floor is for is proving the map was read at all.
+# Floors count DISTINCT modules, not rows: on a row count, duplicating one module's row hides
+# another module's disappearance and the floor still passes. MIN_KIND_HEADERS is the third floor,
+# for finding (b) below: a full contract with no Status, Kind or Owning phase row at all declared
+# nothing, and a rule that only rejects a matching row says nothing about a missing one.
+MIN_KIND_ROWS, MIN_KIND_FULL, MIN_KIND_HEADERS = 18, 16, 16
+MAP_ROW = re.compile(r"^\| (M\d\d)[^|]*\| \[[^\]]+\]\([^)]+\) \|[^|]*\|[^|]*\| (.*?) \|\s*$", re.M)
+DRAFTY = re.compile(r"\b(draft|provisional)\b", re.I)
+FULLY = re.compile(r"\bfull\b", re.I)
+HEADER_ROW = re.compile(r"^\| (?:\*\*)?(Status|Kind|Owning phase)(?:\*\*)? \| (.*?) \|\s*$")
+PARENS = re.compile(r"\([^()]*\)")
+# (e) a label line: a short phrase ending in a colon that introduces a section of the body. M12
+# carried "Phase 5 (draft):" through this whole issue, and (b), (c) and (d) all walked past it: it
+# is not a header row, not a markdown heading, and its parenthesis says draft rather than
+# provisional. Measured across all 18 contracts, this pattern matches that line and nothing else.
+LABEL = re.compile(r"^\s*\**[A-Z][^.`|]{0,60}\b(draft|provisional)\b[^.`|]{0,25}:\s*$", re.I)
+
+kind_full = kind_headers = 0
+seen_mods: set[str] = set()
+for mod, kind in MAP_ROW.findall(section(README, r"^## Module map")):
+    if mod in seen_mods:
+        fails["kind"].append(f"the module map has {mod} twice; a duplicate row inflates the count "
+                             f"that is supposed to prove every module is listed")
+        continue
+    seen_mods.add(mod)
+    if mod not in FILES:
+        fails["kind"].append(f"the module map's {mod} row names a file this check did not read")
+        continue
+    if not (FULLY.search(kind) or DRAFTY.search(kind)):
+        fails["kind"].append(f"{mod}: the module map's Kind cell is {kind!r}, which says neither full "
+                             f"nor draft nor provisional, so it promises nothing a reader can check")
+        continue
+    if FULLY.search(kind) and DRAFTY.search(kind):
+        fails["kind"].append(f"{mod}: the module map calls it {kind!r} -- full and draft at once is "
+                             f"not a kind; a contract with a draft half is a draft contract")
+        continue
+    if not FULLY.search(kind):
+        continue                      # a draft contract is allowed to say it is one
+    kind_full += 1
+    t = FILES[mod]
+    declared = 0
+    for line in t.splitlines()[:30]:  # (b) the header table, where the kind is declared
+        m = HEADER_ROW.match(line)
+        if not m:
+            continue
+        declared += 1
+        if DRAFTY.search(m.group(2)):
+            fails["kind"].append(f"{mod}: the map calls it full, its header's {m.group(1)} row says "
+                                 f"{m.group(2)!r}")
+    if not declared:
+        # Deleting the header rows must not be the way to pass this check. Rejecting only a row that
+        # says the wrong thing makes silence the safest thing a contract can say, which is backwards.
+        fails["kind"].append(f"{mod}: the map calls it full and its first 30 lines declare no Status, "
+                             f"Kind or Owning phase row at all, so the contract itself claims nothing")
+    kind_headers += 1 if declared else 0
+    infence = False
+    for i, line in enumerate(t.splitlines(), 1):
+        if line.startswith("```"):
+            infence = not infence
+            continue
+        if not infence and LABEL.match(line):                 # (e)
+            fails["kind"].append(f"{mod}:{i}: the map calls it full, this label marks a part of the "
+                                 f"body draft or provisional: {line.strip()[:80]}")
+        if line.startswith("#") and DRAFTY.search(line):      # (c)
+            fails["kind"].append(f"{mod}:{i}: the map calls it full, this heading is marked draft or "
+                                 f"provisional: {line.strip()[:80]}")
+        for par in PARENS.findall(line):                      # (d)
+            if re.search(r"\bprovisional\b", par, re.I):
+                fails["kind"].append(f"{mod}:{i}: the map calls it full and this names something "
+                                     f"provisional: {par[:80]}")
+kind_rows = len(seen_mods)
+if kind_rows < MIN_KIND_ROWS or kind_full < MIN_KIND_FULL or kind_headers < MIN_KIND_HEADERS:
+    fails["kind"].append(
+        f"only {kind_rows} distinct module-map rows, {kind_full} full contracts and {kind_headers} "
+        f"declared headers read, expected at least {MIN_KIND_ROWS}, {MIN_KIND_FULL} and "
+        f"{MIN_KIND_HEADERS}: the module map was renamed, moved or not parsed")
+print(f"contract kinds: {kind_rows} module-map rows, {kind_full} full contracts, "
+      f"{kind_headers} declared headers checked; problems: {len(fails['kind'])}")
 
 # ---- 10. secondary reads for an on-behalf-of run (OpenAgenticFramework#357, ruling R12 option A)
 #         An on-behalf-of run is admitted to the operations in `allowed_operations`, and a publish or a

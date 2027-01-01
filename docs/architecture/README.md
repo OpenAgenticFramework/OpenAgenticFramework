@@ -229,7 +229,7 @@ Decisions the design asked for outside section 12:
 | M9 Orchestrator | [M09](contracts/M09-orchestrator.md) | `oaf-orchestrator`, `oaf-box` (step executor) | 2 (agents 3, interpreter 4) | full; phase 4 sections draft |
 | M10 Runner | [M10](contracts/M10-runner.md) | `oaf-runner`, `oaf-remote-runner` | 2 (`proxy_fetch` from 1; remote and Kubernetes 6) | full |
 | M11 Triggers | [M11](contracts/M11-triggers.md) | `oaf-triggers` | 2 (email, connector watchers 4) | full |
-| M12 Outside doors | [M12](contracts/M12-outside-doors.md) | `oaf-api`, `oaf-sdk-python`, `oaf-sdk-typescript` | 1 (gateway); 5 (the rest) | full for phase 1; **draft** for phase 5 |
+| M12 Outside doors | [M12](contracts/M12-outside-doors.md) | `oaf-api`, `oaf-sdk-python`, `oaf-sdk-typescript` | 1 (gateway); 5 (the rest) | full (the phase 5 sections written 2027-01-01, glue#57) |
 | M13 Audit, observability & notifications | [M13](contracts/M13-observability.md) | `oaf-api` | 1 (audit, email); 2–5 | full |
 | M14 Templates & installations | [M14](contracts/M14-templates.md) | `oaf-kernel`, `oaf-api`, `oaf-ui` | 5 | **draft** |
 | M15 Meta assistant | [M15](contracts/M15-meta-assistant.md) | `oaf-kernel`, `oaf-api`, `oaf-box`/`oaf-engines` image, `oaf-ui` | 3 (agents); 4 (workflows) | full for phase 3; **draft** for phase 4 |
@@ -244,7 +244,7 @@ their own phase (design 8).
 **Consistency checks (2026-10-29, Task 12).** Run by script over `contracts/` on this branch, each also
 run against a planted fault: no `(expected)` name; every `Mxx.op` resolves to an operation the owner
 defines (README index included); every consumed event is emitted; twelve curated payload fields are in
-the emitter's payload; every tenant-naming operation is on the 13-entry allowlist; the amendment lists
+the emitter's payload; every tenant-naming operation is on the 14-entry allowlist; the amendment lists
 are numbered and cited; every definer named is in list A with an owner role; every
 list A definer is defined in its semantic owner's own contract, with every `oaf.*` one in M01's `oaf`
 table (Task 12); and — new in Task 43 — every operation the walkthrough's sequence diagrams name
@@ -474,7 +474,7 @@ ledger's where it recorded one; costs marked **estimate** were written for this 
 - ~~**Kernel 0.2.0**~~ **Released 2026-10-30** as `oaf-kernel` `v0.2.0` (commit `515fdb7`): contracts
   C23 and C24 and rules.md Gaps 2, 4, 7–9 and 11 are closed there — the credential literal (`run`, `job`,
   `approval_link`, `file_link`), the audit `source` (incl. `file_link`) and installation-scope entries,
-  `check_openapi`'s tenant-name list, the thirteen-entry allowlist and the schema-name rule,
+  `check_openapi`'s tenant-name list, the fourteen-entry allowlist and the schema-name rule,
   `scoped_transaction`, `oaf-migrate`, the lint, the contract declaration format and HTTP adapter with the
   deadline, trace and idempotency middleware, the log-masking filter, and the contract-suite harness.
   **Still open after it:** Gap 3 is closed instead by `oaf-api` (commit `b735129`, its `OpenAPI` workflow);
