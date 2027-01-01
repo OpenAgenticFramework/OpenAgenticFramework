@@ -436,8 +436,14 @@ class Credentials(Protocol):
         is answered, by anyone."""
 
     async def issue_oauth_client_session(self, ctx: TenantContext, client_id: str) -> SecretStr:
-        """Phase 5 (draft): M12 at the end of MCP OAuth sign-in; a `session` for ctx's user in the workspace
-        ctx is in, bound to the OAuth client (design 8.1: "M12, with M1 issuing the sessions")."""
+        """Phase 5: M12 at the end of MCP OAuth sign-in; a `session` for ctx's user in the workspace
+        ctx is in, bound to the OAuth client (design 8.1: "M12, with M1 issuing the sessions").
+        The workspace comes from ctx, which M12 built from the authorization code's row, never from
+        the client (M12 section 2b *MCP OAuth sign-in*, step 3). It is an ordinary `session`: M1's
+        lifetime, M1's refresh, M1's revocation, and it dies when the user's access does. `client_id`
+        is recorded on the credential so the user can see and revoke one client without the others;
+        it grants nothing. There is no client-credentials path here and none is added: every session
+        this issues is a person's."""
 
 class BuyerApiKey(BaseModel):
     api_key_id: str                 # key_…
@@ -837,6 +843,8 @@ cookie-only request with no bearer is gated too (amended 2026-11-05, oaf-api#281
 | **ruled 2026-11-19 (oaf-orchestrator#104):** `oaf.bound_trigger_target()` | `oaf_app` only (pinned `EXECUTE` list) | M11 | README A174: no argument; owner `m11_triggers_definer`; the trigger the calling credential's live firing binding names (read through A162, never an argument), in `oaf.current_tenant()`, its row taken `FOR SHARE` to commit; answers that row's pinned target and `source_node_id`, which M9's triggered start compares with the request and starts the run at (added by oaf-kernel#216; the node id by oaf-orchestrator#104) |
 | **ruled 2026-11-28 (OpenAgenticFramework#628):** `oaf.current_run_on_behalf_of()` | `oaf_app` only (pinned `EXECUTE` list) | M1 / M11 | README A175: no argument; `RETURNS text`, `STABLE`; NULL unless the credential in scope is a `run`, else the user its recorded `RunScope.on_behalf_of_user_id` names (NULL when none), read from `run_scopes` for `oaf.current_tenant()` and `oaf.current_subject()` only, so it cannot be aimed at another run. A service that resolves a forwarded run credential names the actor through it as this module's source table does (built in oaf-api#641; first caller oaf-triggers#53) |
 | **ruled 2026-11-17 (oaf-triggers#24):** `oaf.dequeue_firing_job(text)` | `oaf_triggers_worker` only (pinned `EXECUTE` list; the body refuses every other `session_user`) | M1 / M11 | README A171: one due firing job of one firing kind, A169's row, with a `job` credential bound to that row (`bound_source_kind` the kind, `bound_source_id` the job, scope `{trigger_id, firing_key}` or `{trigger_id[, secret_id]}`), subject the job, 15 minutes; a job of a tenant that is no longer `active` is cancelled, not handed out; a lapsed lease is taken again and the earlier credential revoked first. Owner `oaf_minting`. Built by oaf-api#421 for `oaf_worker` and moved to the trigger service's own login by oaf-triggers#24 |
+| **phase 5 start (glue#57):** `oaf.delivery_binding(uuid)` | only the owner of `oaf.mint_bound_job_credential` (pinned `EXECUTE` list) | M12 | README A186; owner as A18; the delivery's tenant and the one subscription and one signing secret its job may reach; refuses a delivery that is not `queued` or whose subscription is inactive or paused. M12's half of the bound-job shape, as `oaf.firing_binding` is M11's |
+| **phase 5 start (glue#57):** `oaf.finish_delivery_job(uuid, boolean)` | `oaf_worker` only (pinned `EXECUTE` list; the body refuses every other `session_user`) | M1 / M12 | README A187: only under the credential A95 minted for that delivery job; records the attempt, sets the next attempt time or the final status, and revokes that credential either way, as `oaf.finish_firing_job` does for a firing. Owner `oaf_minting` |
 | **ruled 2026-11-17 (oaf-triggers#24):** `oaf.finish_firing_job(uuid, boolean)` | `oaf_triggers_worker` only (pinned `EXECUTE` list; the body refuses every other `session_user`) | M1 / M11 | README A172: only under the credential A171 minted for that job; done, back to the queue after a back-off, or cancelled after the tenth attempt; revokes that credential either way. Owner `oaf_minting` |
 | **proposed (fix round 5; listed here in Task 12):** `oaf.revoke_firing_credentials(uuid)` | only the owner of `oaf.firing_outcome` (pinned `EXECUTE` list; no application role) | M1 / M11 | README A105: revokes **every** credential bound to that `webhook_firing` row (`bound_source_kind = 'webhook_firing'`, `bound_source_id` = the argument), taking each row `FOR UPDATE`, so it waits for a start holding one `FOR SHARE` (above); reads no module table and returns nothing about the tenant. Owned by M1's minting role |
 | **proposed (fix round 4; listed here in Task 12):** `oaf.firing_outcome(uuid)` | `oaf_worker` (M11's handler role in `oaf-triggers`; `oaf_worker` is shared by four services, so this pins a role, not a service — the bound is the firing id, a random uuid) | **M11** (written and migrated by M11's repository; owner M11's function owner with `SELECT, UPDATE` on `m11_triggers.trigger_firings` only and `EXECUTE` on `m09_orchestrator.run_committed(uuid)` and `oaf.revoke_firing_credentials(uuid)`) | README A100: keyed on the delivery's firing row, no tenant credential; in one transaction, row `FOR UPDATE`: revokes every credential of the firing through `oaf.revoke_firing_credentials`, asks `m09_orchestrator.run_committed` for the row's pre-allocated run id, records `started` or `abandoned`; returns only `committed` / `not_committed` and the run id (M11 section 2) |
@@ -1369,7 +1377,7 @@ Credentials for runs and internal calls:
 | 2 | `record_run_scope` (incl. `providers`, R22) and `run_scope` for M3 (R37), `file_link` credentials for M18's links (R27), run credentials through `oaf.claim_run()` (M9; lease expiry, renewed by `oaf.renew_run_lease`, previous claim's credentials revoked) and `job` credentials through `oaf.dequeue_job()` (M9, M11, M18), `revoke_run_credential`, broker tokens for one-machine boxes (bound to box address) in `oaf.broker_tokens`, `is_credential_live` on run streams. |
 | 3 | The assistant's on-behalf-of run scope (R12) and `on_behalf_of_undo_context` for M15's undo (R32); thread and knowledge run scopes (R13); `connection.use` and `connection.read` exercised by M5; publishing checks by M6. |
 | 4 | `approval_link` credentials for chat and email approvals (M13), approve and reject. |
-| 5 | Narrow API-key scopes and per-key rate limits (6.1); sessions for MCP OAuth sign-in through `issue_oauth_client_session` (M12). |
+| 5 | Narrow API-key scopes and per-key rate limits (6.1); sessions for MCP OAuth sign-in through `issue_oauth_client_session` (M12). A scope narrows the role on **every** door, the MCP server included: M12 re-implements no permission check, it calls `authorize` (M12 section 2b *The MCP server*; 2027-01-01, glue#57). |
 | 6 | Broker tokens and run credentials bound to a remote runner's id (ADR 0017 point 6; `bind_run_credential`, M10 fix I10). |
 
 ## Open questions
@@ -1491,7 +1499,13 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
   credentials); fix round 2: C53 (per-module event readers), C56 (`file_link` credentials and
   `credential_id`, R27), C60 (self-rotating buyer key, R34), C61 (kind checks in `oaf_tenancy` definers),
   C62 (`create_owner_membership` pinned, R36), C63 (`run_scope`, R37), C64 (the undo context, R32); fix round 3: C67 (bound job credentials), C68 (`file_link` confined by
-  the database), C69 (buyer key expiry at most one year, R39).
+  the database), C69 (buyer key expiry at most one year, R39); phase 5 start: C109 (a narrow key
+  scope narrows the MCP server too, because M12 calls `authorize` and keeps no list of its own),
+  C110 (MCP OAuth: the token is a `session` this module issues, with this module's refresh and
+  revocation, and there is no client-credentials grant).
+- **A:** 2027-01-01: A186 (`oaf.delivery_binding(uuid)`, M12's) and A187
+  (`oaf.finish_delivery_job(uuid, boolean)`, owner `oaf_minting`), listed in section 2's `oaf` table
+  as M11's firing pair is; glue#57.
 
 ## Amendments (2026-10-31)
 
@@ -2122,3 +2136,27 @@ M08 amendments of this date, P4S-40). M1's part:
    without a code gets the same refusal as a wrong code, and the five tries are unchanged.
 3. **A link cannot be shown again**, since only its hash is stored. For somebody already waiting, the
    screen makes a new invitation and then revokes the old one.
+
+## Phase 5 start amendments (2027-01-01, glue#57)
+
+Written by [glue#57](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/57), which
+writes M12's phase 5 sections. README entries C109 and C110. No definer, no new error code, no
+change to any table or operation signature: what changes is what this contract states about two
+things it already offers.
+
+1. **`issue_oauth_client_session` is not a new kind of credential** (section 2). It issues an
+   ordinary `session`: this module's lifetime, refresh and revocation, dying when the user's access
+   does. The workspace comes from the `ctx` M12 built out of the authorization code's row, never from
+   the OAuth client, so the client cannot name a workspace at any point in the flow. `client_id` is
+   recorded on the credential so a user can revoke one client without the others, and it grants
+   nothing on its own.
+
+   **There is no client-credentials grant and none is added.** Every session this issues is a
+   person's. A machine that wants to act on its own behalf uses an API key, which an admin creates
+   and can see in the list, rather than a token that is nobody's and appears in no list.
+
+2. **A narrow key scope narrows every door** (section 8, phase 5 row). The MCP server is not a second
+   permission system: `call_tool` runs the mapped public operation through the same service call the
+   REST route makes, so `authorize` decides and the scope narrows the role there, once. `list_tools`
+   asks the same question rather than keeping a list of who may see what, which is why a tool the
+   caller may not call is neither listed nor callable.

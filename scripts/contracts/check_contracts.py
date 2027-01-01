@@ -480,6 +480,73 @@ if id_tables < MIN_ID_TABLES or id_rows < MIN_ID_ROWS or id_cells < MIN_ID_CELLS
 print(f"identity refusals: {id_tables} mapping tables, {id_rows} rows, {id_cells} declared cells "
       f"checked; problems: {len(fails['identity'])}")
 
+# ---- 11. a contract the module map calls full does not still say draft or provisional
+#         A kind is a promise about what is written, and it is made in two places that drift apart:
+#         the module map's Kind column and the contract's own header table. M12 carried
+#         "full for phase 1, **draft** for phase 5" in both through phases 1 to 4 while every other
+#         check passed the file, because a name check reads names and nothing in it asks whether the
+#         text behind them was ever written. Marking a contract full is how a team is told it may
+#         build against it, so the marking has to be the thing that is checked.
+#         "draft" is also a domain word here -- an agent's draft, a workflow's draft -- and appears in
+#         ordinary prose in M06, M08 and M15. So this reads DECLARATIONS and HEADINGS, never prose:
+#           (a) the module map's Kind cell, which may not claim full and draft at once;
+#           (b) a full module's own `Status`, `Kind` and `Owning phase` rows, in its header table;
+#           (c) a full module's headings;
+#           (d) a parenthesis in a full module that says "provisional" -- the shape an unsettled
+#               operation name is written in ("OAuth endpoints (names provisional): ...").
+#         A module the map calls draft and not full is exempt from (b) to (d): saying so is what the
+#         column is for. A module that is full for one phase and draft for another fails (a), because
+#         there is no such kind -- it is a draft contract until the draft half is written.
+#         Floors, so a renamed column, a moved map or an unparsed row fails instead of passing on an
+#         empty answer sheet. Today: 18 map rows, 17 of them full. The full floor is 16, one below
+#         today's count and not the verdict: a floor that tracked the verdict would report a module
+#         map that was read perfectly well as unparsed, on the one branch where a contract is still
+#         a draft. What a floor is for is proving the map was read at all.
+MIN_KIND_ROWS, MIN_KIND_FULL = 18, 16
+MAP_ROW = re.compile(r"^\| (M\d\d)[^|]*\| \[[^\]]+\]\([^)]+\) \|[^|]*\|[^|]*\| (.*?) \|\s*$", re.M)
+DRAFTY = re.compile(r"\b(draft|provisional)\b", re.I)
+FULLY = re.compile(r"\bfull\b", re.I)
+HEADER_ROW = re.compile(r"^\| (?:\*\*)?(Status|Kind|Owning phase)(?:\*\*)? \| (.*?) \|\s*$")
+PARENS = re.compile(r"\([^()]*\)")
+
+kind_rows = kind_full = 0
+for mod, kind in MAP_ROW.findall(section(README, r"^## Module map")):
+    kind_rows += 1
+    if mod not in FILES:
+        fails["kind"].append(f"the module map's {mod} row names a file this check did not read")
+        continue
+    if not (FULLY.search(kind) or DRAFTY.search(kind)):
+        fails["kind"].append(f"{mod}: the module map's Kind cell is {kind!r}, which says neither full "
+                             f"nor draft nor provisional, so it promises nothing a reader can check")
+        continue
+    if FULLY.search(kind) and DRAFTY.search(kind):
+        fails["kind"].append(f"{mod}: the module map calls it {kind!r} -- full and draft at once is "
+                             f"not a kind; a contract with a draft half is a draft contract")
+        continue
+    if not FULLY.search(kind):
+        continue                      # a draft contract is allowed to say it is one
+    kind_full += 1
+    t = FILES[mod]
+    for line in t.splitlines()[:30]:  # (b) the header table, where the kind is declared
+        m = HEADER_ROW.match(line)
+        if m and DRAFTY.search(m.group(2)):
+            fails["kind"].append(f"{mod}: the map calls it full, its header's {m.group(1)} row says "
+                                 f"{m.group(2)!r}")
+    for i, line in enumerate(t.splitlines(), 1):
+        if line.startswith("#") and DRAFTY.search(line):      # (c)
+            fails["kind"].append(f"{mod}:{i}: the map calls it full, this heading is marked draft or "
+                                 f"provisional: {line.strip()[:80]}")
+        for par in PARENS.findall(line):                      # (d)
+            if re.search(r"\bprovisional\b", par, re.I):
+                fails["kind"].append(f"{mod}:{i}: the map calls it full and this names something "
+                                     f"provisional: {par[:80]}")
+if kind_rows < MIN_KIND_ROWS or kind_full < MIN_KIND_FULL:
+    fails["kind"].append(
+        f"only {kind_rows} module-map rows and {kind_full} full contracts read, expected at least "
+        f"{MIN_KIND_ROWS} and {MIN_KIND_FULL}: the module map was renamed, moved or not parsed")
+print(f"contract kinds: {kind_rows} module-map rows, {kind_full} full contracts checked; "
+      f"problems: {len(fails['kind'])}")
+
 # ---- 10. secondary reads for an on-behalf-of run (OpenAgenticFramework#357, ruling R12 option A)
 #         An on-behalf-of run is admitted to the operations in `allowed_operations`, and a publish or a
 #         confirmation reads things that are not the call's target: the agent and sub-workflow versions a

@@ -84,7 +84,16 @@ class IdentityRefusalCheck(unittest.TestCase):
 
     def test_a_deleted_mapping_row_fails_the_floors(self):
         """The leak was two rows nobody had mapped. Deleting a row must not read as nothing to do."""
-        row = "| `issue_install_delegation` | — (in-process, M14) | `tenant.not_parent` (403) | |\n"
+        # The mapping row, read as it stands: since glue#57 made the operation public, section 2's
+        # operation table has a row with the same first cell, so the `(403)` is what tells them
+        # apart. Reading it beats pinning the text, which went stale the first time the row changed.
+        rows = [
+            l + "\n"
+            for l in (CONTRACTS / M02).read_text().splitlines()
+            if l.startswith("| `issue_install_delegation` |") and "(403)" in l
+        ]
+        self.assertEqual(1, len(rows), "the mapping row for issue_install_delegation moved")
+        (row,) = rows
         r = self.check_with((row, ""))
         self.assertNotEqual(0, r.returncode)
         self.assertTrue(any("expected at least" in l for l in identity_fails(r.stdout)), r.stdout)

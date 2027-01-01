@@ -268,7 +268,8 @@ class PublisherAccess(Protocol):
 
     async def issue_install_delegation(self, ctx: TenantContext,
                                        buyer_id: str) -> tuple[DelegationToken, str]:
-        """M14 only, in-process: the publisher's first install into its own buyer (6.2: no grant needed).
+        """M14 in-process, and `createInstallDelegation` from outside (2027-01-01, glue#57): the
+        publisher's first install into its own buyer (6.2: no grant needed).
         A delegation with action `installation.manage`, scoped to a **new** installation id that
         oaf.mint_install_delegation allocates and records; returns (token, installation_id). M14 uses that
         id for the installation it creates."""
@@ -515,6 +516,7 @@ The screen word is **workspace** (design 5); paths use `tenant` only where no te
 | POST | `/v1/support-grants/{grant_id}/approval` | `approveSupportGrant` | — | `SupportGrant` | `tenant.grant_not_found`, `tenant.grant_invalid_state` | `session` (admin+) |
 | POST | `/v1/support-grants/{grant_id}/rejection` | `rejectSupportGrant` | — | `SupportGrant` | same | `session` (admin+) |
 | POST | `/v1/support-grants/{grant_id}/revocation` | `revokeSupportGrant` | — | `SupportGrant` | same | `session`, `api_key` (admin+, buyer or requesting publisher) |
+| POST | `/v1/install-delegations` | `createInstallDelegation` | `{buyer_id}` | `{token, delegation_id, installation_id, actions, expires_at}` — token shown once | `tenant.not_parent`, `tenant.suspended` | `session`, `api_key` (publisher, admin+) |
 | POST | `/v1/delegation-tokens` | `createDelegationToken` | `{installation_id? , support_grant_id?, actions[]}` (exactly one of the two) | `{token, delegation_id, buyer_id, actions, expires_at}` — token shown once | `tenant.no_access`, `tenant.action_not_allowed`, `tenant.grant_not_active`, `tenant.suspended` | `session`, `api_key` (publisher) |
 | GET | `/v1/operator/workspaces` | `listWorkspacesForOperator` | `limit`, `cursor`, `state?` | `Page[{id, name, kind, state, created_at}]` — **no tenant data** | — | `session` (operator, second factor; no tenant scope) |
 | GET | `/v1/operator/directory/workspaces` | `listWorkspaceDirectory` | `limit`, `cursor`, `search?` (part of the name) | `Page[{id, name, kind, state, created_at, member_count, owners: [{id, name, email}]}]` — no workspace data | `request.bad_cursor` | `session` (operator, second factor; no tenant scope; read only; see *Amendments (2026-12-09, operator directory)*) |
@@ -609,7 +611,7 @@ asserts the first two against this table, so a row that moves on its own fails i
 | `suspend_buyer` | `suspendBuyerTenant` | `tenant.not_parent` (403) | the suite's fixed choice; implemented on oaf-api#123 |
 | `reactivate_buyer` | `reactivateBuyerTenant` | `tenant.not_parent` (403) | as above. `tenant.suspended_by_operator` is a **state** refusal on a buyer the caller has already been shown is its own |
 | `delete_buyer_tenant` | `deleteBuyerTenant` | `tenant.not_found` (404) | the suite's one exception to `tenant.not_parent`, and the same code `getBuyerTenant` gives |
-| `issue_install_delegation` | — (in-process, M14) | `tenant.not_parent` (403) | |
+| `issue_install_delegation` | `createInstallDelegation` | `tenant.not_parent` (403) | a buyer id that is unknown, malformed, or not this publisher's. One code for all three, as `suspendBuyerTenant` gives: the operation became public on 2027-01-01 (glue#57) and a public door is where the enumeration oracle of oaf-api#123 would have been rebuilt |
 | `issue_delegation_token` | `createDelegationToken` | `tenant.no_access` (403) | on the `installation_id` or the `support_grant_id`: unknown, malformed, or not the caller's, and a buyer equal to the caller. `tenant.grant_not_active` is a **state** refusal on a grant already known to be the caller's |
 | `SupportGrants.request` | `requestSupportGrant` | `tenant.not_parent` (403) | case 4: oaf-api's definer A67 raises SQLSTATE 42501 for a buyer equal to the caller, so the service checks for its own id before calling it and answers this code |
 | `SupportGrants.decide` | `approveSupportGrant`, `rejectSupportGrant` | `tenant.grant_not_found` (404) | a grant id that is unknown, malformed, or not in the caller's workspace. Case 4 does not arise: the id is a grant, not a tenant |
@@ -878,7 +880,8 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
 - **A:** 2026-11-14: A161 (`m02_tenancy.restored_buyer(uuid)`, owner `oaf_tenancy`, executable by `oaf_worker` only, out of the API's reach), worker ruling on oaf-api#363, built in oaf-api PR #363.
 - **A:** 2026-12-09: A178 (`m02_tenancy.create_my_workspace(text, text)`, owner `oaf_tenancy`, executable by `oaf_app` only), backing `createMyWorkspace` (create and join workspaces).
 - **A:** 2026-12-09: A180 (`m02_tenancy.operator_workspace_directory(uuid, int, text, uuid[])`, owner `oaf_tenancy`), the operator's workspace directory; *Amendments (2026-12-09, operator directory)*.
-- **C:** C19 (publisher status, buyer key, undo, purge); fix round 1: C27 and C28 (`oaf_tenancy`,
+- **C:** C111 (`createInstallDelegation`, the public door for the first install into a buyer, and
+  the fourteen-entry tenant-naming allowlist; 2027-01-01, glue#57); C19 (publisher status, buyer key, undo, purge); fix round 1: C27 and C28 (`oaf_tenancy`,
   `oaf.tenant_links`, `oaf.support_grant_links`, `oaf.lifecycle_ops`), C35 (buyer key rotation,
   operator suspension, restore, first install); after fix round 1: C9 (non-run events through each module's
   `outbox`), C48 (the lifecycle read path), C49
@@ -947,3 +950,27 @@ to match the merged code.
 3. **The owners' names come from M1.** This module does not read M1's tables; the route, outside
    both module packages, asks M01's `oaf.operator_user_directory` for the owners by id (M01
    *Amendments (2026-12-09, operator directory)*). README definer list A180.
+
+## Phase 5 start amendments (2027-01-01, glue#57)
+
+Written by [glue#57](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/57), which
+writes M12's phase 5 sections. README entry C111. One operation, no definer, no new error code.
+
+1. **`createInstallDelegation`** (sections 2 and 3, and the identity-refusal mapping).
+   `issue_install_delegation` has been in-process since phase 0, called only by M14 inside `oaf-api`.
+   Phase 5 puts the SDKs and the MCP server outside that process, so a publisher installing a
+   template into its own buyer is now an outside call with no door. `POST /v1/install-delegations`
+   is that door: same operation, same checks, same `installation.manage` delegation scoped to the
+   new installation id M2 allocates.
+
+   It names `{buyer_id}` in its request, so it joins the tenant-naming allowlist in
+   [`README.md`](README.md) (ruling R9), which goes from thirteen entries to fourteen. It qualifies on
+   the same ground the other thirteen do: the buyer is an object the publisher administers, and the
+   call still acts in the **publisher's** tenant, not the buyer's.
+
+   **Its identity refusal is `tenant.not_parent` (403), for all three of unknown, malformed and not
+   yours**, which is what the mapping table already said for the in-process form. Making it public is
+   exactly the moment that mapping starts to matter: an outside caller that could tell "no such
+   buyer" from "not your buyer" would enumerate buyer ids through an operation it is allowed to call,
+   which is the defect oaf-api#123 measured. The row's `operationId` column changes from `—` to the
+   new name, so `check_contracts.py` check 9 now reads the HTTP row too.

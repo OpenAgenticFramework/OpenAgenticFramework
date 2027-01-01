@@ -34,7 +34,9 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           "secondary-write": "secondary", "secondary-unknown-op": "secondary",
           "secondary-heading-moved": "secondary", "secondary-no-rule": "secondary",
           "secondary-not-on-behalf-of": "secondary", "secondary-unbound": "secondary",
-          "secondary-m15-not-a-tool": "secondary"}
+          "secondary-m15-not-a-tool": "secondary",
+          "kind-full-and-draft": "kind", "kind-draft-heading": "kind",
+          "kind-provisional-name": "kind"}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
  "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),
@@ -145,6 +147,23 @@ faults = {
  "secondary-m15-not-a-tool": ("M15-meta-assistant.md",
      "| `getWorkflow` | `workflow.read` | `run_workflows` |",
      "| `listWorkflows` | `workflow.read` | `run_workflows` |"),
+ # Contract kinds (glue#57): a contract the module map calls full that still says draft or
+ # provisional. M12 said both from phase 0 to phase 5 and every other check passed it the whole
+ # time, because they read names and none of them asks whether the text behind a name was written.
+ # The kind cell claims two kinds at once, which is what M12's said.
+ "kind-full-and-draft": ("README.md",
+     "| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md) | `oaf-api`, `oaf-sdk-python`, `oaf-sdk-typescript` | 1 (gateway); 5 (the rest) | full",
+     "| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md) | `oaf-api`, `oaf-sdk-python`, `oaf-sdk-typescript` | 1 (gateway); 5 (the rest) | full for phase 1; **draft** for phase 5 --"),
+ # The map says full and one section of the contract is still marked draft: the shape that survives
+ # a kind cell somebody remembered to update.
+ "kind-draft-heading": ("M12-outside-doors.md",
+     "### 2b. Outbound webhooks and the MCP server (phase 5)",
+     "### 2b. Outbound webhooks and the MCP server (phase 5, draft)"),
+ # An operation name nobody settled, in a contract that calls itself full. The names in M12's OAuth
+ # table were "provisional" for five phases and a reader had no way to know which were safe to use.
+ "kind-provisional-name": ("M12-outside-doors.md",
+     "| `POST /v1/oauth/revocation` | `revokeOAuthToken` | RFC 7009 | unchanged |",
+     "| `POST /v1/oauth/revocation` | `revokeOAuthToken` (name provisional) | RFC 7009 | unchanged |"),
 }
 assert set(EXPECT) == set(faults), "every planted fault needs its expected check"
 if not (src / "README.md").exists():
