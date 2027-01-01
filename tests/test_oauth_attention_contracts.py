@@ -21,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "docs" / "architecture" / "contracts"
 
 TICKET = "oaf-runner#5"
+# The C row this file is about. Pinned, so a later amendment on another subject
+# does not redirect the citation test at a row this file never checked.
+C_NUMBER = 103
+C_SUBJECT = "**a revoked OAuth connection mid-run**"
 DATE = "2026-11-20"
 AMENDMENT = f"Amendments ({DATE}, {TICKET})"
 OPERATIONS = ("report_connection_needs_attention", "request_token_refresh")
@@ -611,12 +615,28 @@ class AmendmentListed(unittest.TestCase):
         self.assertEqual(int(total), n, "the Totals line's C count is stale")
 
     def test_both_contracts_cite_the_new_c_number(self) -> None:
-        n = max(num for num, _ in self.c_rows())
+        """Pinned to C103, this file's own amendment, not to whichever C row is newest.
+
+        Until glue#42 this read `max(...)` and passed by luck, because C103 happened to be the
+        last row in the list. That made it assert "both contracts cite the newest amendment
+        anywhere", so the next amendment on any subject failed it: three remote-runner rows were
+        added and this demanded M05 cite a runner change it has nothing to do with.
+        """
+        rows = {num: row for num, row in self.c_rows()}
+        self.assertIn(C_NUMBER, rows, f"the C list has no row {C_NUMBER}")
+        self.assertIn(TICKET, rows[C_NUMBER], f"C{C_NUMBER} no longer cites {TICKET}")
+        # The subject, not only the ticket: a row can keep its ticket reference and be rewritten
+        # about something else entirely, and then this file pins a number it no longer checks.
+        self.assertIn(C_SUBJECT, rows[C_NUMBER], f"C{C_NUMBER} is no longer {C_SUBJECT}")
         for prefix in ("M05", "M10"):
             amend = named_section(contract(prefix), "Amendments")
             self.assertGreater(len(amend), 200, f"{prefix}: the Amendments list was not parsed")
             (line,) = [p for p in amend.split("\n- ") if p.startswith("**C:**")]
-            self.assertIn(f"C{n}", line, f"{prefix} does not cite C{n} in its C list")
+            # On a boundary, not as a substring: "C104" is inside "C1040", and the C list will
+            # reach four digits long before anybody remembers this line exists.
+            self.assertRegex(
+                line, rf"\bC{C_NUMBER}\b", f"{prefix} does not cite C{C_NUMBER} in its C list"
+            )
 
     def test_the_index_row_names_both_operations_as_m10s_calls(self) -> None:
         """M10 is the caller; an operation absent from the index is a call no reader finds."""

@@ -444,6 +444,10 @@ class Signing(Protocol):
 
     async def sign_runner_certificate(self, csr: bytes, runner_id: str) -> bytes:
         """ADR 0017 point 2: a 7-day client certificate `oaf-runner/<runner_id>` from the runner CA."""
+
+    async def runner_ca_certificate(self) -> tuple[bytes, datetime]:
+        """ADR 0017 point 2: the runner CA's own certificate and its `not_after`, for the gateway's
+        chain check and for a runner to pin. Public by nature; the private half never leaves M3."""
 ```
 
 | Operation | Callers (service identities) | Credential kinds | Idempotency key | Errors |
@@ -474,7 +478,8 @@ class Signing(Protocol):
 | `MasterKeys.*` | `oaf-api` (operator endpoints, M13 health), the M17 commands | `session` (operator) or none (M17 commands, health) | yes (mutating) | `vault.master_key_exists`, `vault.backup_invalid`, `vault.rotation_in_progress`, `vault.destroy_condition_not_met`, `vault.key_not_found` |
 | `ensure_publisher_key`, `sign` | `oaf-api` (M14; M5 for root-signed revocation lists, ruling R15) | `session`, `api_key` | yes | `vault.signing_key_not_found`, `auth.forbidden` |
 | `installation_root_public_key` | `oaf-api` (M5, M14) | none (installation scope) | no | `vault.signing_key_not_found` |
-| `sign_runner_certificate` | `oaf-runner` | none (scope and tenant come from the runner row M10 created, ADR 0017 point 2) | yes | `vault.unavailable` |
+| `sign_runner_certificate` | `oaf-runner` | none (scope and tenant come from the runner row M10 created, ADR 0017 point 2) | yes | `vault.signing_key_not_found`, `vault.unavailable` |
+| `runner_ca_certificate` | `oaf-runner` (the gateway, at start and when the CA rotates) | none (installation scope; the certificate is public) | no | `vault.signing_key_not_found`, `vault.unavailable` |
 
 **Module identity for `use_secret`** (design 6.3, fix round 1). M4, M5, M12 and M13 run in-process in
 `oaf-api` behind **one** service identity, so the database and ADR 0020 cannot tell them apart. Each
@@ -756,6 +761,36 @@ only; **no grant on any other module's table**): it returns that one ciphertext 
 when the secret's `purpose` is `webhook_signing` and its `bound_ref` equals the endpoint id, else nothing
 (`vault.secret_not_found`). M3 unwraps, checks the MAC, audits (reason `webhook_signature`, service
 `oaf-triggers`) and answers true or false; the plaintext never leaves M3.
+
+**The runner CA** (ADR 0017 point 2; glue#42). The CA that signs remote runners' client certificates
+is M3's, not M10's, and it is **a trust root of its own** — separate from ADR 0020's internal service CA
+and from ADR 0018's installation root key, so a compromise of one does not admit a runner or a service
+under another.
+
+- **Where it lives.** One installation secret, `purpose = 'runner_ca'` (section 1), holding the CA's
+  private key encrypted under the installation key (ADR 0016; the "in the vault under the installation"
+  row of 6.2). It is read only inside M3, by `sign_runner_certificate`, and is never returned by any
+  operation, public or internal. `runner_ca_certificate` returns the **certificate**, which is public.
+- **When it is created.** Lazily, on the first `sign_runner_certificate` or `runner_ca_certificate` of
+  an installation, in one transaction that takes `vault_state` `FOR SHARE` like every other wrap; there
+  is no setup step to forget. Never automatically re-created: a missing secret where one was recorded is
+  `vault.signing_key_not_found`, not a new CA, for the reason point 10 gives for the master key — a CA
+  that regenerates itself on a bad read revokes every runner in the installation and calls it recovery.
+- **What it signs.** A 7-day client certificate, subject `oaf-runner/<runner_id>`, from the CSR M10
+  passes and **the runner id M10 passes** — never a subject, a lifetime or an extension read out of the
+  CSR. The CSR supplies a public key and nothing else that reaches the certificate. No other
+  certificate is ever signed by this CA: it issues client certificates for runner ids and refuses
+  anything else, so it cannot be turned into a second service CA by a caller that asks nicely.
+- **Rotation.** The CA key rotates on the installation-key rotation path, as the other installation
+  secrets do, and a new CA **key** does not mean a new CA **certificate**: the certificate outlives a
+  re-wrap, because the wrap is about storage and the trust root is about identity. Rotating the trust
+  root itself is an operator action that re-issues every live runner's certificate within the 7-day
+  overlap those certificates already have, and is ADR 0017's business, not this contract's.
+- **What a stolen CA key is worth**, restated here because it is the reason this section is short:
+  on its own, neither a new runner nor an existing one. M10 checks a presented certificate's
+  fingerprint against the runner row, and fingerprints are recorded only at registration (which
+  consumes a one-time token) and at renewal (which needs the current key over its own channel). The
+  key still matters and is still rotated if it leaks; it is not sufficient.
 
 **Behaviour every implementation keeps** (ADR 0016):
 
@@ -1121,7 +1156,8 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
   (`unwrap_file_key` for a `file_link` credential, R27), C63 (`M01.run_scope`, R37); fix round 3: C68;
   phase 3 start: C76 (the installation root key and the `installation_root` scope of `sign` pulled into
   phase 3, with the platform root fingerprint in `release.yaml`; P3S-1); phase 6: C88 (`mint_for_run`
-  takes a `MintScope`, and the App token exchange goes through `M10.proxy_fetch`; G3 and G4).
+  takes a `MintScope`, and the App token exchange goes through `M10.proxy_fetch`; G3 and G4); remote
+  runners: C106 (the runner CA as an installation secret, what it signs, and `runner_ca_certificate`).
 
 ## Amendments (2026-11-03, run-ahead)
 
@@ -1341,3 +1377,19 @@ neither call, so production refused every spec with a minted connection (`box.st
    a removal is ordered against:** a removal that committed before it begins is refused; a later one
    lets that one request finish. No lock is held while a value is sent. For an unrestricted connection
    point 2 is the last check, as today.
+
+## Remote-runner amendments (2027-01-01, glue#42)
+
+Written by [glue#42](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/42): the
+runner CA, which *Phase 6 amendments (2026-11-13, P6)* above left owed. README entry C106. No definer
+and no new error code: the CA is an installation secret like the others, and a missing one answers
+`vault.signing_key_not_found`, which section 5 already has.
+
+1. **The runner CA** (section 2 *The runner CA*; sections 1 and 3). The `runner_ca` installation
+   secret, when it is created and when it is deliberately not, what `sign_runner_certificate` takes
+   from the CSR and what it refuses to, and the rotation rule that separates re-wrapping the key from
+   rotating the trust root.
+2. **`runner_ca_certificate`** (section 2 `Signing`, and its row in the operation table). The CA's own
+   certificate and expiry, for `oaf-runner`'s chain check and for a runner to pin at registration.
+   Caller `oaf-runner`, no credential, installation scope: the certificate is public, and handing it
+   back over the same call that registers a runner is what keeps it out of the installer's payload.
