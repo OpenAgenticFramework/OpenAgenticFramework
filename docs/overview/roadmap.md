@@ -21,6 +21,16 @@ flowchart LR
 > **State on 2026-12-06:** phases 1 to 4 are closed (their epics, #56 to #59, closed between
 > 2026-11-15 and 2026-12-05); phases 5 and 6 are open. The table below is the older snapshot.
 
+> **State on 2026-12-31:** the table below is out of date and the Epic links do not work. The
+> Phase 1 to 6 milestones are closed and hold no issues; the work moved to named milestones.
+> Counts today: Connect OAF to your apps 22 closed and 51 open, Autonomous Software Factory
+> 0 of 19, Run on Kubernetes 0 of 12. Issues #56 to #61 were created on 2026-12-08 and are
+> ordinary tickets, not the epics this table links to.
+>
+> Phase 5 has no order written in its issues: 5 of the 51 carry a `Starts after` line. Two
+> contract tasks gate the rest, and say so themselves: #57 for outbound webhooks, MCP and the
+> SDKs, #42 for the remote runner.
+
 | Phase | Epic | Plan | Tasks | State |
 |---|---|---|---|---|
 | 0 Architecture | — | not published | done | closed 2026-10-29 |
