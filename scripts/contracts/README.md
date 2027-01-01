@@ -6,9 +6,9 @@ can run them (Ruling (2026-10-29) L62; the walkthrough check is P1-43).
 
 | Script | What it does |
 |---|---|
-| `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 14-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional, and every full contract declares its kind at all. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
+| `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 14-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional, every full contract declares its kind at all, and no label line in a full contract's body marks a part of it draft. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
 | `check_user_help.py` | The user help (P3-16): every page of `docs/user` in `en` and `es` with its "what you can do here" and limits sections; every relative link and heading anchor in `docs/user` and `docs/help` resolves; the platform's internal word for a workspace never appears; and every help topic has its `docs/help/<topic>.md` linking its pages in both languages. With `--ui <oaf-ui checkout>` it also reads `src/shell/help.ts` and `src/shell/nav.ts`: the screens' help links still point at `docs/help`, and every navigation id and literal `helpUrl("...")` topic is covered or listed as deferred. Its negative controls are in `tests/test_user_help_check.py`. |
-| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (22), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
+| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (42), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
 
 Run them from the repository root (`check_user_help.py` covers the user help, P3-16):
 
@@ -18,7 +18,7 @@ python3 -I scripts/contracts/plant_faults.py docs/architecture/contracts
 python3 -I scripts/contracts/check_user_help.py [--ui ../oaf-ui]
 ```
 
-Expected on this branch: every count line ends in `0` problems, and `planted faults: 40 of 40 caught`.
+Expected on this branch: every count line ends in `0` problems, and `planted faults: 42 of 42 caught`.
 
 **The walkthrough check** (check 8) reads `docs/overview/README.md`, which is not inside the contracts
 directory: the path is the second argument, and defaults to `<contracts-dir>/../../overview/README.md`.
@@ -72,7 +72,15 @@ fails on its own: there is no such kind, and M12 carried "full for phase 1, draf
 phase 0 to phase 5 while every other check passed the file, because the others read names and none of
 them asks whether the text behind a name was ever written.
 
-Three things it does that are easy to leave out, and each is a hole a review found in the first
+**Check 7 compares signatures, not just names** (glue#57 round 2). It used to confirm that a list A
+definer had a row in M01 section 2's table; M01 and the README declared `finish_delivery_job` with
+two different argument lists and it reported no problem. Parameter names are normalised away first,
+because M01 writes some rows `p_policy text` where list A writes `text`. Tightening it found two
+disagreements older than that issue, `oaf.mint_restore_session` and `oaf.check_setup_token`, which
+need their module's owner to say which side is right: they are in `SIG_UNRESOLVED`, dated and
+ticketed, so the check ships and the disagreement stays visible instead of being normalised away.
+
+Four things check 11 does that are easy to leave out, and each is a hole a review found in the first
 draft of it. It rejects a full contract that declares **no** Status, Kind or Owning phase row at all,
 not only one that declares the wrong thing: a rule that fires on a bad row and not a missing one
 makes deleting the row the cheapest way to pass. Its floors count **distinct** modules, because on a

@@ -220,12 +220,34 @@ for n in NEW:
 # ---- 7. every README A definer is defined by its semantic owner: named (schema-qualified, or as
 #         `name(` under a schema heading) in the owner's own contract outside its Amendments note;
 #         and every oaf.* one is also in M01 section 2's oaf table (Task 12)
+# A definer's SIGNATURE, not only its name. Check 7 used to confirm a row existed in M01's table,
+# which let M12 and M01 carry `finish_delivery_job(uuid, boolean)` and `(uuid, integer, text)` at the
+# same time and pass (glue#57 review round 2). Parameter names are stripped before comparing, because
+# M01 writes some rows `p_policy text` and list A writes `text`, and those are the same signature.
+SIG_RE = re.compile(r"`((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
+def norm_sig(sig: str) -> str:
+    name, args = sig.split("(", 1)
+    args = args.rstrip(")")
+    parts = []
+    for a in (x.strip() for x in args.split(",") if x.strip()):
+        toks = a.split()
+        parts.append(toks[-1] if len(toks) > 1 and toks[0].startswith("p_") else a)
+    return f"{name}({', '.join(parts)})"
+# Two signatures that disagreed before this check existed and are not this issue's to settle: each
+# needs its module's owner to say which is right. Listed, dated and ticketed rather than normalised
+# away, so the check ships and the disagreement stays visible.
+SIG_UNRESOLVED = {"oaf.mint_restore_session", "oaf.check_setup_token"}  # glue#57, 2027-01-01
+
 body = {k: re.split(r"^## Amendments", t, flags=re.M)[0] for k, t in FILES.items()}
 m01_tab = section(FILES["M01"], r"^### Definer functions in `oaf`", r"^## |^### ")
 m01_first_col = set()
+m01_sigs: dict[str, str] = {}
 for l in m01_tab.splitlines():
     if l.startswith("|") and l.count("|") > 2:
-        m01_first_col |= set(def_re.findall(l.split("|")[1]))
+        cell = l.split("|")[1]
+        m01_first_col |= set(def_re.findall(cell))
+        for sig in SIG_RE.findall(cell):
+            m01_sigs.setdefault(sig.split("(")[0], norm_sig(sig))
 owner_checked = 0
 for line in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| ([^|]*) \| [^|]* \|$", line)
@@ -245,6 +267,12 @@ for line in asec.splitlines():
         fails["owner_def"].append(f"A{n} {f}: not defined in {', '.join('M'+o for o in owners)} (outside its Amendments note)")
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
+    elif schema == "oaf" and f not in SIG_UNRESOLVED:
+        want = SIG_RE.findall(fcell)
+        if want and f in m01_sigs and norm_sig(want[0]) != m01_sigs[f]:
+            fails["owner_def"].append(
+                f"A{n} {f}: list A says {norm_sig(want[0])} and M01 section 2's table says "
+                f"{m01_sigs[f]}; one definer, two signatures")
 print(f"README A definers checked against their owner's contract: {owner_checked}; problems: {len(fails['owner_def'])}")
 
 # ---- 8. the walkthrough names only operations that exist, every arrow names one, and every
@@ -512,6 +540,11 @@ DRAFTY = re.compile(r"\b(draft|provisional)\b", re.I)
 FULLY = re.compile(r"\bfull\b", re.I)
 HEADER_ROW = re.compile(r"^\| (?:\*\*)?(Status|Kind|Owning phase)(?:\*\*)? \| (.*?) \|\s*$")
 PARENS = re.compile(r"\([^()]*\)")
+# (e) a label line: a short phrase ending in a colon that introduces a section of the body. M12
+# carried "Phase 5 (draft):" through this whole issue, and (b), (c) and (d) all walked past it: it
+# is not a header row, not a markdown heading, and its parenthesis says draft rather than
+# provisional. Measured across all 18 contracts, this pattern matches that line and nothing else.
+LABEL = re.compile(r"^\s*\**[A-Z][^.`|]{0,60}\b(draft|provisional)\b[^.`|]{0,25}:\s*$", re.I)
 
 kind_full = kind_headers = 0
 seen_mods: set[str] = set()
@@ -551,7 +584,14 @@ for mod, kind in MAP_ROW.findall(section(README, r"^## Module map")):
         fails["kind"].append(f"{mod}: the map calls it full and its first 30 lines declare no Status, "
                              f"Kind or Owning phase row at all, so the contract itself claims nothing")
     kind_headers += 1 if declared else 0
+    infence = False
     for i, line in enumerate(t.splitlines(), 1):
+        if line.startswith("```"):
+            infence = not infence
+            continue
+        if not infence and LABEL.match(line):                 # (e)
+            fails["kind"].append(f"{mod}:{i}: the map calls it full, this label marks a part of the "
+                                 f"body draft or provisional: {line.strip()[:80]}")
         if line.startswith("#") and DRAFTY.search(line):      # (c)
             fails["kind"].append(f"{mod}:{i}: the map calls it full, this heading is marked draft or "
                                  f"provisional: {line.strip()[:80]}")

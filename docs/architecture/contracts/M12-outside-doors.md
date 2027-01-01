@@ -23,13 +23,13 @@ Phase 1 (full):
 - `M17.get_public_origins` — the API's public origin and the recorded UI origins, for CORS and the `Origin` check (ADR 0009 points 3–5).
 - `M09.streamRunEvents` and every other `/v1/runs…`, `/v1/pending-actions…`, `/v1/settings/runs` operation — **routed** by the gateway to `oaf-orchestrator`, which serves them (ruling R11); M9 owns the stream's content and path.
 
-Phase 5 (draft):
+Phase 5:
 - `M01.authorize` — MCP tools are checked exactly as the REST operation they map to; a key's narrow scope is evaluated inside it (scope narrows the role, never widens it).
 - `M01.issue_oauth_client_session` — MCP OAuth sign-in: the user signs in through M1's own login, and M1 issues the session for the chosen workspace.
 - `M01.rate_limit_for` — per-key limit settings (phase 5).
 - `M03.create_secret`, `M03.replace_secret_value`, `M03.delete_secret`, `M03.use_secret` — outbound webhook signing secrets are stored encrypted by M3 and used by M12 to sign (ruling R4; M12 joins design 6.3's out-of-run list).
-- `oaf.enqueue_webhook_delivery(uuid, text)` (definer in M01's `oaf` schema) — each delivery is a job keyed on its delivery row (ruling R6).
-- `oaf.mint_bound_job_credential(text, uuid)`, `oaf.delivery_binding(uuid)`, `oaf.finish_delivery_job(uuid, integer, text)` — the delivery job's bound credential, its scope, and its outcome (README A95, A186, A187).
+- `oaf.enqueue_webhook_delivery(uuid, text, text)` (definer in M01's `oaf` schema) — each delivery is a job keyed on its delivery row (ruling R6).
+- `oaf.dequeue_delivery_job()`, `oaf.mint_bound_job_credential(text, uuid)`, `oaf.delivery_binding(uuid)`, `oaf.finish_delivery_job(uuid, integer, text)` — taking a due delivery job, the bound credential minted for that one attempt, its scope, and its outcome (README A190, A95, A186, A187).
 - The emitters' `<schema>.enqueue_event_job(uuid, text)` (A77) — how a subscribable event becomes a job whose credential already carries the event's tenant (README *Event consumers: which credential*, step 2).
 - `M13.record_audit` — subscription changes; every MCP action is audited with source `mcp`, set by M12 in the call context (ruling R5).
 - `M10.proxy_fetch` — every outbound webhook delivery (and the subscription's address check) goes through M10's egress proxy, which refuses private, loopback, link-local, cloud-metadata and platform-internal ranges and connects only to the address it checked (ruling R18); a subscription URL that resolves there is `webhook.url_invalid`.
@@ -171,7 +171,7 @@ class OutboundWebhooks(Protocol):
         """Fan an event out to the tenant's matching subscriptions; signed, retried with back-off.
         Called by the event job, under a credential whose tenant the emitter's own definer set: it
         enqueues one delivery row and one job per matching subscription through
-        `oaf.enqueue_webhook_delivery(uuid, text)` (A18) and returns. The consumer loop itself holds
+        `oaf.enqueue_webhook_delivery(uuid, text, text)` (A18) and returns. The consumer loop itself holds
         nothing and only turns a subscribable event into that job. The sending is the job's."""
     async def resend(self, ctx: TenantContext, delivery_id: str) -> WebhookDelivery:
         """Queue a new attempt of a logged delivery: a new row naming the one it repeats, with the
@@ -259,30 +259,40 @@ it follows the shape M11's firings already have, definer for definer (ruling R6,
 2. `oaf_worker` takes that job with `oaf.dequeue_event_job('webhook_delivery')` (A156) and runs it
    under the event job's `job` credential, **whose tenant is the event's**, established by the
    emitter's own definer in step 1. Under that credential it calls
-   `oaf.enqueue_webhook_delivery(uuid, text)` (A18) with the event id and the emitter's schema name.
+   `oaf.enqueue_webhook_delivery(uuid, text, text)` (A18) with the event id, the emitter's schema
+   name and the **event type**. All three ride the job row: A77 reads them from the emitter's own
+   event row, A92 records them and A156 hands them back. The type decides which subscriptions match,
+   so it is no more the caller's word than the tenant is.
    A18 therefore reads **no** emitter table and takes **no** tenant from its caller: the tenant is
    already the credential's, which is the same trick that lets every other event job work. It matches
-   that tenant's active subscriptions, inserts one `webhook_deliveries` row per match, and enqueues one
-   delivery job per row with a **bound** `job` credential from
-   `oaf.mint_bound_job_credential('webhook_delivery', delivery_id)` (A95), whose tenant and scope come
-   from M12's own binding definer `oaf.delivery_binding(uuid)` (A186). A18's owner is on A95's
-   `EXECUTE` list beside the owners of A39 and A80, which is the grant that makes this call legal.
-3. The delivery job runs under that bound credential, which reaches **one** delivery row, **one**
+   that tenant's active subscriptions, inserts one `webhook_deliveries` row per match, and enqueues
+   one `queued` delivery job per row. **It mints nothing.**
+3. A worker takes a due delivery job with `oaf.dequeue_delivery_job()` (A190), which mints the
+   **bound** `job` credential through `oaf.mint_bound_job_credential('webhook_delivery',
+   delivery_id)` (A95), whose tenant and scope come from M12's own binding definer
+   `oaf.delivery_binding(uuid)` (A186). A190 is `oaf.dequeue_firing_job` for deliveries, and it is
+   where every attempt is minted, the first and the retries alike.
+
+   **One minting site is the point.** Minting at enqueue would leave the first attempt's credential
+   made at a different moment, by a different definer, from the retries', and a retry can be 24 hours
+   later than the enqueue while a bound credential lives ten minutes. Scheduling a retry with no
+   definer authorised to mint when it came due is the gap this closes: the rule existed and the
+   caller did not.
+4. The delivery job runs under that bound credential, which reaches **one** delivery row, **one**
    subscription and **one** secret. It sends through `M10.proxy_fetch` (ruling R18, README C36) — never
    directly — so the address is re-checked at every attempt and DNS rebinding buys nothing.
-4. `oaf.finish_delivery_job(uuid, integer, text)` (A187) takes the job, the **HTTP status the target
+5. `oaf.finish_delivery_job(uuid, integer, text)` (A187) takes the job, the **HTTP status the target
    returned** (null for a transport failure) and an error string. Not a boolean: the rule below turns
    on *which* failure it was, and 410 and a connection reset both arrive as "false". It inserts the
    `webhook_delivery_attempts` row, sets the delivery's next attempt time or its final status, and
    revokes the credential either way, as A172 does for a firing. A retry is a fresh credential for a
    fresh attempt, never the same one held open.
 
-   **A retry mints again.** A95 admits a source row inserted in the current transaction, which is what
-   a first attempt is. A retry can be up to 24 hours later and the delivery row is long committed, so
-   A95 gains the same exception it already makes for a reopened firing: a `webhook_delivery` row whose
-   `next_attempt_at` has arrived and whose previous credential A187 has revoked may be minted for
-   again. Without that clause the first retry fails on A95's own precondition and the back-off
-   schedule below is unreachable after attempt one.
+   **A95 gains the clause that lets this work at all.** It admits a source row inserted in the
+   current transaction, and a delivery row is committed long before A190 picks its job up — at the
+   first attempt as much as at the sixth. So a `webhook_delivery` whose `next_attempt_at` has arrived
+   may be minted for, the same exception A95 already makes for a reopened firing. Without it no
+   delivery attempt is mintable and the schedule below is unreachable.
 
 **Retries.** 2xx is delivered. Anything else, and any transport failure, is retried at **1 min, 5 min,
 30 min, 2 h, 6 h and 24 h** — six attempts after the first, about 33 hours — then the delivery is
@@ -685,7 +695,7 @@ Listed for Task 12 in [`README.md`](README.md) *Amendments for Task 12* (ruling 
 
 - **A:** A18 (`oaf.enqueue_webhook_delivery`, phase 5; its owner, grants and body written 2027-01-01,
   glue#57), A186 (`oaf.delivery_binding(uuid)`), A187 (`oaf.finish_delivery_job(uuid, integer,
-  text)`), A188
+  text)`), A190 (`oaf.dequeue_delivery_job()`), A188
   (`m12_outside_doors.consume_authorization_code(text)`), A189
   (`m12_outside_doors.register_oauth_client(text, text[], text)`).
 - **B:** B1 (outbound webhook signing secrets).
@@ -738,7 +748,7 @@ entry C85. No open question of this contract is closed by it.
 
 Written by [glue#57](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/57), which is
 this contract's phase 5 Task 0: the sections design 8 point 2 says are finished and reviewed at phase
-5 start. README entries A186–A189 and C108–C111. Open questions 6 and 7 are closed.
+5 start. README entries A186–A190 and C108–C111. Open questions 6 and 7 are closed.
 
 1. **This contract is now full** (header; the module map in `README.md` and in
    [`../README.md`](../README.md)). It read "Full for phase 1, **draft** for phase 5" from phase 0
@@ -803,14 +813,23 @@ its job. What changed, and why each was wrong:
    emitter's own `enqueue_event_job` sets the tenant, and A18 runs under that credential.
 2. **A18 took one id for a two-part key.** Each module writes its own outbox and an event id is
    unique only within one, so two emitters could collide. It takes the emitter and the id.
-3. **A95 would not have let A18 call it.** Its `EXECUTE` list named the owners of A39 and A80 and
-   M12's role is neither, so the first enqueue would have failed on permissions. A grant to call a
-   definer is not a grant that definer's callee honours.
-4. **A95 would not have let a retry mint.** It admits a row inserted in the current transaction; a
-   retry is up to 24 hours later, so the schedule was unreachable past the first attempt.
-5. **The delivery uniqueness did not constrain the ordinary case.** `resend_of` is null on every
+3. **A95 would not have let the enqueue mint.** Its `EXECUTE` list named the owners of A39 and A80
+   and M12's role is neither. A grant to call a definer is not a grant that definer's callee honours.
+4. **A95 would not have let a retry mint**, and round 2 found that **nothing was authorised to mint
+   one anyway**: A187 scheduled the next attempt and no definer could serve it. Both go away with
+   A190, which takes a due delivery job and mints for it, first attempt and retries alike.
+5. **A18 matched on an event type it had no way to know** (round 2). It reads no emitter table by
+   design, and the job row did not carry the type, so the match had no row behind it. A92 records the
+   type from the emitter's own row and A156 returns it.
+6. **M01 and the README declared two different signatures** for `finish_delivery_job`, and check 7
+   passed them, because it confirmed a row existed rather than that it agreed. The check compares
+   normalised signatures now, which found two more disagreements that predate this issue.
+7. **`Phase 5 (draft):` survived in this contract's own body** (round 2), past a check written to
+   stop exactly that: it is not a header row, not a heading, and says draft rather than provisional.
+   Check 11 reads label lines now, and a planted fault covers it.
+8. **The delivery uniqueness did not constrain the ordinary case.** `resend_of` is null on every
    first delivery and a unique index treats nulls as distinct, so the same event could insert twice
    and deliver twice. `NULLS NOT DISTINCT`.
-6. **A187 could not tell a 410 from a reset.** It took a boolean, and the rule turns on which failure
+9. **A187 could not tell a 410 from a reset.** It took a boolean, and the rule turns on which failure
    it was: one deactivates the subscription, the other retries.
-7. **Every attempt was promised a row with nowhere to put it.** `webhook_delivery_attempts` exists.
+10. **Every attempt was promised a row with nowhere to put it.** `webhook_delivery_attempts` exists.

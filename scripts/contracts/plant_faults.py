@@ -46,7 +46,13 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           "kind-draft-heading": ("kind", "this heading is marked draft or provisional"),
           "kind-provisional-name": ("kind", "names something provisional"),
           "kind-no-declaration": ("kind", "declare no Status, Kind or Owning phase row at all"),
-          "kind-duplicate-row": ("kind", "twice")}
+          "kind-duplicate-row": ("kind", "twice"),
+          # The label line and the signature match, both added in review round 2 because the
+          # control set walked past the real thing they are for: "Phase 5 (draft):" sat in M12's
+          # body through this whole issue, and M01 and the README declared one definer with two
+          # signatures while check 7 reported no problem.
+          "kind-draft-label": ("kind", "this label marks a part of the body draft or provisional"),
+          "owner-def-signature": ("owner_def", "one definer, two signatures")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
  "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),
@@ -58,7 +64,7 @@ faults = {
  "definers": ("M09-orchestrator.md", "| `oaf.enqueue_job()` |", "| `oaf.enqueue_job()`, `oaf.made_up_definer(uuid)` |"),
  # Anchor updated 2027-01-01 (glue#57): A95's execute list gained A18's owner, so the old anchor
  # stopped matching. The fault is the same one, stripping the owner and execute clause.
- "definers-owner": ("README.md", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (owned by M1's minting role; executable only by the owners of A39, A80 and A18, pinned", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (pinned"),
+ "definers-owner": ("README.md", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (owned by M1's minting role; executable only by the owners of A39, A80 and A190, pinned", "| 95 | `oaf.mint_bound_job_credential(text, uuid)` (pinned"),
  "amend-r3": ("M11-triggers.md", "A95 and A97", "A95 and A100"),
  "definers-owner-r5": ("README.md", "| 105 | `oaf.revoke_firing_credentials(uuid)` (owned by M1's minting role; executable only by A100's owner;", "| 105 | `oaf.revoke_firing_credentials(uuid)` (pinned;"),
  "amend-r5": ("M11-triggers.md", "A105 (`oaf.revoke_firing_credentials(uuid)`", "A999 (`oaf.revoke_firing_credentials(uuid)`"),
@@ -181,6 +187,13 @@ faults = {
  "kind-duplicate-row": ("README.md",
      "| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md)",
      "| M11 Triggers | [M11-triggers.md](M11-triggers.md) | `oaf-triggers` | 2 | full |\n| M12 Outside doors | [M12-outside-doors.md](M12-outside-doors.md)"),
+ # A part of a full contract's body declared draft by a label: not a header row, not a heading, and
+ # the exact line that survived this issue until round 2 found it.
+ "kind-draft-label": ("M12-outside-doors.md", "\nPhase 5:\n", "\nPhase 5 (draft):\n"),
+ # One definer, two signatures, in the two places that both declare it. Check 7 read this as a row
+ # that exists and reported nothing.
+ "owner-def-signature": ("M01-identity.md",
+     "`oaf.finish_delivery_job(uuid, integer, text)`", "`oaf.finish_delivery_job(uuid, boolean)`", ALL),
  # An operation name nobody settled, in a contract that calls itself full. The names in M12's OAuth
  # table were "provisional" for five phases and a reader had no way to know which were safe to use.
  "kind-provisional-name": ("M12-outside-doors.md",
