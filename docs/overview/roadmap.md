@@ -1,8 +1,9 @@
 # Roadmap
 
 Six build phases after phase 0 (architecture, done). **Each phase ends in a review before the next
-starts** (design 9). Each phase has an **epic** issue in this repository that lists every task issue,
-in every repository, with its state.
+starts** (design 9). Each phase was meant to have an **epic** issue in this repository listing every
+task issue, in every repository, with its state. None exists today, so a phase's live list is its
+**milestone**, linked in the table below.
 
 ```mermaid
 flowchart LR
@@ -19,21 +20,34 @@ flowchart LR
 > Kubernetes.
 
 > **State on 2026-12-06:** phases 1 to 4 are closed (their epics, #56 to #59, closed between
-> 2026-11-15 and 2026-12-05); phases 5 and 6 are open. The table below is the older snapshot.
+> 2026-11-15 and 2026-12-05); phases 5 and 6 are open.
 
-| Phase | Epic | Plan | Tasks | State |
+> **Updated 2026-12-31.** The table now links milestones instead of epics, and its State column was
+> refreshed. The old Epic links pointed at #56 to #61, which were created on 2026-12-08 and are
+> ordinary tickets, so they were never the epics this page described. Nothing in the organisation is
+> a phase epic now, so "the epic is the live list" below no longer has a referent; the milestone is.
+>
+> Phase 5 has no order written in its issues either: 5 of its 51 carry a `Starts after` line. Two
+> contract tasks gate the rest, and say so themselves: #57 for outbound webhooks, MCP and the
+> SDKs, #42 for the remote runner.
+
+| Phase | Milestone | Plan | Planned tasks | State on 2026-12-31 |
 |---|---|---|---|---|
 | 0 Architecture | — | not published | done | closed 2026-10-29 |
-| 1 Foundation | [#56](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/56) | not published | 47 on the epic, counted 2026-11-02 (35 planned, the rest added by the audit and since) | **open**: waves 0 and 1 merged, wave 2 in progress; 21 closed and 26 open on 2026-11-02 |
-| 2 Run engine | [#57](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/57) | not published | 41 | planned |
-| 3 Agents | [#58](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/58) | not published | 55 | planned |
-| 4 Workflows | [#59](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/59) | not published | 42 | planned |
-| 5 Outside doors | [#60](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/60) | not published | 38 | planned |
-| 6 Software factory | [#61](https://github.com/OpenAgenticFramework/OpenAgenticFramework/issues/61) | not published | 38 | planned |
+| 1 Foundation | — | not published | 47 | closed |
+| 2 Run engine | — | not published | 41 | closed |
+| 3 Agents | — | not published | 55 | closed |
+| 4 Workflows | — | not published | 42 | closed |
+| 5 Outside doors | [Connect OAF to your apps](https://github.com/search?q=org%3AOpenAgenticFramework+is%3Aissue+is%3Aopen+milestone%3A%22Connect+OAF+to+your+apps%22) | not published | 38 | open, 22 closed and 51 open |
+| 6 Software factory | [Autonomous Software Factory](https://github.com/search?q=org%3AOpenAgenticFramework+is%3Aissue+is%3Aopen+milestone%3A%22Autonomous+Software+Factory%22), [Run on Kubernetes](https://github.com/search?q=org%3AOpenAgenticFramework+is%3Aissue+is%3Aopen+milestone%3A%22Run+on+Kubernetes%22) | not published | 38 | open, 0 closed and 31 open |
+
+The Milestone column links to an organisation-wide search, because a milestone exists separately in
+each repository and its own page shows only that repository's share. Phases 1 to 4 have no live
+milestone: theirs are closed and hold no issues.
 
 **The counts move.** Phase 1's figures are a count taken from the forge on 2026-11-02; four tickets
-were added that same day. The epic is the live list, this table is a snapshot, and the epic's own
-checkboxes are what a reader should trust on the day. Whoever edits a row says when it was counted.
+were added that same day. The milestone is the live list and this table is a snapshot, so open the
+milestone search rather than trusting a number here. Whoever edits a row says when it was counted.
 
 ## How a phase runs
 
