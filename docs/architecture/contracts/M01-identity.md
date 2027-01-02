@@ -496,6 +496,12 @@ class Credentials(Protocol):
         rotated away *and* past its bound is `auth.refresh_reused` and takes the chain with it,
         because reading a spent token as a plain expiry would leave a stolen token's chain alive.
 
+        **So a spent token is remembered for at least as long as it could still be presented** —
+        the 30-day absolute bound of the chain it belonged to, not the 7-day idle window. Purging a
+        rotated token at its own expiry would turn every late reuse into `auth.refresh_invalid`,
+        which revokes nothing, and the precedence rule above would then be unimplementable for
+        exactly the case it was written for. Only the value's hash need be kept, not the value.
+
         A refresh by a user who has since lost the workspace is `auth.refresh_invalid`, checked
         after the binding and the reuse rule: the token is this client's and unspent, so there is
         no chain to punish, and the session simply cannot be issued. The session it returns dies when the user's
@@ -757,6 +763,14 @@ regex: ^oaf[skrdjal]_ten_[0-9a-f]{32}_[0-9a-f]{64}$     (106 characters, ASCII, 
      matches when the target's own `ref` is in it **or any of its `parents` is** (`Target.parents`,
      section 2), so a scope naming workflow X admits a run *of* workflow X, which is what
      "run workflow X only" means and the reason the check cannot be a plain action-set intersection.
+
+     **An action called with no `Target` is refused by a non-empty `targets` set.** `authorize`
+     takes `target: Target | None`, so workspace-level actions — listing members, reading settings —
+     arrive with nothing to match. They are refused rather than admitted: a scope that named the
+     targets it may reach cannot have meant "and also everything that has no target", and admitting
+     them would make "run workflow X only" silently include every untargeted action in the role.
+     A scope with `targets: None` is unaffected, which is how a key is given actions across the
+     workspace.
 
    An **empty** `targets` set is not the same as `None`: it admits nothing. An empty `actions` set
    admits nothing either, whatever `targets` says. **Both are refused at creation** rather than
@@ -2296,7 +2310,13 @@ later reader checks instead of the diff.
    permission system: `call_tool` runs the mapped public operation through the same service call the
    REST route makes, so `authorize` decides and the scope narrows the role there, once. `list_tools`
    asks the same question rather than keeping a list of who may see what, which is why a tool the
-   caller may not call is neither listed nor callable.
+   caller may not call is neither listed nor callable. **Amended 2027-01-01 (oaf-kernel#17): read
+   "may not call" as the operation, not the target.** `permitted_actions` answers about actions, so
+   a tool whose operation this credential can never invoke is neither listed nor callable, as
+   stated; a tool it can invoke is listed even when every target for it has been deleted or
+   unshared, and those calls are refused on the target exactly as the REST route refuses them. The
+   sentence was written before `permitted_actions` had a shape and read as a promise about targets,
+   which no listing can keep without re-reading every module's rows on every request.
 
 ## Amendments (2027-01-01, oaf-kernel#17)
 
@@ -2362,7 +2382,14 @@ wrong about the other. The relationship is the claim; the arithmetic was the err
 from it: a code added to one side without the other breaks a set equality that currently holds, and
 is the thing to avoid.
 
-**Not settled here.** Whether a scope may name an action a **higher** role could perform, so that
-the key keeps working if its role is later raised, or whether `createApiKey` refuses that too. The
-plan does not say and nothing in the estate depends on it yet; the narrowing rule holds either way,
-because the role is read on every call and the intersection is computed then.
+**A scope may name an action above the key's own role, and creation succeeds.** This was left open
+in a first draft of this amendment and should not have been: it follows from the two rules already
+stated and does not need a new one. `allowed = role ∩ scope` is computed on every call and the role
+is **re-read** on every call, so an action above the role is simply never in the intersection — the
+key behaves exactly as if the scope had not named it, and begins to permit it only if an admin later
+raises the role. Refusing it at creation would instead make `createApiKey` depend on the role at one
+instant, and would mean a scope had to be rewritten every time a role moved.
+
+Left open deliberately, because nothing in the estate turns on it: whether `createApiKey` should
+**warn** that part of a scope is currently inert. That is a UI question about `ApiKey` responses,
+not a rule about what `authorize` decides.

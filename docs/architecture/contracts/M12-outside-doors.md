@@ -368,6 +368,14 @@ table of who may see what. **A tool the caller may not call is not listed and is
 unknown or unlisted name is `mcp.tool_not_found` (404), one code for both, so the tool list is not an
 oracle for what the workspace contains.
 
+**"May not call" is about the operation, not the target** (amended 2027-01-01, oaf-kernel#17, with
+M01's matching amendment). `M01.permitted_actions`, which `list_tools` asks, answers about actions:
+role ∩ scope with the kind rules applied and targets and shares ignored. So a tool whose operation
+this credential can never invoke is absent from the list and refused if named, as above; a tool it
+can invoke is listed even when every target for it has been deleted or unshared, and those calls are
+refused on the target exactly as the REST route refuses them. Filtering the list by target would
+mean re-reading every module's rows on every listing, and would still not change what a call does.
+
 **Audit.** Every call is audited with `source = mcp` (ruling R5), set by this entry point and carried
 in the call context; M1's source table (section 2 of M01) already gives `mcp` precedence over the
 credential's own source for any request on this endpoint.
