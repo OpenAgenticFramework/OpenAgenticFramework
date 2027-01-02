@@ -478,7 +478,7 @@ A failure leaves the claim to be retried; the purge never names a tenant from in
 | `oaf.enqueue_tenant_purge_for(uuid)`, `oaf.revoke_tenant_credentials_for(uuid)` | `oaf_tenancy` | **proposed** (R21): target from the lifecycle row; used by `delete_buyer_tenant` |
 | `oaf.record_installation_access(uuid, uuid)` | `oaf_app` | **proposed** (ADR 0014 *Installation writes*: "must check the parent link at install time", read from `oaf.tenant_links`); OQ 3 |
 | `oaf.mint_buyer_api_key(uuid)` | `oaf_app` | **proposed** (rulings R16, R21, R34): the argument is `create_buyer_tenant`'s `create` lifecycle row of this transaction, so the key is minted once, at creation; called through `M01.mint_buyer_api_key` |
-| `oaf.mint_restore_session(uuid, text, uuid)` | `oaf_auth` | **proposed** (ruling R16); the owner's login to undo a deletion (`createRestoreSession`) |
+| `oaf.mint_restore_session(uuid, text, uuid, uuid)` | `oaf_auth` | **proposed** (ruling R16); the owner's login to undo a deletion (`createRestoreSession`). The fourth argument is the required refresh family (ruled 2026-11-03 (run-ahead), oaf-api#158); this row said three until 2027-01-01 |
 | `oaf.claim_grace_end_purge()`, `oaf.complete_grace_end_purge(uuid)`, `oaf.tenant_purge_claimed(uuid)`, `oaf.purge_tenant_authority_rows(uuid)` | maintenance role | **proposed** (rulings R6, R16; the last from fix round 1) |
 | `oaf.tenant_id_tombstoned(uuid)` | `oaf_app`, `oaf_auth` | **proposed** (ADR 0006 A6); called through `M18.is_tenant_id_tombstoned` and inside `create_personal_tenant` / `create_buyer_tenant` |
 | `oaf.current_credential_is_operator()` | `oaf_app`, `oaf_auth` | **proposed** (fix round 1); the operator check inside the operator definers |

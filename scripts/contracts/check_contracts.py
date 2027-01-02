@@ -240,31 +240,31 @@ SQL_TYPE = re.compile(r"^(?:uuid|text|int|integer|bigint|smallint|boolean|bool|j
 def type_sig(sig: str) -> str | None:
     """The signature as types, or None if this is a call site rather than a declaration."""
     name, args = sig.split("(", 1)
+    parts = [x.strip() for x in args.rstrip(")").split(",") if x.strip()]
+    if not parts:
+        # `foo()` names no types, so it asserts nothing: in this corpus it is shorthand for the
+        # function, not a claim that it takes no arguments. Reading it as a claim made
+        # `create_file_key_for_link()` contradict the three-argument form it is shorthand for.
+        # The cost is that a genuinely zero-argument definer is not compared by this rule, which is
+        # honest: there is no way to tell the two apart from the text, and a rule that guessed would
+        # be wrong one way or the other. `oaf.dequeue_delivery_job()` is the one such definer today.
+        return None
     out = []
-    for a in (x.strip() for x in args.rstrip(")").split(",")):
-        if not a:
-            continue
+    for a in parts:
         t = a.split()[-1] if len(a.split()) > 1 else a   # drop p_-style parameter names
         if not SQL_TYPE.match(t):
             return None
         out.append(t.lower().replace("integer", "int"))
     return f"{name}({', '.join(out)})"
 
-# Disagreements that predate this check and are not glue#57's to settle: each needs its module's
-# owner to say which side is right. An entry pins the exact SET of signatures it excuses, never the
-# name, so any other disagreement on that name still fails; the outstanding entries print in the
-# count line on every run; and an entry whose disagreement has gone away fails as stale, so a
-# resolved one cannot sit there excusing the next one.
-SIG_UNRESOLVED = {  # glue#57, 2027-01-01
-    "oaf.mint_restore_session": {"oaf.mint_restore_session(uuid, text, uuid)",
-                                 "oaf.mint_restore_session(uuid, text, uuid, uuid)"},
-    "oaf.check_setup_token": {"oaf.check_setup_token(text)",
-                              "oaf.check_setup_token(text, text)"},
-    # The bare `()` mentions read as shorthand rather than a claim of no arguments, but the
-    # function takes three, and which way to write it is M03's call.
-    "m03_vault.create_file_key_for_link": {"m03_vault.create_file_key_for_link()",
-                                           "m03_vault.create_file_key_for_link(int, bytea, bytea)"},
-}
+# PostgreSQL overloads two forms of one name on purpose, and the per-line reading below cannot see
+# one whose forms are declared on different lines -- `oaf.check_setup_token(text)` and
+# `(text, text)` are four places apart and the corpus calls the second "the overload" in all four.
+# The discriminator: two forms are an overload when EACH has its own numbered entry in list A, and
+# a disagreement when only one does. Measured over the corpus it separates exactly the real cases:
+# check_setup_token has rows 33 and 135, while mint_restore_session's stale three-argument spelling
+# had a row and the ruled four-argument form had none. Two numbered entries is what declaring an
+# overload looks like, so this is the corpus saying so rather than the check guessing.
 
 body = {k: re.split(r"^## Amendments", t, flags=re.M)[0] for k, t in FILES.items()}
 m01_tab = section(FILES["M01"], r"^### Definer functions in `oaf`", r"^## |^### ")
@@ -288,21 +288,26 @@ for mod, text in sorted({**FILES, "README": README}.items()):
                 per_name.setdefault(t.split("(")[0], set()).add(t)
         for name, sigs in per_name.items():
             sig_lines.setdefault(name, {}).setdefault(frozenset(sigs), []).append(f"{mod}:{i}")
-sig_excused = 0
-sig_seen: set[str] = set()
+# A signature with its own numbered entry in list A: the first function a row's function cell names
+# is what that row declares.
+a_row_sig: set[str] = set()
+for l in asec.splitlines():
+    m = re.match(r"^\| (\d+) \| (.*?) \| [^|]* \| [^|]* \|$", l)
+    if m:
+        for raw in SIG_RE.findall(m.group(2))[:1]:
+            if (t := type_sig(raw)):
+                a_row_sig.add(t)
+sig_overloads = 0
 for name, groups in sorted(sig_lines.items()):
     if len(groups) == 1:
         continue
     all_sigs = set().union(*groups)
-    exc = SIG_UNRESOLVED.get(name)
-    if exc == all_sigs:
-        sig_excused += 1
-        sig_seen.add(name)
+    if all(sig in a_row_sig for sig in all_sigs):
+        sig_overloads += 1          # a declared overload: every form is its own numbered entry
         continue
-    extra = " (and not the set SIG_UNRESOLVED excuses)" if exc is not None else ""
     spelt = "; ".join(f"{sorted(g)} at {', '.join(locs[:2])}" for g, locs in sorted(
         groups.items(), key=lambda kv: sorted(kv[0])))
-    fails["owner_def"].append(f"{name}: one definer, more than one signature{extra} -- {spelt}")
+    fails["owner_def"].append(f"{name}: one definer, more than one signature -- {spelt}")
 owner_checked = 0
 for line in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| ([^|]*) \| [^|]* \|$", line)
@@ -322,13 +327,8 @@ for line in asec.splitlines():
         fails["owner_def"].append(f"A{n} {f}: not defined in {', '.join('M'+o for o in owners)} (outside its Amendments note)")
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
-for f in sorted(set(SIG_UNRESOLVED) - sig_seen):
-    fails["owner_def"].append(
-        f"SIG_UNRESOLVED excuses a signature disagreement on {f} that no longer happens; delete "
-        f"the entry rather than leaving it to excuse the next one")
 print(f"README A definers checked against their owner's contract: {owner_checked}; "
-      f"signature exceptions outstanding: {sig_excused} "
-      f"({', '.join(sorted(SIG_UNRESOLVED)) or 'none'}); problems: {len(fails['owner_def'])}")
+      f"declared overloads: {sig_overloads}; problems: {len(fails['owner_def'])}")
 
 # ---- 8. the walkthrough names only operations that exist, every arrow names one, and every
 #         sequence diagram still renders (Task 43)

@@ -56,8 +56,7 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           # The exception mechanism itself. An exception excuses one pair, not a name, and it has
           # to fall over when it stops applying; both are easy to build the other way round and
           # neither failure would show up anywhere.
-          "sig-exception-is-not-a-bypass": ("owner_def", "and not the set SIG_UNRESOLVED excuses"),
-          "sig-exception-went-stale": ("owner_def", "no longer happens"),
+          "sig-overload-needs-two-rows": ("owner_def", "one definer, more than one signature"),
           "owner-def-index-signature": ("owner_def", "one definer, more than one signature")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
@@ -200,14 +199,14 @@ faults = {
  # that exists and reported nothing.
  "owner-def-signature": ("M01-identity.md",
      "`oaf.finish_delivery_job(uuid, integer, text)`", "`oaf.finish_delivery_job(uuid, boolean)`", ALL),
- # A DIFFERENT disagreement on an excused name. A set of names would switch the check off for that
- # function for good and this would pass; an excused pair leaves every other pair failing.
- "sig-exception-is-not-a-bypass": ("M01-identity.md",
-     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text)`", ALL),
- # An exception that no longer applies, because the two sides have come to agree. Nothing would
- # report it and the entry would sit there excusing whatever disagreed next.
- "sig-exception-went-stale": ("M01-identity.md",
-     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text, uuid)`", ALL),
+ # Two forms of one name where only ONE has a numbered entry in list A. That is the shape of a
+ # disagreement rather than an overload, so taking row 33 off the one-argument form and leaving
+ # both rows on the two-argument one must fail again, the way it did before overloads were read.
+ # Renaming row 33's parameter would prove nothing: type_sig drops parameter names, so
+ # `(p_token text)` is still `(text)` and the row still covers it.
+ "sig-overload-needs-two-rows": ("README.md",
+     "| 33 | `oaf.check_setup_token(text)` | M17 | M17 2c |",
+     "| 33 | `oaf.check_setup_token(text, text)` | M17 | M17 2c |"),
  # A signature that disagrees only in the dependency index: list A and M01 agree, so comparing
  # those two says nothing about it.
  "owner-def-index-signature": ("README.md",

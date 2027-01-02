@@ -296,7 +296,7 @@ meet that.
 | 21 | `oaf.claim_expired_runs()` | M09 | ruling R6 (run retention as maintenance) |
 | 22 | `oaf.mint_buyer_api_key(uuid)` (owner `oaf_crossmint`; fix round 2: the argument is `create_buyer_tenant`'s `create` lifecycle row of the current transaction, so a buyer key is minted once, at creation; admin-role, expiring, `self_rotating` key) | M01 / M02 | rulings R16, R21, R34; buyer's-first-key ruling |
 | 23 | `oaf.mint_approval_link(uuid, uuid, timestamptz)` | M01 / M13 | ruling R16 |
-| 24 | `oaf.mint_restore_session(uuid, text, uuid)` (state from `oaf.tenant_links`; behind `createRestoreSession`) | M01 / M02 | rulings R16, R21 |
+| 24 | `oaf.mint_restore_session(uuid, text, uuid, uuid)` (user, session hash, membership, **refresh family**; state from `oaf.tenant_links`; behind `createRestoreSession`. The family argument is required and NULL raises 22023, and it must be a family of that user: a restore session carries its cookie's family like every other session, so revoking the family revokes it too (ruled 2026-11-03 (run-ahead), oaf-api#158; M01 *Amendments* point 4). This row carried the three-argument form until 2027-01-01 (glue#57 follow-up), which was the spelling from before that ruling) | M01 / M02 | rulings R16, R21; the family argument oaf-api#158 |
 | 25 | `oaf.claim_grace_end_purge()` | M02 | rulings R6, R16 |
 | 26 | `oaf.complete_grace_end_purge(uuid)` | M02 | rulings R6, R16 |
 | 27 | `oaf.tenant_purge_claimed(uuid)` | M02 | rulings R6, R16 |

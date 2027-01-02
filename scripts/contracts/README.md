@@ -8,7 +8,7 @@ can run them (Ruling (2026-10-29) L62; the walkthrough check is P1-43).
 |---|---|
 | `check_contracts.py` | Eleven checks: no `(expected)` name; every `Mxx.op` resolves to an operation its owner defines; every consumed event is emitted and its curated payload fields exist; every tenant-naming operation is on the 14-entry allowlist; the amendment lists are numbered and cited; every definer named is in list A with an owner role; every list A definer is defined in its semantic owner's contract, and every `oaf.*` one has a row in M01 section 2's `oaf` table; and (new in P1-43) the walkthrough's sequence diagrams name only operations that exist, every arrow names at least one, and no line of one carries a `;`, which would stop the diagram rendering; (new in OpenAgenticFramework#170) every contract that declares an identity-refusal mapping agrees with it in both of the tables that repeat it; every secondary read an on-behalf-of run is widened to is named, bound and admitted (OpenAgenticFramework#357); and (new in glue#57) no contract the module map calls **full** still calls itself draft or provisional, every full contract declares its kind at all, and no label line in a full contract's body marks a part of it draft. Prints one count line per check and `FAIL [...]` per problem; exits 1 on any problem. |
 | `check_user_help.py` | The user help (P3-16): every page of `docs/user` in `en` and `es` with its "what you can do here" and limits sections; every relative link and heading anchor in `docs/user` and `docs/help` resolves; the platform's internal word for a workspace never appears; and every help topic has its `docs/help/<topic>.md` linking its pages in both languages. With `--ui <oaf-ui checkout>` it also reads `src/shell/help.ts` and `src/shell/nav.ts`: the screens' help links still point at `docs/help`, and every navigation id and literal `helpUrl("...")` topic is covered or listed as deferred. Its negative controls are in `tests/test_user_help_check.py`. |
-| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (45), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
+| `plant_faults.py` | Copies the directory and the walkthrough once per known fault (44), plants it, runs `check_contracts.py` on the copies and counts the fault caught only when the check it targets reports it (`FAIL [<check>]`, from its `EXPECT` table). Defaults to `docs/architecture/contracts` and the walkthrough beside it. Exits 1 if any fault is missed. A check that misses a planted fault is broken, not passing. |
 
 Run them from the repository root (`check_user_help.py` covers the user help, P3-16):
 
@@ -18,7 +18,7 @@ python3 -I scripts/contracts/plant_faults.py docs/architecture/contracts
 python3 -I scripts/contracts/check_user_help.py [--ui ../oaf-ui]
 ```
 
-Expected on this branch: every count line ends in `0` problems, and `planted faults: 45 of 45 caught`.
+Expected on this branch: every count line ends in `0` problems, and `planted faults: 44 of 44 caught`.
 
 **The walkthrough check** (check 8) reads `docs/overview/README.md`, which is not inside the contracts
 directory: the path is the second argument, and defaults to `<contracts-dir>/../../overview/README.md`.
@@ -79,23 +79,41 @@ pairwise comparisons. They are one rule, and it is now written once: a definer h
 and every place that spells it out must spell out the same one. That covers the places nobody has
 thought of, which is what the pairwise versions kept failing to do.
 
-Two things make it usable. Only **type** signatures count, because the contracts also write call
-sites like `delete_buyer_tenant(buyer_id)`: measured over the corpus, comparing those too reports 42
-names instead of 3, every one of them prose. And overloads are read **per line**, so
-`mint_api_key(text)` and `mint_api_key(text, timestamptz)` named together wherever either appears is
-one consistent claim rather than a disagreement.
+Three things make it usable, and each is a reading the rule must NOT make. Only **type** signatures
+count, because the contracts also write call sites like `delete_buyer_tenant(buyer_id)`: measured
+over the corpus, comparing those too reports 42 names instead of 3, every one of them prose. An
+empty argument list names no types and so claims nothing: `create_file_key_for_link()` is shorthand
+for the function, not a claim that it takes none, and reading it as a claim made it contradict the
+three-argument form it is shorthand for. And overloads are read **per line**, so `mint_api_key(text)`
+and `mint_api_key(text, timestamptz)` named together wherever either appears is one consistent claim,
+plus **per list A row**, because PostgreSQL overloads two forms of one name on purpose and the two
+forms of `oaf.check_setup_token` are declared four places apart. The discriminator: two forms are an
+overload when **each** has its own numbered entry in list A, and a disagreement when only one does.
+Measured over the corpus it separates exactly the real cases.
 
-It found three disagreements older than this issue — `oaf.mint_restore_session`,
-`oaf.check_setup_token` and `m03_vault.create_file_key_for_link` — each needing its module's owner
-to say which side is right.
+It first reported three disagreements older than glue#57, which were carried for a round as named
+exceptions in a `SIG_UNRESOLVED` table. Two were defects in the rule, fixed above, and the third was
+`oaf.mint_restore_session`, where README row 24 and M02 still spelt the three-argument form the
+ruling of 2026-11-03 (oaf-api#158) had already replaced. With all three gone the rule reports
+nothing, and the table went with them: an exception mechanism with no entries cannot be exercised by
+a planted fault, and untestable machinery kept for the next time is how a guard that cannot fail
+gets built. If another real disagreement turns up, re-read this paragraph before writing one. It
+must pin **the exact set of signatures** it excuses and never the name — a set of names switches
+signature checking off for that function permanently, so the next and unrelated disagreement on it
+passes in silence, and an exception written to keep a question visible becomes the thing hiding it —
+it must print in the check's count line on every run, and it must fail as stale once its
+disagreement goes away, so it cannot sit there excusing the next one.
 
-**`SIG_UNRESOLVED` excuses a set of signatures, never a name**, and that distinction is the whole
-value of it. A set of names would switch signature checking off for those functions permanently, so
-the next and unrelated disagreement on one would pass in silence: an exception written to keep a
-question visible would be the thing hiding it. Each entry names the exact set it excuses, any other
-set on that name still fails, the outstanding entries print in the check's count line on every run,
-and an entry whose disagreement has gone away fails as stale so it cannot sit there excusing the
-next one. Three planted faults cover those properties.
+Two of those three readings have to stay **quiet** to be right, which `plant_faults.py` cannot
+express: every fault it plants has to be caught. They are asserted in `tests/test_signature_check.py`
+instead, each alongside the failure that bounds it, so the reading and its limit are read together.
+
+**What the signature rule does not cover**, now that `()` asserts nothing: a definer that genuinely
+takes no arguments is not signature-compared anywhere. `oaf.dequeue_delivery_job()` (A190) is the
+one today. Nothing is lost by it, because `()` against `()` always agreed and so never could have
+found anything, and the definer itself is still covered by check 6, which fails if its list A row
+goes. The corpus-wide sweep counts 165 names compared rather than 216 for this reason: the 51 are
+names written only as `foo()`, which could not disagree with themselves.
 
 **What this rule does not cover**, because it was asked and is worth recording: the same family of
 defect also appears in *enumerated sets*, such as A92's list of admitted event-job consumers, which
