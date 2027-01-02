@@ -231,9 +231,10 @@ for n in NEW:
 # and `dequeue_event_job('m12')`, which are illustrations and not declarations; measured over the
 # corpus, comparing those too reports 42 names instead of 3, all of them prose.
 #
-# Overloads are read per line: the signatures written on one line are that line's claim about the
-# function, so `mint_api_key(text)` and `mint_api_key(text, timestamptz)` named together on every
-# line that names either is one consistent claim, not a disagreement.
+# Whether a name may be spelt more than one way is settled below, by the authorised sets, and not
+# by where the signatures sit. Two earlier readings lived here -- one line's signatures are one
+# claim, then two list A entries are an overload -- and both are gone; the rule near `Declared
+# definer signature sets` says why neither separated a deliberate overload from a stale spelling.
 SIG_RE = re.compile(r"`((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
 SQL_TYPE = re.compile(r"^(?:uuid|text|int|integer|bigint|smallint|boolean|bool|jsonb|json|bytea|"
                       r"timestamptz|timestamp|numeric|inet|date|interval)(?:\[\])?$", re.I)
@@ -258,14 +259,9 @@ def type_sig(sig: str, *, zero_arg_ok: bool = False) -> str | None:
         out.append(t.lower().replace("integer", "int"))
     return f"{name}({', '.join(out)})"
 
-# PostgreSQL overloads two forms of one name on purpose, and the per-line reading below cannot see
-# one whose forms are declared on different lines -- `oaf.check_setup_token(text)` and
-# `(text, text)` are four places apart and the corpus calls the second "the overload" in all four.
-# The discriminator: two forms are an overload when EACH has its own numbered entry in list A, and
-# a disagreement when only one does. Measured over the corpus it separates exactly the real cases:
-# check_setup_token has rows 33 and 135, while mint_restore_session's stale three-argument spelling
-# had a row and the ruled four-argument form had none. Two numbered entries is what declaring an
-# overload looks like, so this is the corpus saying so rather than the check guessing.
+# PostgreSQL overloads two forms of one name on purpose: `oaf.check_setup_token(text)` and
+# `(text, text)` are both live. Which names may be spelt more than one way is authorised as data
+# further down, and nothing here infers it.
 
 body = {k: re.split(r"^## Amendments", t, flags=re.M)[0] for k, t in FILES.items()}
 m01_tab = section(FILES["M01"], r"^### Definer functions in `oaf`", r"^## |^### ")
@@ -362,6 +358,7 @@ for l in osec.splitlines():
 # Every signature written anywhere, by name. README's own declaration section is left out: it is
 # the authority, not evidence of what the contracts say.
 observed: dict[str, dict[str, list[str]]] = {}
+declared_at: dict[str, list[str]] = {}          # signature -> where a contract DECLARES it
 for mod, text in sorted({**FILES, "README": README}.items()):
     tcol = table_columns(text)
     for i, line in enumerate(text.splitlines(), 1):
@@ -373,6 +370,7 @@ for mod, text in sorted({**FILES, "README": README}.items()):
         for raw in SIG_RE.findall(declaring_cells(mod, i, line, tcol.get(i))):
             if (t := type_sig(raw, zero_arg_ok=True)):   # here `foo()` claims no arguments
                 observed.setdefault(t.split("(")[0], {}).setdefault(t, []).append(f"{mod}:{i}")
+                declared_at.setdefault(t, []).append(f"{mod}:{i}")
 
 a_row_sig: set[str] = set()
 for l in asec.splitlines():
@@ -408,6 +406,17 @@ for name in sorted(set(observed) | set(declared)):
             + (f"; written but not authorised: {extra}" if extra else "")
             + (f"; authorised but written nowhere: {missing}" if missing else ""))
         continue
+    # A form marked superseded is claimed to be gone, so no contract may still DECLARE it. This
+    # needs no list A entry, which is what makes it the only check the marker gets on a name list A
+    # does not carry: `oaf.mint_session` has no row at all, so before this a flipped marker -- the
+    # dead form called live and the live one superseded -- passed in silence. Only this direction
+    # is sound: measured, the live `oaf.check_setup_token(text, text)` is declared nowhere either,
+    # so "a live form must be declared somewhere" would fail on that genuine overload.
+    for t, superseded in sorted(dec.items()):
+        if superseded and t in declared_at:
+            fails["owner_def"].append(
+                f"{name}: {t} is declared superseded, but a contract still declares it at "
+                f"{', '.join(declared_at[t][:2])}")
     if name in a_row_names:     # only where list A carries the name at all
         for t, superseded in sorted(dec.items()):
             if superseded and t in a_row_sig:
