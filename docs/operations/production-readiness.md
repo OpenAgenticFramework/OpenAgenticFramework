@@ -121,9 +121,9 @@ and exit check E3 on #85). Their session is written up and reviewed before launc
   are recorded then and cannot be corrected from the environment afterwards.
 - **`OAF_TRUSTED_PROXIES`.** Set to the proxy's range. Behind a proxy with it empty, the whole
   install shares one limit of 60 unauthenticated requests a minute, including sign-in.
-- **A backup schedule.** `scripts/backup_to_spaces.sh` takes a set, uploads it to object storage,
-  confirms the objects arrived, then removes the local copy. It runs on the host from a timer you own
-  ([Backup and restore](backup-restore.md#taking-the-set-off-the-host-scriptsbackup_to_spacessh)).
+- **A backup schedule.** `scripts/scheduled_backup.sh` takes a set without restarting anything,
+  uploads it to object storage, confirms the objects arrived, then removes the local copy. It runs on
+  the host from a timer you own ([Backup and restore](backup-restore.md#scheduled-backups)).
   Run the restore drill at least once.
 - **Master keys on one host.** The install's master keys live on the single host that runs it. Losing
   that host and its backup loses every stored secret. State this to every customer of the install.

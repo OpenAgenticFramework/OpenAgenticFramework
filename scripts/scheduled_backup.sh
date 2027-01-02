@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 AInvirion - Xpertians
+#
+# One whole scheduled backup on a live Compose install, without restarting anything (#260).
+#
+#     cd <the folder that holds compose.yaml> && /path/to/scripts/scheduled_backup.sh
+#
+# It opens a maintenance session, runs scripts/backup_to_spaces.sh in it, and closes the session
+# whatever happened. docs/operations/backup-restore.md ("Scheduled backups") says how to schedule it.
+#
+# Postgres is reached at its own address on the install's internal network, which a Linux host can
+# reach without a published port. Publishing one recreates the container, and that ended every run
+# that was writing at the time. Nothing here changes a container or a network of the install.
+#
+# It runs on the host, as the operator (ADR 0010 point 7a): no service and no container is given the
+# oaf_maint password.
+#
+# Environment:
+#   OAF_MAINT_PASSWORD    required: the oaf_maint password, for this one command.
+#   OAF_SESSION_ROOT      default $HOME. Where the private folder with the copied keys is made. The
+#                         folder is new for each run, 0700, and removed at the end.
+#   plus everything scripts/backup_to_spaces.sh reads (OAF_BACKUP_SPACES_BUCKET, AWS_..., ...), and
+#   the install's own compose settings, as for any `docker compose` command in that folder.
+#
+# Every refusal is one `backup.<reason>` line and a non-zero exit:
+#   backup.maint_password_not_set    OAF_MAINT_PASSWORD is unset or empty
+#   backup.maint_password_unusable   it has a character that cannot go in a connection URL as it is
+#   backup.postgres_not_running      compose names no running postgres container here
+#   backup.postgres_not_reachable    this host cannot open a connection to its address
+#   backup.session_copy_failed       the keys, the vault password or the files could not be copied
+#   and every refusal of scripts/backup_to_spaces.sh.
+
+set -euo pipefail
+umask 077
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+refuse() {
+  local code=$1
+  shift
+  printf 'backup refused: %s: %s\n' "$code" "$*" >&2
+  exit 1
+}
+
+password=${OAF_MAINT_PASSWORD:-}
+unset OAF_MAINT_PASSWORD # the docker commands below have no use for it
+[ -n "$password" ] || refuse backup.maint_password_not_set \
+  "set OAF_MAINT_PASSWORD in this one command's environment, never on a command line."
+case $password in
+  *[!A-Za-z0-9._~-]*) refuse backup.maint_password_unusable \
+    "OAF_MAINT_PASSWORD has a character other than letters, digits and . _ ~ -. The one bootstrap" \
+    "printed has none, so check for a stray quote or newline." ;;
+esac
+
+container=$(docker compose ps -q postgres) || container=''
+[ -n "$container" ] || refuse backup.postgres_not_running \
+  "'docker compose ps -q postgres' names no container. Run this from the folder that holds the" \
+  "install's compose.yaml, with the install's own settings."
+
+inspect() { docker inspect "$container" --format "$1"; }
+project=$(inspect '{{index .Config.Labels "com.docker.compose.project"}}')
+image=$(inspect '{{.Config.Image}}')
+address=$(inspect '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' | sed '/^$/d' | head -n 1)
+[ -n "$project" ] && [ -n "$image" ] && [ -n "$address" ] || refuse backup.postgres_not_running \
+  "the postgres container has no compose project, image or network address."
+
+# Asked before the keys leave their volume.
+timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/5432"' _ "$address" 2>/dev/null \
+  || refuse backup.postgres_not_reachable \
+    "no connection to Postgres at $address:5432. A host reaches a container's address only on Linux" \
+    "with Docker running as root. Elsewhere, use the published port in backup-restore.md."
+
+session=$(mktemp -d "${OAF_SESSION_ROOT:-$HOME}/oaf-maintenance.XXXXXXXX")
+trap 'rm -rf "$session"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Step 3 of "Open a maintenance session": read-only mounts, no network.
+docker run --rm --network none \
+  -v "${project}_oaf-master-keys":/src/keys:ro -v "${project}_oaf-secrets":/src/secrets:ro \
+  -v "${project}_oaf-files":/src/files:ro -v "$session":/out --entrypoint sh "$image" -c '
+    set -eu; umask 077
+    mkdir /out/keys /out/files; cp -a /src/keys/. /out/keys/; cp -a /src/files/. /out/files/
+    cat /src/secrets/oaf_vault_service.password > /out/vault-service.password
+    chown -R "$1" /out/keys /out/files /out/vault-service.password
+    chmod 0700 /out/keys /out/files' sh "$(id -u):$(id -g)" \
+  || refuse backup.session_copy_failed \
+    "the one-shot container that copies the master keys, the vault password and the stored files" \
+    "failed. Nothing was dumped."
+
+OAF_DATABASE_HOST="$address" OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf \
+  OAF_MASTER_KEY_DIR="$session/keys" OAF_FILES_DIR="$session/files" \
+  OAF_VAULT_SERVICE_PASSWORD_FILE="$session/vault-service.password" \
+  OAF_MAINT_URL="postgresql://oaf_maint:$password@$address:5432/oaf" \
+  sh "$here/backup_to_spaces.sh"

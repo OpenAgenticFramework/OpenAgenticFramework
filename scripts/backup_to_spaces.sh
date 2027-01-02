@@ -25,11 +25,10 @@
 #
 # ## Run it inside an open maintenance session
 #
-# This script opens no session of its own. Opening one means publishing Postgres on loopback and
-# copying the master keys out of their volume, which recreates the Postgres container and is not
-# something a timer should own unattended. Export the session's variables first -- see "Open a
-# maintenance session" in docs/operations/backup-restore.md -- and `oaf-admin` names any that are
-# missing itself (`maintenance.vault_not_configured`).
+# This script opens no session of its own. scripts/scheduled_backup.sh opens one, runs this, and
+# closes it: that is the one to schedule. To run this by hand, export the session's variables first
+# -- see "Open a maintenance session" in docs/operations/backup-restore.md -- and `oaf-admin` names
+# any that are missing itself (`maintenance.vault_not_configured`).
 #
 # ## What ends up in the bucket, and why its access policy is load-bearing
 #

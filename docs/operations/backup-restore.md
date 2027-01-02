@@ -81,33 +81,20 @@ export OAF_MAINT_DIR="$HOME/oaf-maintenance"
 install -d -m 0700 "$OAF_MAINT_DIR"
 ```
 
-**2. Publish Postgres on `127.0.0.1` only.** Choose a free local port and write this override next to
-`compose.yaml`. The extra non-internal network is needed: Docker publishes no port for a service
-that is only on an internal network.
+**2. Find the address of Postgres.** A Linux host reaches a container at its own address, with no
+published port, so nothing is restarted and no run is disturbed:
 
 ```bash
-export OAF_MAINT_PORT=55432
-cat > maintenance.override.yaml <<'EOF'
-services:
-  postgres:
-    ports:
-      - target: 5432
-        published: "${OAF_MAINT_PORT}"
-        host_ip: 127.0.0.1
-        protocol: tcp
-    networks:
-      internal: {}
-      oaf-maintenance: {}
-networks:
-  oaf-maintenance:
-    internal: false
-EOF
-docker compose -f compose.yaml -f maintenance.override.yaml up -d --no-deps postgres
-docker compose port postgres 5432        # must print 127.0.0.1:55432
+export OAF_MAINT_HOST=$(docker inspect "$(docker compose ps -q postgres)" \
+  --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' | sed '/^$/d' | head -n 1)
+export OAF_MAINT_PORT=5432
+timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$OAF_MAINT_HOST" "$OAF_MAINT_PORT" && echo reachable
 ```
 
-This recreates the Postgres container, so the services lose their database connections for a few
-seconds. Do it at a quiet time.
+It must print `reachable`. Docker can give the container another address whenever it starts, so do
+this again for each session. For an [upgrade](upgrade-rollback.md), and where this does not print
+`reachable` (Docker Desktop, or Docker running without root), use
+[a published port](#publish-postgres-on-a-port-instead) for this step.
 
 **3. Copy the master keys, the vault service password and the object store** into the private
 folder, through a one-shot helper container that mounts the volumes read-only and has no network.
@@ -151,7 +138,7 @@ absent from the copy, which `backup` reports as a missing object rather than as 
 **4. Point the commands at them:**
 
 ```bash
-export OAF_DATABASE_HOST=127.0.0.1 OAF_DATABASE_PORT="$OAF_MAINT_PORT" OAF_DATABASE_NAME=oaf
+export OAF_DATABASE_HOST="$OAF_MAINT_HOST" OAF_DATABASE_PORT="$OAF_MAINT_PORT" OAF_DATABASE_NAME=oaf
 export OAF_MASTER_KEY_DIR="$OAF_MAINT_DIR/keys"
 export OAF_VAULT_SERVICE_PASSWORD_FILE="$OAF_MAINT_DIR/vault-service.password"
 export OAF_FILES_DIR="$OAF_MAINT_DIR/files"
@@ -167,15 +154,51 @@ that is missing.
 
 ### Close the session
 
-When you are done, put Postgres back as `compose.yaml` has it, remove the maintenance network and
-delete the copies:
+When you are done, delete the copies:
+
+```bash
+rm -rf "$OAF_MAINT_DIR"
+unset OAF_MAINT_HOST OAF_MAINT_PORT
+unset OAF_DATABASE_HOST OAF_DATABASE_PORT OAF_DATABASE_NAME OAF_MASTER_KEY_DIR OAF_VAULT_SERVICE_PASSWORD_FILE OAF_FILES_DIR
+```
+
+### Publish Postgres on a port instead
+
+In place of step 2, when the host cannot reach the container's address, and for an upgrade, which
+starts Postgres again from the new release's file while you are connected to it. It publishes
+Postgres on `127.0.0.1` only. Choose a free local port and write this override next to
+`compose.yaml`. The extra non-internal network is needed: Docker publishes no port for a service
+that is only on an internal network.
+
+```bash
+export OAF_MAINT_HOST=127.0.0.1 OAF_MAINT_PORT=55432
+cat > maintenance.override.yaml <<'EOF'
+services:
+  postgres:
+    ports:
+      - target: 5432
+        published: "${OAF_MAINT_PORT}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    networks:
+      internal: {}
+      oaf-maintenance: {}
+networks:
+  oaf-maintenance:
+    internal: false
+EOF
+docker compose -f compose.yaml -f maintenance.override.yaml up -d --no-deps postgres
+docker compose port postgres 5432        # must print 127.0.0.1:55432
+```
+
+This recreates the Postgres container, so the services lose their database connections for a few
+seconds, and **a run that saves something in those seconds fails**. Do it at a quiet time, and never
+from a timer. Closing the session recreates it once more:
 
 ```bash
 docker compose up -d --no-deps postgres
 docker network rm "${PROJECT}_oaf-maintenance"
 docker compose port postgres 5432        # must print nothing: no port is published
-rm -rf "$OAF_MAINT_DIR"
-unset OAF_DATABASE_HOST OAF_DATABASE_PORT OAF_DATABASE_NAME OAF_MASTER_KEY_DIR OAF_VAULT_SERVICE_PASSWORD_FILE OAF_FILES_DIR
 ```
 
 ## Giving a command the `oaf_maint` password
@@ -188,7 +211,7 @@ To be asked for it, run the command at a terminal. To hand it over in the enviro
 
 ```bash
 read -r -s -p "oaf_maint password: " OAF_MAINT_PASSWORD; echo
-export OAF_MAINT_URL="postgresql://oaf_maint:${OAF_MAINT_PASSWORD}@127.0.0.1:${OAF_MAINT_PORT}/oaf"
+export OAF_MAINT_URL="postgresql://oaf_maint:${OAF_MAINT_PASSWORD}@${OAF_MAINT_HOST}:${OAF_MAINT_PORT}/oaf"
 unset OAF_MAINT_PASSWORD
 oaf-admin backup --out <dir> --no-prompt
 unset OAF_MAINT_URL
@@ -261,20 +284,33 @@ deleted during it could then be missing from the set.
 ### Scheduled backups
 
 A scheduled backup keeps the `oaf_maint` password in **your own scheduler**, for example the host's
-crontab or a secret store it reads from, and never anywhere a service of the install can reach. The
-job opens a maintenance session, runs `backup --no-prompt` with `OAF_MAINT_URL` in that one
-command's environment, and closes the session. Give each run a new directory name; a run that finds
-its directory already there refuses. A backup needs no passphrase.
+crontab or a secret store it reads from, and never anywhere a service of the install can reach.
+
+`scripts/scheduled_backup.sh` is the whole job. It opens a maintenance session, takes one set and
+uploads it with `scripts/backup_to_spaces.sh` (below), and deletes the session's copies however the
+run ended. It reaches Postgres at its own address, so **no container is restarted and runs carry
+on**. Run it from the folder that holds `compose.yaml`, as an operator who can use Docker and read
+the two secrets, for example from root's crontab:
+
+```text
+16 3 * * * cd /opt/oaf && set -a && . /root/oaf-backup.env && set +a && scripts/scheduled_backup.sh
+```
+
+Keep that file `0600` and owned by the same user. It sets `OAF_MAINT_PASSWORD`, the destination and
+the upload client's key, as in the table below, and a `PATH` that finds `oaf-admin`, since cron's
+own is short. The script sets the session's own variables and
+`OAF_MAINT_URL` itself. A backup needs no passphrase.
+
+If your own job publishes Postgres on a port and puts it back, replace it: each of those two steps
+restarts the database under whatever is running.
 
 #### Taking the set off the host: `scripts/backup_to_spaces.sh`
 
 A backup on the same disk as the install is lost with it, so a scheduled run has to end somewhere
 else. `scripts/backup_to_spaces.sh` is the middle of the job above: it takes one set with
 `oaf-admin backup`, uploads it to S3-compatible object storage (DigitalOcean Spaces), lists the
-objects back to confirm they arrived, and **only then** removes the local copy. Opening and closing
-the maintenance session stays the scheduler's, for the reason this page gives: a session publishes
-Postgres on loopback and copies the master keys out of their volume, which recreates the Postgres
-container, and that is not something a timer should own unattended.
+objects back to confirm they arrived, and **only then** removes the local copy. It opens no session:
+`scripts/scheduled_backup.sh` does, or you do, if you run this one by hand.
 
 It runs on the host, as the operator, like every other command on this page. There is no Compose
 service for it and there will not be one.
