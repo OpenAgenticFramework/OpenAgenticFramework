@@ -144,7 +144,7 @@ a few client-side codes of its own, in the UI catalogues (not the kernel's):
 | `ui.network_unreachable` | the API address cannot be reached | The service cannot be reached. Check your connection and try again. | No se puede contactar al servicio. Revisa tu conexión e inténtalo de nuevo. |
 | `ui.session_expired` | a refresh failed and the user must sign in again | Your session has ended. Sign in again to continue. | Tu sesión terminó. Vuelve a iniciar sesión para continuar. |
 | `ui.stream_interrupted` | the event stream dropped and is reconnecting | Live updates were interrupted. Reconnecting… | Las actualizaciones en vivo se interrumpieron. Reconectando… |
-| `ui.unknown_error_key` | an API error's `message_key` has no UI translation | Something went wrong. Reference: {request_id} | Algo salió mal. Referencia: {request_id} |
+| `ui.unknown_error_key` | an API error's `message_key` has no UI translation | This could not be completed. Reference: {request_id} | No se pudo completar. Referencia: {request_id} |
 | `ui.cookie_unavailable` | the refresh cookie was dropped (cross-site layout, ADR 0009 point 3) | You will need to sign in again after reloading this page. | Tendrás que volver a iniciar sesión después de recargar esta página. |
 
 ## 6. The fake
@@ -277,3 +277,18 @@ Written by OpenAgenticFramework#70 before the phase 2 kernel tasks; each ruling'
 [`../rulings.md`](../rulings.md) *Phase 2 start*.
 
 1. OQ 4 resolved: the canvas budget and where it is measured (P2-G30).
+
+## Amendments (2026-12-27, oaf-ui unknown-error copy)
+
+The `ui.unknown_error_key` row in §5 had "Something went wrong. Reference: {request_id}". The redesign's glossary
+never uses "Something went wrong", and an error message should say what happened and what the person can do. The row
+now has the new text. On screen the UI shows that message in three parts:
+
+1. A title: "This could not be completed." / "No se pudo completar." (`ui.unknown_error_title`).
+2. What to do, by default: "Try again. If it keeps failing, tell whoever runs OAF and give them the reference below." /
+   "Vuelve a intentarlo. Si sigue fallando, avisa a quien administra OAF y pásale la referencia de abajo."
+   (`ui.unknown_error_next`). When there is no `request_id`, the UI asks what the person was doing instead
+   (`ui.unknown_error_next_no_reference`).
+3. The `request_id` as secondary text on its own line.
+
+The code stays `ui.unknown_error_key` and keeps its meaning, so nothing that maps an API error to it changes.
