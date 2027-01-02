@@ -246,7 +246,7 @@ credential (ruling R6). A verifier rejects a timestamp more than five minutes ol
 `verify_webhook_signature` does exactly this and is the documented way to do it (ADR 0011 point 4).
 
 **One header and not two** (amended 2027-01-02, see below). This section said
-`OAF-Signature: v1=<hex>` beside a separate `OAF-Timestamp: <unix seconds>`, and three other records
+`OAF-Signature: v1=<hex>` beside a separate `OAF-Timestamp: <unix seconds>`, and four other records
 said the combined form: both SDK SPECs, `oaf-api`'s SPEC and the design comment on `oaf-kernel#17`.
 The signed message is `<t>.<raw body>` either way, so only the encoding was ever in question. The
 combined form wins because the SDKs' own wording already assumed it — the receiver is handed the
@@ -858,8 +858,8 @@ its job. What changed, and why each was wrong:
 
 ## Amendments (2027-01-02, oaf-kernel#17)
 
-Two values this contract stated were contradicted by three records each, and the kernel could not
-implement both. Ruled in favour of the records and the contract brought into line; `decisions.md` and
+Two values this contract stated were each contradicted by every other record that named them — four
+for the signature, three for the schedule — and the kernel could not implement both. Ruled in favour of the records and the contract brought into line; `decisions.md` and
 `oaf-api`'s SPEC already said what is now written here and did not change.
 
 1. **The signature is one header, not two.** `OAF-Signature: t=<unix seconds>,v1=<hex hmac-sha256>`,
@@ -877,7 +877,12 @@ document alone: each needed the kernel, the SDK SPECs and `decisions.md` open be
 stated in four places has four chances to be right and one to be consistent, and the only reliable
 check is somebody trying to build against all four.
 
-**Nothing had implemented either form yet.** Measured 2027-01-02: `verify_webhook_signature` is
-absent from both SDKs at `origin/main`, so no subscriber has been told either spelling and this
-amendment breaks nothing. Had an SDK shipped the two-header form first, correcting it would have been
-a breaking change for every receiver that had integrated.
+**No subscriber has been told either spelling.** The kernel has implemented the combined header —
+that is what the two entries above record — but nothing has yet put it on a wire a subscriber reads:
+measured 2027-01-02, `verify_webhook_signature` is absent from both SDKs at `origin/main`, and M12's
+delivery job is unbuilt. So this amendment changes a document and a library and no integration.
+
+That is the whole reason it went ahead of `oaf-kernel#17`'s remaining work rather than after it. The
+digest is unaffected either way, but the **header a receiver parses** is not: had an SDK shipped the
+two-header form first, correcting it would have been a breaking change for every receiver that had
+integrated, and the window for making it a documentation fix instead closes the moment one does.
