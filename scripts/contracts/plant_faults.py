@@ -52,13 +52,18 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           # body through this whole issue, and M01 and the README declared one definer with two
           # signatures while check 7 reported no problem.
           "kind-draft-label": ("kind", "this label marks a part of the body draft or provisional"),
-          "owner-def-signature": ("owner_def", "one definer, more than one signature"),
+          "owner-def-signature": ("owner_def", "oaf.finish_delivery_job: one definer, more than one signature"),
           # The exception mechanism itself. An exception excuses one pair, not a name, and it has
           # to fall over when it stops applying; both are easy to build the other way round and
           # neither failure would show up anywhere.
-          "sig-exception-is-not-a-bypass": ("owner_def", "and not the set SIG_UNRESOLVED excuses"),
-          "sig-exception-went-stale": ("owner_def", "no longer happens"),
-          "owner-def-index-signature": ("owner_def", "one definer, more than one signature")}
+          "sig-undeclared-overload": ("owner_def", "oaf.mint_restore_session: one definer, more than one signature"),
+          "sig-prose-cannot-authorise": ("owner_def", "oaf.mint_restore_session: one definer, more than one signature"),
+          "sig-third-form-outside-the-set": ("owner_def", "oaf.check_setup_token: the signatures written do not match its declared set"),
+          "sig-declaration-deleted": ("owner_def", "oaf.check_setup_token: one definer, more than one signature"),
+          "sig-declaration-authorises-nothing-written": ("owner_def", "oaf.check_setup_token: the signatures written do not match its declared set; authorised but written nowhere"),
+          "sig-zero-arg-arity-is-guarded": ("owner_def", "oaf.dequeue_delivery_job: one definer, more than one signature"),
+          "sig-declaration-degraded-to-bare-parens": ("owner_def", "oaf.mint_restore_session: one definer, more than one signature"),
+          "owner-def-index-signature": ("owner_def", "oaf.enqueue_webhook_delivery: one definer, more than one signature")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
  "mref": ("M11-triggers.md", "| `M03.verify_webhook_signature` |", "| `M03.verify_webhook_signatures` |"),
@@ -200,14 +205,42 @@ faults = {
  # that exists and reported nothing.
  "owner-def-signature": ("M01-identity.md",
      "`oaf.finish_delivery_job(uuid, integer, text)`", "`oaf.finish_delivery_job(uuid, boolean)`", ALL),
- # A DIFFERENT disagreement on an excused name. A set of names would switch the check off for that
- # function for good and this would pass; an excused pair leaves every other pair failing.
- "sig-exception-is-not-a-bypass": ("M01-identity.md",
-     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text)`", ALL),
- # An exception that no longer applies, because the two sides have come to agree. Nothing would
- # report it and the entry would sit there excusing whatever disagreed next.
- "sig-exception-went-stale": ("M01-identity.md",
-     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text, uuid)`", ALL),
+ # A second signature nobody authorised: M02 spelling the superseded three-argument form again.
+ # This is the ordinary shape of an un-propagated amendment, and it is the case three earlier
+ # readings of this rule each failed to catch.
+ "sig-undeclared-overload": ("M02-tenancy.md",
+     "`oaf.mint_restore_session(uuid, text, uuid, uuid)`", "`oaf.mint_restore_session(uuid, text, uuid)`"),
+ # The same disagreement with prose around it claiming, and then denying, that it is an overload.
+ # Authorisation is data in README's declared sets; a sentence cannot grant it either way, which is
+ # what the "overload of `X`" reading got wrong -- it was satisfied by "no longer an overload of".
+ "sig-prose-cannot-authorise": ("M02-tenancy.md",
+     ("`oaf.mint_restore_session(uuid, text, uuid, uuid)` | `oaf_auth` |",),
+     ("`oaf.mint_restore_session(uuid, text, uuid)` | `oaf_auth` | the overload of "
+      "`oaf.mint_restore_session(uuid, text, uuid, uuid)`, and no longer an overload of it,",)),
+ # A third form of a name whose authorised set has two. The set is exact, so this fails even though
+ # the name is legitimately spelt more than one way; a name-level marker would have waved it past.
+ "sig-third-form-outside-the-set": ("README.md",
+     "the purpose-taking overload of `oaf.check_setup_token(text)`",
+     "the purpose-taking overload of `oaf.check_setup_token(uuid)`"),
+ # The authorisation deleted. The two real forms must stop being excused the moment it goes.
+ "sig-declaration-deleted": ("README.md",
+     "- `oaf.check_setup_token(text)` + `oaf.check_setup_token(text, text)`\n", ""),
+ # An authorisation that has gone stale: it names a signature the contracts no longer write. The
+ # old exception table failed this way too, and it is the property worth keeping -- a declaration
+ # left behind would otherwise sit there authorising the next misspelling.
+ "sig-declaration-authorises-nothing-written": ("README.md",
+     "+ `oaf.check_setup_token(text, text)`",
+     "+ `oaf.check_setup_token(text, text)` + `oaf.check_setup_token(bytea)`"),
+ # A definer that really does take no arguments, with its declaration corrupted to take one. Its
+ # correct `()` declarations have to still be in the comparison for this to be caught, which is why
+ # a bare `()` is read as a claim in a declaring cell and as shorthand only in prose.
+ "sig-zero-arg-arity-is-guarded": ("README.md",
+     "| 190 | `oaf.dequeue_delivery_job()`", "| 190 | `oaf.dequeue_delivery_job(uuid)`"),
+ # The same rule from the other side: an authoritative signature degraded to a bare `()`. Ignoring
+ # `()` everywhere would make this row simply vanish from the comparison instead of contradicting
+ # the form M01 and M02 declare.
+ "sig-declaration-degraded-to-bare-parens": ("README.md",
+     "| 24 | `oaf.mint_restore_session(uuid, text, uuid, uuid)`", "| 24 | `oaf.mint_restore_session()`"),
  # A signature that disagrees only in the dependency index: list A and M01 agree, so comparing
  # those two says nothing about it.
  "owner-def-index-signature": ("README.md",

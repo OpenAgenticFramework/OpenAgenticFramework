@@ -252,6 +252,43 @@ from `createBuyerTenant`, and the key rotates itself (`M01` `rotateCurrentApiKey
 the other thirteen — the buyer is an object the publisher administers, and the call acts in the
 **publisher's** tenant. The list is now fourteen entries.
 
+## Declared definer signature sets
+
+A definer has one signature, and check 7 fails any name the contracts spell more than one way. A
+name legitimately written more than one way is authorised here, as data: the checker reads this
+list and never reads prose to decide it. Three earlier readings each inferred the exemption from
+how the corpus happened to be written, overloads grouped on one line, two numbered entries both
+existing, an "overload of `X`" clause, and each was defeated by a different way of writing English,
+the last by a row saying "no longer an overload of `X`". Line placement, list A membership and
+phrasing have no authority here.
+
+Each line is one name: `- `, then the authorised signatures joined by ` + `, each a backticked type
+signature, each optionally followed by the literal `(superseded)`. Nothing else is accepted, and a
+malformed or repeated line fails. The set must match exactly what the corpus spells, so a signature
+that stops appearing fails as a stale declaration and one that appears without being listed fails as
+unauthorised. Where list A carries the name, every live signature must have its own numbered entry
+there and a `(superseded)` one must not, because it is gone.
+
+- `oaf.check_setup_token(text)` + `oaf.check_setup_token(text, text)`
+- `oaf.mint_api_key(text)` (superseded) + `oaf.mint_api_key(text, timestamptz)`
+- `oaf.mint_session(uuid, text, uuid)` (superseded) + `oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text)`
+
+`oaf.check_setup_token` is a PostgreSQL overload: both forms are live, they are rows 33 and 135, and
+M17:120, M01:877, M01:882 and row 135 all say so. The other two are not overloads, which is why this
+list marks liveness instead of only naming a set. M01 declares that `oaf.mint_api_key(p_hash text,
+p_expires_at timestamptz)` **replaces** `oaf.mint_api_key(text)` (ruled 2026-11-03 (run-ahead),
+oaf-api#16), and that the six-argument `oaf.mint_session` replaces the three-argument form, "which
+is dropped in the same migration". Those sentences are why the old spellings are still written down
+at all, and a bare set would assert that the two forms coexist, which is the opposite of what those
+amendments did.
+
+**What this cannot do**, said plainly because it would otherwise read as a stronger guarantee than
+it is: a human can authorise a signature that is in fact stale, and a reference to the wrong form of
+a genuinely overloaded function still passes while that form is authorised. The checker enforces
+consistency with declared intent. Which functions really exist is settled by the migrations, not by
+this file. That is why the unit is the exact set and not a name-level "this name is overloaded",
+which would excuse every future misspelling of that name for good.
+
 ## Amendments for Task 12
 
 Everything the contracts introduce that an ADR, design section 6.3 or the kernel does not yet say.
@@ -296,7 +333,7 @@ meet that.
 | 21 | `oaf.claim_expired_runs()` | M09 | ruling R6 (run retention as maintenance) |
 | 22 | `oaf.mint_buyer_api_key(uuid)` (owner `oaf_crossmint`; fix round 2: the argument is `create_buyer_tenant`'s `create` lifecycle row of the current transaction, so a buyer key is minted once, at creation; admin-role, expiring, `self_rotating` key) | M01 / M02 | rulings R16, R21, R34; buyer's-first-key ruling |
 | 23 | `oaf.mint_approval_link(uuid, uuid, timestamptz)` | M01 / M13 | ruling R16 |
-| 24 | `oaf.mint_restore_session(uuid, text, uuid)` (state from `oaf.tenant_links`; behind `createRestoreSession`) | M01 / M02 | rulings R16, R21 |
+| 24 | `oaf.mint_restore_session(uuid, text, uuid, uuid)` (user, session hash, membership, **refresh family**; state from `oaf.tenant_links`; behind `createRestoreSession`. The family argument is required and NULL raises 22023, and it must be a family of that user: a restore session carries its cookie's family like every other session, so revoking the family revokes it too (ruled 2026-11-03 (run-ahead), oaf-api#158; M01 *Amendments* point 4). This row carried the three-argument form until 2027-01-01 (glue#57 follow-up), which was the spelling from before that ruling) | M01 / M02 | rulings R16, R21; the family argument oaf-api#158 |
 | 25 | `oaf.claim_grace_end_purge()` | M02 | rulings R6, R16 |
 | 26 | `oaf.complete_grace_end_purge(uuid)` | M02 | rulings R6, R16 |
 | 27 | `oaf.tenant_purge_claimed(uuid)` | M02 | rulings R6, R16 |
