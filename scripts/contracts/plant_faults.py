@@ -62,6 +62,8 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           "sig-declaration-deleted": ("owner_def", "oaf.check_setup_token: one definer, more than one signature"),
           "sig-declaration-authorises-nothing-written": ("owner_def", "oaf.check_setup_token: the signatures written do not match its declared set; authorised but written nowhere"),
           "sig-zero-arg-arity-is-guarded": ("owner_def", "oaf.dequeue_delivery_job: one definer, more than one signature"),
+          "sig-superseded-marker-is-checked": ("owner_def",
+              "oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text) is declared superseded"),
           "sig-declaration-degraded-to-bare-parens": ("owner_def", "oaf.mint_restore_session: one definer, more than one signature"),
           "owner-def-index-signature": ("owner_def", "oaf.enqueue_webhook_delivery: one definer, more than one signature")}
 faults = {
@@ -217,6 +219,12 @@ faults = {
      ("`oaf.mint_restore_session(uuid, text, uuid, uuid)` | `oaf_auth` |",),
      ("`oaf.mint_restore_session(uuid, text, uuid)` | `oaf_auth` | the overload of "
       "`oaf.mint_restore_session(uuid, text, uuid, uuid)`, and no longer an overload of it,",)),
+ "sig-superseded-marker-is-checked": ("README.md",
+  "- `oaf.mint_session(uuid, text, uuid)` (superseded) + `oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text)`",
+  "- `oaf.mint_session(uuid, text, uuid)` + `oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text)` (superseded)"),
+ # The marker flipped: the dead form called live, the live one superseded. `oaf.mint_session`
+ # has no list A row, so the coherence rules there skip it and this passed in silence until a
+ # contract still declaring a superseded form became a failure of its own.
  # A third form of a name whose authorised set has two. The set is exact, so this fails even though
  # the name is legitimately spelt more than one way; a name-level marker would have waved it past.
  "sig-third-form-outside-the-set": ("README.md",

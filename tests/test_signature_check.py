@@ -216,6 +216,24 @@ class SignatureRule(unittest.TestCase):
         self.assertTrue(any("declared superseded and still has its own list A entry" in l
                             for l in owner_def_fails(r.stdout)), r.stdout)
 
+    def test_a_superseded_marker_is_checked_without_a_list_a_entry(self):
+        """A form marked superseded is claimed to be gone, so no contract may still declare it.
+        `oaf.mint_session` has no list A row at all, so the coherence rules above skip it; before
+        this, flipping its markers -- the dead three-argument form called live and the live
+        six-argument one superseded -- passed in silence, which made the marker decoration on
+        exactly the name that had nothing else checking it."""
+        live = "`oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text)`"
+        dead = "`oaf.mint_session(uuid, text, uuid)`"
+        r = self.check_files({README: [(f"- {dead} (superseded) + {live}",
+                                        f"- {dead} + {live} (superseded)")]})
+        self.named(r, "oaf.mint_session")
+        # Bound to the signature, not only to the wording: two unrelated failures could otherwise
+        # satisfy a message assertion and a name assertion separately and leave this green.
+        bare = live.strip("`")          # the diagnostic prints the signature, not the markup
+        self.assertTrue(any(f"{bare} is declared superseded, but a contract still declares it" in l
+                            for l in owner_def_fails(r.stdout)),
+                        f"no failure naming {bare} as wrongly marked superseded:\n{r.stdout}")
+
 
 if __name__ == "__main__":
     unittest.main()
