@@ -219,14 +219,14 @@ faults = {
      ("`oaf.mint_restore_session(uuid, text, uuid, uuid)` | `oaf_auth` |",),
      ("`oaf.mint_restore_session(uuid, text, uuid)` | `oaf_auth` | the overload of "
       "`oaf.mint_restore_session(uuid, text, uuid, uuid)`, and no longer an overload of it,",)),
- # A third form of a name whose authorised set has two. The set is exact, so this fails even though
- # the name is legitimately spelt more than one way; a name-level marker would have waved it past.
  "sig-superseded-marker-is-checked": ("README.md",
   "- `oaf.mint_session(uuid, text, uuid)` (superseded) + `oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text)`",
   "- `oaf.mint_session(uuid, text, uuid)` + `oaf.mint_session(uuid, text, uuid, uuid, timestamptz, text)` (superseded)"),
  # The marker flipped: the dead form called live, the live one superseded. `oaf.mint_session`
  # has no list A row, so the coherence rules there skip it and this passed in silence until a
  # contract still declaring a superseded form became a failure of its own.
+ # A third form of a name whose authorised set has two. The set is exact, so this fails even though
+ # the name is legitimately spelt more than one way; a name-level marker would have waved it past.
  "sig-third-form-outside-the-set": ("README.md",
      "the purpose-taking overload of `oaf.check_setup_token(text)`",
      "the purpose-taking overload of `oaf.check_setup_token(uuid)`"),

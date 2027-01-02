@@ -406,17 +406,30 @@ for name in sorted(set(observed) | set(declared)):
             + (f"; written but not authorised: {extra}" if extra else "")
             + (f"; authorised but written nowhere: {missing}" if missing else ""))
         continue
-    # A form marked superseded is claimed to be gone, so no contract may still DECLARE it. This
-    # needs no list A entry, which is what makes it the only check the marker gets on a name list A
-    # does not carry: `oaf.mint_session` has no row at all, so before this a flipped marker -- the
-    # dead form called live and the live one superseded -- passed in silence. Only this direction
-    # is sound: measured, the live `oaf.check_setup_token(text, text)` is declared nowhere either,
-    # so "a live form must be declared somewhere" would fail on that genuine overload.
+    # A form marked superseded must not still be DECLARED by a contract. This needs no list A
+    # entry, which is what makes it the only check the marker gets on a name list A does not
+    # carry: `oaf.mint_session` has no row at all, so before this a flipped marker -- the dead
+    # form called live and the live one superseded -- passed in silence.
+    #
+    # Only this direction is sound. The converse, "a live form must be declared somewhere", would
+    # fail on `oaf.check_setup_token(text, text)`, which is live and declared nowhere but list A.
+    #
+    # So this does NOT establish that a marker is right; absence of a declaration cannot, as that
+    # same live overload shows. It catches a flip only where the form wrongly marked superseded is
+    # declared somewhere. All three authorised sets today have exactly one declared form, so all
+    # three are covered; a future set with NEITHER form declared and no list A entry would have its
+    # markers unchecked again. Narrowing `declaring_cells` would widen this; reading prose would
+    # not, for the reasons above the rule.
     for t, superseded in sorted(dec.items()):
-        if superseded and t in declared_at:
+        # A numbered list A row is itself a declaring cell, so a superseded form holding one would
+        # be reported here AND by the list A rule below. Leave that one to the more specific
+        # message: one violation, one diagnostic.
+        if superseded and (sites := [s for s in declared_at.get(t, [])
+                                     if not (s.startswith("README:")
+                                             and int(s.split(":")[1]) in A_LINES)]):
             fails["owner_def"].append(
                 f"{name}: {t} is declared superseded, but a contract still declares it at "
-                f"{', '.join(declared_at[t][:2])}")
+                f"{', '.join(sites[:2])}")
     if name in a_row_names:     # only where list A carries the name at all
         for t, superseded in sorted(dec.items()):
             if superseded and t in a_row_sig:
