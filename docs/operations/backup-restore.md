@@ -154,7 +154,8 @@ that is missing.
 
 ### Close the session
 
-When you are done, delete the copies:
+When you are done, delete the copies. If you published a port, put Postgres back as well, as
+[that section](#publish-postgres-on-a-port-instead) ends:
 
 ```bash
 rm -rf "$OAF_MAINT_DIR"
@@ -287,8 +288,9 @@ A scheduled backup keeps the `oaf_maint` password in **your own scheduler**, for
 crontab or a secret store it reads from, and never anywhere a service of the install can reach.
 
 `scripts/scheduled_backup.sh` is the whole job. It opens a maintenance session, takes one set and
-uploads it with `scripts/backup_to_spaces.sh` (below), and deletes the session's copies however the
-run ended. It reaches Postgres at its own address, so **no container is restarted and runs carry
+uploads it with `scripts/backup_to_spaces.sh` (below), and deletes the session's copies, also when
+the run fails or is stopped. Only a `kill -9` or a power cut leaves them, in a folder named
+`oaf-maintenance.` and eight letters in that user's home: delete it. It reaches Postgres at its own address, so **no container is restarted and runs carry
 on**. Run it from the folder that holds `compose.yaml`, as an operator who can use Docker and read
 the two secrets, for example from root's crontab:
 

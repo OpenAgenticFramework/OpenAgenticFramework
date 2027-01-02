@@ -7,7 +7,6 @@ are stand-ins too, so this shows what the script asks for and cleans up, not tha
 """
 
 import os
-import signal
 import socket
 import subprocess
 import tempfile
@@ -24,6 +23,7 @@ env | grep -c 's3cret' >> "$T/docker.saw_password"
 case "$1 $2" in
   "compose ps") cat "$T/container" ;;
   "inspect "*)
+    [ -e "$T/inspect_fails" ] && exit 1
     case "$*" in
       *compose.project*) echo proj ;;
       *Config.Image*) echo pg-image ;;
@@ -133,6 +133,7 @@ class ScheduledBackup(unittest.TestCase):
         self.assert_closed()
 
     def test_a_stopped_backup_still_closes_the_session(self) -> None:
+        """The signal goes to the script alone, as ``kill <pid>`` sends it, with its command hung."""
         self.postgres()
         (self.t / "admin_hangs").touch()
         with subprocess.Popen([str(SCRIPT)], env=self.env, cwd=self.t, start_new_session=True,
@@ -142,9 +143,9 @@ class ScheduledBackup(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.assertEqual(len(list((self.t / "home").iterdir())), 1)  # the control: it was open
-            os.killpg(running.pid, signal.SIGTERM)
-            running.wait(timeout=20)
-        self.assertNotEqual(running.returncode, 0)
+            running.terminate()
+            running.wait(timeout=10)  # the command would hang for 30 s
+        self.assertEqual(running.returncode, 143)
         self.assert_closed()
 
     def refused(self, code: str) -> None:
@@ -163,6 +164,9 @@ class ScheduledBackup(unittest.TestCase):
         with self.subTest("copy"):
             (self.t / "copy_fails").touch()
             self.refused("backup.session_copy_failed")
+        with self.subTest("went away"):
+            (self.t / "inspect_fails").touch()
+            self.refused("backup.postgres_not_running")
         with self.subTest("not running"):
             (self.t / "container").write_text("")
             self.refused("backup.postgres_not_running")

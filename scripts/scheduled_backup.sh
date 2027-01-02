@@ -7,7 +7,7 @@
 #     cd <the folder that holds compose.yaml> && /path/to/scripts/scheduled_backup.sh
 #
 # It opens a maintenance session, runs scripts/backup_to_spaces.sh in it, and closes the session
-# whatever happened. docs/operations/backup-restore.md ("Scheduled backups") says how to schedule it.
+# when that ends, fails or is stopped (HUP, INT, TERM). docs/operations/backup-restore.md ("Scheduled backups") says how to schedule it.
 #
 # Postgres is reached at its own address on the install's internal network, which a Linux host can
 # reach without a published port. Publishing one recreates the container, and that ended every run
@@ -32,7 +32,6 @@
 #   and every refusal of scripts/backup_to_spaces.sh.
 
 set -euo pipefail
-umask 077
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -58,7 +57,10 @@ container=$(docker compose ps -q postgres) || container=''
   "'docker compose ps -q postgres' names no container. Run this from the folder that holds the" \
   "install's compose.yaml, with the install's own settings."
 
-inspect() { docker inspect "$container" --format "$1"; }
+inspect() {
+  docker inspect "$container" --format "$1" || refuse backup.postgres_not_running \
+    "the postgres container went away while it was being looked at. Run this again."
+}
 project=$(inspect '{{index .Config.Labels "com.docker.compose.project"}}')
 image=$(inspect '{{.Config.Image}}')
 address=$(inspect '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' | sed '/^$/d' | head -n 1)
@@ -71,14 +73,22 @@ timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/5432"' _ "$address" 2>/dev/null \
     "no connection to Postgres at $address:5432. A host reaches a container's address only on Linux" \
     "with Docker running as root. Elsewhere, use the published port in backup-restore.md."
 
+child=''
 session=$(mktemp -d "${OAF_SESSION_ROOT:-$HOME}/oaf-maintenance.XXXXXXXX")
-trap 'rm -rf "$session"' EXIT
+trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi; rm -rf "$session"' EXIT
+# In the background and waited for: bash runs a trap only once a foreground command has ended, so a
+# signal to this script alone would leave the copied keys on disk for as long as an upload hangs.
+run() {
+  "$@" &
+  child=$!
+  wait "$child"
+}
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Step 3 of "Open a maintenance session": read-only mounts, no network.
-docker run --rm --network none \
+run docker run --rm --network none \
   -v "${project}_oaf-master-keys":/src/keys:ro -v "${project}_oaf-secrets":/src/secrets:ro \
   -v "${project}_oaf-files":/src/files:ro -v "$session":/out --entrypoint sh "$image" -c '
     set -eu; umask 077
@@ -90,8 +100,8 @@ docker run --rm --network none \
     "the one-shot container that copies the master keys, the vault password and the stored files" \
     "failed. Nothing was dumped."
 
-OAF_DATABASE_HOST="$address" OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf \
-  OAF_MASTER_KEY_DIR="$session/keys" OAF_FILES_DIR="$session/files" \
-  OAF_VAULT_SERVICE_PASSWORD_FILE="$session/vault-service.password" \
-  OAF_MAINT_URL="postgresql://oaf_maint:$password@$address:5432/oaf" \
-  sh "$here/backup_to_spaces.sh"
+export OAF_DATABASE_HOST="$address" OAF_DATABASE_PORT=5432 OAF_DATABASE_NAME=oaf
+export OAF_MASTER_KEY_DIR="$session/keys" OAF_FILES_DIR="$session/files"
+export OAF_VAULT_SERVICE_PASSWORD_FILE="$session/vault-service.password"
+export OAF_MAINT_URL="postgresql://oaf_maint:$password@$address:5432/oaf"
+run sh "$here/backup_to_spaces.sh"
