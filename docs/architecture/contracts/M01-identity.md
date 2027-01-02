@@ -487,10 +487,13 @@ class Credentials(Protocol):
         or 30-day absolute bound, or issued to a different `client_id`; and with
         `auth.refresh_reused` when it has already been rotated away, which also revokes the whole
         chain, exactly as M1's ordinary refresh does. **A token whose chain has already been
-        revoked is `auth.refresh_invalid`**, even though the value is known, unexpired, correctly
-        bound and never rotated: without that, the latest token of a revoked chain matches no
-        listed condition, and that is exactly the token a thief still holds after the victim's
-        presentation revoked the chain.
+        revoked, and which was never itself rotated away, is `auth.refresh_invalid`**, even though
+        the value is known, unexpired and correctly bound: without that, the latest token of a
+        revoked chain matches no listed condition, and that is exactly the token a thief still holds
+        after the victim's presentation revoked the chain. A token that was **both** rotated away and
+        is in a revoked chain stays `auth.refresh_reused`, by the precedence below — the chain is
+        already gone, so the two codes differ only in what they tell the caller, and the narrower,
+        truer one is the reuse.
 
         **Order matters, because one of these codes revokes a chain.** The `client_id` binding is
         checked **first**: a token issued to another client is `auth.refresh_invalid` and nothing
