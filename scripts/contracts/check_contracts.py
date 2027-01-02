@@ -277,82 +277,145 @@ for l in m01_tab.splitlines():
 # Where a bare `()` is a declaration rather than shorthand.
 A_LINE0 = README[:README.index(asec)].count("\n") + 1
 A_LINES = set(range(A_LINE0, A_LINE0 + asec.count("\n") + 1))
-def declaring_cells(mod: str, lineno: int, line: str) -> str:
+def table_columns(text: str) -> dict[int, str]:
+    """Line number -> the first column heading of the table that line is a row of."""
+    col: dict[int, str] = {}
+    head = prev = None
+    for i, line in enumerate(text.splitlines(), 1):
+        if not line.lstrip().startswith("|"):
+            head = prev = None
+            continue
+        if set(line) <= set("|-: ") and prev:           # the separator under a header row
+            head = prev.split("|")[1].strip() if "|" in prev else None
+        elif head:
+            col[i] = head
+        prev = line
+    return col
+
+DECLARING_TABLES = {"Function"}
+def declaring_cells(mod: str, lineno: int, line: str, first_col: str | None) -> str:
     """The part of a line where `foo()` claims no arguments instead of abbreviating the function.
 
-    A table row's FIRST cell is what that row is about, and a numbered list A row names its
-    function in the second. Everywhere else -- prose, and the later cells of other tables, which
-    describe rather than declare -- `foo()` is shorthand. That is what separates
-    `create_file_key_for_link()`, mentioned in M03 prose and inside a list C row's description,
-    from `dequeue_delivery_job()`, declared in M01's definer table and in list A row 190."""
+    Which TABLE a row belongs to is what says whether it declares; its position in the row does not.
+    Measured over the corpus, first cells carrying a bare `()` sit under a `Function` header 37
+    times and under `Call` or `Operation` 13 times, and those 13 are usage tables recording a
+    definer the module calls -- M09's `oaf.enqueue_job()`, M11's `oaf.enqueue_due_schedules()` --
+    declared elsewhere. Reading those as claims of no arguments is the defect this avoids.
+
+    So two places declare: the first cell of a `Function` table, and the function cell of a numbered
+    list A row. Everywhere else -- prose, bullets, headings, and every cell of a table that records
+    calls -- `foo()` is shorthand and says nothing about arity. That separates
+    `create_file_key_for_link()`, written in M03 prose and inside a list C row's description, from
+    `dequeue_delivery_job()`, declared in M01's `Function` table and in list A row 190. A real
+    declaration written only in a heading or a bullet is shorthand by this rule and its arity is
+    unchecked; none is written that way today, and check 6 still requires the definer itself."""
     if not line.lstrip().startswith("|"):
         return ""
     cells = line.split("|")
-    out = cells[1] if len(cells) > 1 else ""
+    out = cells[1] if len(cells) > 1 and first_col in DECLARING_TABLES else ""
     if mod == "README" and lineno in A_LINES and len(cells) > 2 and re.match(r"^\| \d+ \| ", line):
         out += " " + cells[2]
     return out
 
-# README is in this scan, not just the module contracts: list A and the dependency index both live
-# there, and they are two of the three places the pairwise checks used to compare.
-# Every type declaration anywhere in the corpus, grouped by name and then by the set of signatures
-# each LINE declares. One group per name means every line agrees; more than one means two places
-# say different things, wherever those places are.
-sig_lines: dict[str, dict[frozenset, list[str]]] = {}
-for mod, text in sorted({**FILES, "README": README}.items()):
-    for i, line in enumerate(text.splitlines(), 1):
-        per_name: dict[str, set] = {}
-        for raw in SIG_RE.findall(line):
-            t = type_sig(raw)
-            if t:
-                per_name.setdefault(t.split("(")[0], set()).add(t)
-        for raw in SIG_RE.findall(declaring_cells(mod, i, line)):
-            t = type_sig(raw, zero_arg_ok=True)     # here `foo()` is a claim of no arguments
-            if t:
-                per_name.setdefault(t.split("(")[0], set()).add(t)
-        for name, sigs in per_name.items():
-            sig_lines.setdefault(name, {}).setdefault(frozenset(sigs), []).append(f"{mod}:{i}")
-# An overload has to be DECLARED, not inferred from two rows existing. A forgotten stale row in
-# list A is indistinguishable from a deliberate second overload if membership is all the rule asks,
-# and a stale row beside a current one is the normal shape of an un-propagated amendment -- so
-# "two rows exist" converts the very defect this check is for into an exemption. An omission cannot
-# write a sentence, which is the asymmetry the rule needs: the declaring row has to say it is an
-# overload and name the other form. README row 135 already does, and so do M17:120, M01:877 and
-# M01:882 in prose; the row is what is read, because list A entries are numbered, owned and cited,
-# and a sentence anywhere in 18 contracts is none of those things.
+# ---- the corpus-wide signature rule: one definer, one signature
 #
-# Both conditions are required. The declaration closes the hole on its own, and the rows are kept
-# because ADR 0014 puts every definer on the allowlist anyway, so a real overload has them: the
-# exemption then rests on two owned numbered entries AND an assertion, which is narrower than
-# either alone. An overload of three forms is not expressed by this and will fail rather than be
-# guessed at; there are none, and one should be read by a person before it is excused.
-OVERLOAD_OF = re.compile(r"overload of `((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
+# A name spelt more than one way FAILS unless a human has authorised the exact set, in README's
+# "Declared definer signature sets". The checker reads that list as data and never reads prose to
+# decide it. Three earlier readings inferred the exemption from how the corpus happened to be
+# written -- overloads grouped on one line, two numbered list A entries both existing, an
+# "overload of `X`" clause -- and each was defeated by a different way of writing English, the last
+# by a row reading "no longer an overload of `X`", because a substring cannot see the negation in
+# front of it. Prose is written by people who are not thinking about this parser. So line
+# placement, list A membership and phrasing now have no authority to grant the exemption, and the
+# comparison is per SIGNATURE rather than per line: two conflicting signatures written on one line
+# are still two conflicting signatures.
+#
+# Its honest limit, also recorded in that section: a human can authorise a signature that is in fact
+# stale, and a reference to the wrong form of a genuinely overloaded function passes while that form
+# is authorised. This enforces consistency with declared intent; which functions exist is settled by
+# the migrations. That is why the unit is the exact set and not a name-level "this name is
+# overloaded", which would excuse every future misspelling of that name for good.
+osec = section(README, r"^## Declared definer signature sets", r"^## ")
+O_LINE0 = README[:README.index(osec)].count("\n") + 1
+O_LINES = set(range(O_LINE0, O_LINE0 + osec.count("\n") + 1))
+O_ITEM = re.compile(r"^`((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`( \(superseded\))?$")
+declared: dict[str, dict[str, bool]] = {}       # name -> {signature: is superseded}
+for l in osec.splitlines():
+    if not l.startswith("- "):
+        continue
+    parsed, bad = {}, False
+    for item in l[2:].split(" + "):
+        m = O_ITEM.match(item.strip())
+        t = type_sig(m.group(1), zero_arg_ok=True) if m else None
+        if not t or t in parsed:
+            bad = True
+            break
+        parsed[t] = bool(m.group(2))
+    set_names = {t.split("(")[0] for t in parsed}
+    if bad or len(parsed) < 2 or len(set_names) != 1:
+        fails["owner_def"].append(f"declared signature set is malformed: {l[:100]}")
+    elif (n := set_names.pop()) in declared:
+        fails["owner_def"].append(f"{n}: declared more than once in the signature sets")
+    else:
+        declared[n] = parsed
+
+# Every signature written anywhere, by name. README's own declaration section is left out: it is
+# the authority, not evidence of what the contracts say.
+observed: dict[str, dict[str, list[str]]] = {}
+for mod, text in sorted({**FILES, "README": README}.items()):
+    tcol = table_columns(text)
+    for i, line in enumerate(text.splitlines(), 1):
+        if mod == "README" and i in O_LINES:
+            continue
+        for raw in SIG_RE.findall(line):
+            if (t := type_sig(raw)):
+                observed.setdefault(t.split("(")[0], {}).setdefault(t, []).append(f"{mod}:{i}")
+        for raw in SIG_RE.findall(declaring_cells(mod, i, line, tcol.get(i))):
+            if (t := type_sig(raw, zero_arg_ok=True)):   # here `foo()` claims no arguments
+                observed.setdefault(t.split("(")[0], {}).setdefault(t, []).append(f"{mod}:{i}")
+
 a_row_sig: set[str] = set()
-declared_overload: set[frozenset] = set()
 for l in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| [^|]* \| [^|]* \|$", l)
-    if not m:
+    if m:
+        own = next((t for raw in SIG_RE.findall(m.group(2))[:1]
+                    if (t := type_sig(raw, zero_arg_ok=True))), None)
+        if own:
+            a_row_sig.add(own)
+a_row_names = {s.split("(")[0] for s in a_row_sig}
+
+sig_multi = 0
+for name in sorted(set(observed) | set(declared)):
+    obs, dec = set(observed.get(name, {})), declared.get(name)
+    if len(obs) > 1:
+        sig_multi += 1
+    if dec is None:
+        if len(obs) > 1:
+            spelt = "; ".join(f"{t} at {', '.join(observed[name][t][:2])}" for t in sorted(obs))
+            fails["owner_def"].append(
+                f"{name}: one definer, more than one signature, and no declared set authorises "
+                f"them -- {spelt}")
         continue
-    cell = m.group(2)
-    own = next((t for raw in SIG_RE.findall(cell)[:1] if (t := type_sig(raw, zero_arg_ok=True))), None)
-    if not own:
+    if len(obs) < 2:
+        fails["owner_def"].append(
+            f"{name}: declared as a signature set, but the corpus now spells it {len(obs)} way(s); "
+            f"delete the declaration rather than leaving it to authorise the next misspelling")
         continue
-    a_row_sig.add(own)
-    for other in OVERLOAD_OF.findall(cell):
-        t = type_sig(other, zero_arg_ok=True)
-        if t and t != own and t.split("(")[0] == own.split("(")[0]:
-            declared_overload.add(frozenset({own, t}))
-sig_overloads = 0
-for name, groups in sorted(sig_lines.items()):
-    if len(groups) == 1:
+    if obs != set(dec):
+        extra, missing = sorted(obs - set(dec)), sorted(set(dec) - obs)
+        fails["owner_def"].append(
+            f"{name}: the signatures written do not match its declared set"
+            + (f"; written but not authorised: {extra}" if extra else "")
+            + (f"; authorised but written nowhere: {missing}" if missing else ""))
         continue
-    all_sigs = set().union(*groups)
-    if frozenset(all_sigs) in declared_overload and all(s in a_row_sig for s in all_sigs):
-        sig_overloads += 1          # declared an overload by its own row, and every form has one
-        continue
-    spelt = "; ".join(f"{sorted(g)} at {', '.join(locs[:2])}" for g, locs in sorted(
-        groups.items(), key=lambda kv: sorted(kv[0])))
-    fails["owner_def"].append(f"{name}: one definer, more than one signature -- {spelt}")
+    if name in a_row_names:     # only where list A carries the name at all
+        for t, superseded in sorted(dec.items()):
+            if superseded and t in a_row_sig:
+                fails["owner_def"].append(
+                    f"{name}: {t} is declared superseded and still has its own list A entry")
+            elif not superseded and t not in a_row_sig:
+                fails["owner_def"].append(
+                    f"{name}: {t} is declared live and has no list A entry of its own")
 owner_checked = 0
 for line in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| ([^|]*) \| [^|]* \|$", line)
@@ -372,9 +435,14 @@ for line in asec.splitlines():
         fails["owner_def"].append(f"A{n} {f}: not defined in {', '.join('M'+o for o in owners)} (outside its Amendments note)")
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
+# Counted honestly: the names spelt once have nothing to compare against, so they are reported as
+# what they are (names seen) and not as coverage. The comparison happens only where a name is spelt
+# more than one way, and every one of those must be authorised.
+sig_sites = sum(len(v) for d in observed.values() for v in d.values())
 print(f"README A definers checked against their owner's contract: {owner_checked}; "
-      f"definer names whose signatures were compared: {len(sig_lines)}; "
-      f"declared overloads: {sig_overloads}; problems: {len(fails['owner_def'])}")
+      f"definer signatures read: {sig_sites} at {len(observed)} names, of which {sig_multi} "
+      f"spelt more than one way against {len(declared)} declared sets; "
+      f"problems: {len(fails['owner_def'])}")
 
 # ---- 8. the walkthrough names only operations that exist, every arrow names one, and every
 #         sequence diagram still renders (Task 43)

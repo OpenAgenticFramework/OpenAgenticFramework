@@ -6,28 +6,22 @@
 
     python3 -I -m unittest discover -s tests -v      (or: uv run pytest tests -q)
 
-A definer has one signature, and every place that spells it out must spell out the same one.
-`plant_faults.py` proves the failures: a signature changed in one contract, one changed only in the
-dependency index, and an overload stripped of one form's numbered entry in list A. What it cannot
-prove is the two readings the rule must NOT make, because every planted fault there has to be
-caught and these have to stay quiet:
+A definer has one signature, and a name the contracts spell more than one way fails unless a human
+has authorised the exact set in README's "Declared definer signature sets". The checker reads that
+list as data and never reads prose to decide it.
 
-  * a bare `()` written in PROSE is shorthand for the function, not a claim that it takes no
-    arguments (in a declaring cell it is that claim, and tests here pin both halves), and
-  * two forms of one name are a PostgreSQL overload when the declaring list A row says so and
-    names the other form, not merely when two rows happen to exist.
+Three earlier readings each inferred the exemption from how the corpus happened to be written --
+overloads grouped on one line, two numbered list A entries both existing, an "overload of `X`"
+clause -- and each was defeated by a different way of writing English, the last by a row saying
+"no longer an overload of `X`". Those cases are kept here as regression tests, because the rule
+they defeated is the rule a future change is most likely to drift back towards.
 
-Both were wrong before and were carried as named exceptions instead. An exception list excuses
-whatever is put on it, so the cost of a wrong reading is paid in suppression: the rule stops
-reporting the name, and a later real disagreement on it goes unseen. That is why a quiet run is
-asserted here against the count of names actually compared and a zero exit, never against the
-absence of a diagnostic alone, which a rule that crashed or compared nothing would also produce.
-
-Two of these tests exist because an earlier reading of the overload rule was unsound in exactly the
-way the bug it replaced was: it asked only whether each form had its own numbered entry in list A,
-and a stale row left behind by an un-propagated amendment is indistinguishable from a deliberate
-second overload. `test_a_stale_list_a_row_is_not_an_overload` is that case, kept so the reading
-cannot drift back to it.
+`plant_faults.py` proves the failing side: an unauthorised second signature, prose claiming and
+denying an overload, a third form outside the authorised set, the declaration deleted, a
+declaration authorising something written nowhere, and arity corrupted in both directions. What it
+cannot prove is the side that has to stay QUIET, because every fault it plants has to be caught.
+Those are here, each with the failure that bounds it, asserted against a zero exit and the check's
+own counts rather than against the absence of a diagnostic, which a crash would also produce.
 """
 
 import re
@@ -42,23 +36,22 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "scripts" / "contracts" / "check_contracts.py"
 CONTRACTS = ROOT / "docs" / "architecture" / "contracts"
 WALKTHROUGH = ROOT / "docs" / "overview" / "README.md"
-M18 = "M18-files.md"
 README = "README.md"
-# The three-argument form is M03's real declaration (README list A, 2026-11-16, oaf-api#382).
+M01, M02, M09, M17, M18 = ("M01-identity.md", "M02-tenancy.md", "M09-orchestrator.md",
+                           "M17-install-setup.md", "M18-files.md")
+DECL_SETUP = "- `oaf.check_setup_token(text)` + `oaf.check_setup_token(text, text)`"
 LINK_KEY_3 = "`m03_vault.create_file_key_for_link(integer, bytea, bytea)`"
 LINK_KEY_0 = "`m03_vault.create_file_key_for_link()`"
-SETUP_ROW_33 = "| 33 | `oaf.check_setup_token(text)` | M17 | M17 2c |"
-OVERLOAD_CLAUSE = "the purpose-taking overload of `oaf.check_setup_token(text)`"
 RESTORE_4 = "`oaf.mint_restore_session(uuid, text, uuid, uuid)`"
 RESTORE_3 = "`oaf.mint_restore_session(uuid, text, uuid)`"
+# M09's `| Call | Why |` table records definers the module calls; it declares none of them.
+M09_CALL_ROW = "| `oaf.enqueue_job()` |"
 
 
 def run(contracts: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-I", str(CHECK), str(contracts), str(WALKTHROUGH)],
-        capture_output=True,
-        text=True,
-        cwd=ROOT,
+        capture_output=True, text=True, cwd=ROOT,
     )
 
 
@@ -66,31 +59,24 @@ def owner_def_fails(stdout: str) -> list[str]:
     return [l for l in stdout.splitlines() if l.startswith("FAIL [owner_def]")]
 
 
-def signature_fails(stdout: str) -> list[str]:
-    return [l for l in owner_def_fails(stdout) if "more than one signature" in l]
+def counts(stdout: str) -> tuple[int, int, int]:
+    """(signatures read, names spelt more than one way, declared sets) from the count line.
 
-
-def counts(stdout: str) -> tuple[int, int]:
-    """(definer names compared, declared overloads) from the check's own count line.
-
-    The count of A definers checked against their owner's contract is deliberately NOT used as
+    The count of A definers checked against their owner's contract is deliberately not used as
     evidence that signatures were compared: it comes from a different loop over a different
-    population, so it would stay healthy while the comparison did nothing."""
-    m = re.search(r"signatures were compared: (\d+); declared overloads: (\d+)", stdout)
+    population, so it would stay healthy while the comparison did nothing. Nor is the number of
+    names, which counts names spelt once and so has nothing to compare against."""
+    m = re.search(r"definer signatures read: (\d+) at \d+ names, of which (\d+) spelt more than "
+                  r"one way against (\d+) declared sets", stdout)
     assert m, f"no signature count line in:\n{stdout}"
-    return int(m.group(1)), int(m.group(2))
+    return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
 class SignatureRule(unittest.TestCase):
     """Each test edits a throwaway copy of the contracts and reads what the check says about it."""
 
-    def check_with(self, *edits: tuple[str, str], file: str = M18,
-                   every: bool = False) -> subprocess.CompletedProcess:
-        return self.check_files({file: list(edits)}, every=every)
-
     def check_files(self, per_file: dict[str, list[tuple[str, str]]],
                     every: bool = False) -> subprocess.CompletedProcess:
-        """Several files at once, for a fault that only opens when more than one of them moves."""
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / "contracts"
             shutil.copytree(CONTRACTS, copy)
@@ -105,78 +91,130 @@ class SignatureRule(unittest.TestCase):
                 target.write_text(text)
             return run(copy)
 
-    def test_passes_on_this_branch_having_actually_compared_signatures(self):
+    def named(self, r: subprocess.CompletedProcess, fn: str) -> None:
+        """Failed, and the diagnostic names the function that was mutated."""
+        self.assertNotEqual(0, r.returncode, r.stdout)
+        self.assertTrue(any(fn in l for l in owner_def_fails(r.stdout)),
+                        f"nothing reported for {fn}:\n{r.stdout}")
+
+    # ---- the corpus as it stands
+
+    def test_passes_with_every_multi_signature_name_authorised(self):
+        """Case 1. Every name spelt more than one way has a declared set, and the counts say the
+        comparison actually happened rather than finding nothing to do."""
         r = run(CONTRACTS)
-        compared, overloads = counts(r.stdout)
+        read, multi, sets = counts(r.stdout)
         self.assertEqual([], owner_def_fails(r.stdout), r.stdout)
         self.assertEqual(0, r.returncode, r.stdout)
-        # a pass that compared nothing would look exactly like a healthy one
-        self.assertGreaterEqual(compared, 200)
-        # and the overload reading must be exercised by the corpus, not merely available
-        self.assertEqual(1, overloads)
+        self.assertGreaterEqual(read, 900)
+        self.assertEqual(3, multi, "the population this rule compares has changed")
+        self.assertEqual(multi, sets, "a name spelt more than one way with no declared set")
 
-    def test_a_bare_parenthesis_pair_is_not_a_claim_of_no_arguments(self):
-        """`create_file_key_for_link()` is shorthand for the function M03 declares with three
-        arguments. Read as a claim it contradicts that declaration, which is the false positive
-        this name was carried as an exception for."""
-        r = self.check_with((LINK_KEY_3, LINK_KEY_0), every=True)
-        self.assertEqual([], signature_fails(r.stdout), r.stdout)
-        self.assertEqual(0, r.returncode, r.stdout)   # not merely the absence of a diagnostic
+    # ---- what must stay quiet
 
-    def test_a_bare_pair_does_not_hide_a_real_disagreement_on_the_same_name(self):
-        """Ignoring `()` must not be ignoring the name: a genuinely wrong spelling still fails."""
-        r = self.check_with((LINK_KEY_3, "`m03_vault.create_file_key_for_link(uuid)`"))
-        self.assertNotEqual(0, r.returncode, r.stdout)
-        self.assertTrue(any("create_file_key_for_link" in l for l in signature_fails(r.stdout)),
-                        r.stdout)
-
-    def test_a_declared_overload_is_not_a_disagreement(self):
-        """`oaf.check_setup_token(text)` and `(text, text)` are rows 33 and A135, declared four
-        places apart, and row 135 says it is the overload and names the other form. The per-line
-        reading cannot see an overload spread over several lines, so the declaration is what tells
-        it."""
-        r = run(CONTRACTS)
-        self.assertEqual([], signature_fails(r.stdout), r.stdout)
+    def test_a_bare_pair_in_prose_is_not_a_claim_of_no_arguments(self):
+        """`create_file_key_for_link()` abbreviates the function M03 declares with three arguments.
+        Read as a claim of no arguments it contradicts that declaration."""
+        r = self.check_files({M18: [(LINK_KEY_3, LINK_KEY_0)]}, every=True)
+        self.assertEqual([], owner_def_fails(r.stdout), r.stdout)
         self.assertEqual(0, r.returncode, r.stdout)
-        readme = (CONTRACTS / README).read_text()
-        self.assertIn(SETUP_ROW_33, readme, "row 33 has moved: this test proves nothing now")
-        self.assertIn(OVERLOAD_CLAUSE, readme, "row 135 no longer declares the overload")
 
-    def test_an_overload_without_its_declaration_fails(self):
-        """The declaration is load-bearing, not decorative. `plant_faults.py` plants this too; it
-        is asserted here so the reading and its limit are read together."""
-        r = self.check_with((OVERLOAD_CLAUSE, "the purpose-taking form"), file=README)
-        self.assertNotEqual(0, r.returncode, r.stdout)
-        self.assertTrue(any("check_setup_token" in l for l in signature_fails(r.stdout)), r.stdout)
+    def test_a_bare_pair_in_a_usage_table_is_not_a_declaration(self):
+        """Which table a row belongs to is what says whether it declares; its position in the row
+        does not. M09's `| Call | Why |` table records definers the module calls, so a bare `()`
+        in its first cell says nothing about arity. Reading the first cell of every table as
+        authoritative would make this contradict M01's declaration.
 
-    def test_a_stale_list_a_row_is_not_an_overload(self):
-        """The case that sank the first version of this rule, kept as a regression test.
+        Constructed, not found: measured over the corpus, none of the 13 functions written `()` in
+        a usage table has a typed declaration elsewhere, so narrowing to declaring tables fixes no
+        disagreement that exists today. It is a latent hazard, and this is the control for it."""
+        r = self.check_files({M09: [(M09_CALL_ROW, "| `oaf.mint_restore_session()` |")]})
+        self.assertEqual([], owner_def_fails(r.stdout), r.stdout)
+        self.assertEqual(0, r.returncode, r.stdout)
 
-        A forgotten list A row carrying a superseded spelling, beside the current row, is the
-        ordinary shape of an un-propagated amendment. Reading "each form has its own row" as an
-        overload turned that defect into an exemption and reported `declared overloads: 2;
-        problems: 0` with the disagreement invisible. An omission cannot write a sentence, so the
-        rule asks the declaring row to say it is an overload and name the other form."""
+    # ---- the three readings that were defeated, kept as regression tests
+
+    def test_prose_asserting_an_overload_does_not_authorise_one(self):
+        """The "overload of `X`" reading, which a sentence could satisfy."""
+        r = self.check_files({M02: [(RESTORE_4, RESTORE_3 + " (the overload of " + RESTORE_4 + ")")]})
+        self.named(r, "oaf.mint_restore_session")
+
+    def test_prose_negating_an_overload_does_not_authorise_one(self):
+        """And the case that defeated it: a row asserting the negative was read as asserting it,
+        because a substring cannot see the negation in front of it."""
+        r = self.check_files({M02: [(RESTORE_4, RESTORE_3 + " (no longer an overload of "
+                                    + RESTORE_4 + ")")]})
+        self.named(r, "oaf.mint_restore_session")
+
+    def test_a_stale_list_a_row_does_not_authorise_one(self):
+        """The "two numbered entries means an overload" reading. A forgotten row carrying a
+        superseded spelling, beside the current one, is the ordinary shape of an un-propagated
+        amendment, and that reading turned it into an exemption."""
         stale = ("| 33 | `oaf.mint_restore_session(uuid, text, uuid)` (owned by M1's auth role) "
                  "| M01 / M02 | a row nobody updated |")
-        r = self.check_files({README: [(SETUP_ROW_33, SETUP_ROW_33 + "\n" + stale)],
-                              "M01-identity.md": [(RESTORE_4, RESTORE_3)]}, every=True)
-        self.assertNotEqual(0, r.returncode, r.stdout)
-        self.assertTrue(any("mint_restore_session" in l for l in signature_fails(r.stdout)),
-                        f"the stale row was read as an overload:\n{r.stdout}")
+        row33 = "| 33 | `oaf.check_setup_token(text)` | M17 | M17 2c |"
+        r = self.check_files({README: [(row33, row33 + "\n" + stale)]})
+        self.named(r, "oaf.mint_restore_session")
 
-    def test_a_bare_pair_in_a_declaring_cell_is_a_claim_of_no_arguments(self):
-        """The other half of the `()` rule. `oaf.dequeue_delivery_job()` (A190) genuinely takes
-        none, and M01's definer table and list A row 190 are where that is declared. Ignoring `()`
-        everywhere left its arity unguarded, in both directions: a declaration corrupted to take an
-        argument, and an authoritative signature degraded to a bare `()`."""
-        r = self.check_files({README: [("| 190 | `oaf.dequeue_delivery_job()`",
-                                        "| 190 | `oaf.dequeue_delivery_job(uuid)`")]})
+    def test_two_conflicting_signatures_on_one_line_still_conflict(self):
+        """The per-line reading. Grouping by line made a disagreement written on one line
+        invisible; the comparison is per signature now, so it is not."""
+        r = self.check_files({M02: [(RESTORE_4, RESTORE_4 + " and " + RESTORE_3)]})
+        self.named(r, "oaf.mint_restore_session")
+
+    # ---- the declaration itself
+
+    def test_a_declaration_the_corpus_has_outgrown_fails(self):
+        """Case 6. The two-argument form removed everywhere but the declaration. This is the
+        staleness property the old exception table had, and it is why the set is exact: a
+        declaration left behind would sit there authorising the next misspelling."""
+        drop = [("oaf.check_setup_token(token_hash text, purpose text)",
+                 "oaf.check_setup_token(token_hash text)"),
+                ("oaf.check_setup_token(text, text)", "oaf.check_setup_token(text)")]
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "contracts"
+            shutil.copytree(CONTRACTS, copy)
+            for name in (M01, M17):
+                t = (copy / name).read_text()
+                for old, new in drop:
+                    t = t.replace(old, new)
+                (copy / name).write_text(t)
+            t = (copy / README).read_text()                 # keep the declaration line intact
+            head, _, tail = t.partition(DECL_SETUP)
+            repl = lambda x: x.replace("oaf.check_setup_token(text, text)",
+                                       "oaf.check_setup_token(text)")
+            (copy / README).write_text(repl(head) + DECL_SETUP + repl(tail))
+            r = run(copy)
+        self.named(r, "oaf.check_setup_token")
+        self.assertTrue(any("now spells it 1 way" in l for l in owner_def_fails(r.stdout)), r.stdout)
+
+    def test_a_malformed_declaration_fails_rather_than_being_skipped(self):
+        """A line the grammar does not accept must fail, not be passed over as decoration: being
+        skipped would silently withdraw the authorisation it was written to give, and the name
+        would then fail for an unrelated-looking reason."""
+        for bad in ("- `oaf.check_setup_token(text)` and `oaf.check_setup_token(text, text)`",
+                    "- `oaf.check_setup_token(text)` + `oaf.check_setup_token(text, text)` (maybe)",
+                    "- `oaf.check_setup_token(text)` + `oaf.mint_api_key(text)`"):
+            with self.subTest(bad=bad):
+                r = self.check_files({README: [(DECL_SETUP, bad)]})
+                self.assertNotEqual(0, r.returncode, r.stdout)
+                self.assertTrue(any("malformed" in l for l in owner_def_fails(r.stdout)), r.stdout)
+
+    def test_a_declaration_repeated_fails(self):
+        r = self.check_files({README: [(DECL_SETUP, DECL_SETUP + "\n" + DECL_SETUP)]})
         self.assertNotEqual(0, r.returncode, r.stdout)
-        self.assertTrue(any("dequeue_delivery_job" in l for l in signature_fails(r.stdout)), r.stdout)
-        r = self.check_files({README: [("| 24 | " + RESTORE_4, "| 24 | `oaf.mint_restore_session()`")]})
+        self.assertTrue(any("more than once" in l for l in owner_def_fails(r.stdout)), r.stdout)
+
+    def test_a_live_signature_needs_its_own_list_a_entry(self):
+        """Where list A carries the name, an authorised live form must be a numbered entry of its
+        own, so a set cannot authorise a spelling that is not on the definer allowlist."""
+        r = self.check_files({README: [("| 33 | `oaf.check_setup_token(text)` | M17 | M17 2c |",
+                                        "| 33 | `oaf.check_setup_token(text)` (superseded) | M17 | M17 2c |"),
+                                       (DECL_SETUP, "- `oaf.check_setup_token(text)` (superseded) "
+                                        "+ `oaf.check_setup_token(text, text)`")]})
         self.assertNotEqual(0, r.returncode, r.stdout)
-        self.assertTrue(any("mint_restore_session" in l for l in signature_fails(r.stdout)), r.stdout)
+        self.assertTrue(any("declared superseded and still has its own list A entry" in l
+                            for l in owner_def_fails(r.stdout)), r.stdout)
 
 
 if __name__ == "__main__":
