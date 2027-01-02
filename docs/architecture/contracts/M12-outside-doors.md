@@ -295,7 +295,7 @@ it follows the shape M11's firings already have, definer for definer (ruling R6,
    where every attempt is minted, the first and the retries alike.
 
    **One minting site is the point.** Minting at enqueue would leave the first attempt's credential
-   made at a different moment, by a different definer, from the retries', and a retry can be 24 hours
+   made at a different moment, by a different definer, from the retries', and a retry can be 12 hours
    later than the enqueue while a bound credential lives ten minutes. Scheduling a retry with no
    definer authorised to mint when it came due is the gap this closes: the rule existed and the
    caller did not.
@@ -311,7 +311,7 @@ it follows the shape M11's firings already have, definer for definer (ruling R6,
 
    **A95 gains the clause that lets this work at all.** It admits a source row inserted in the
    current transaction, and a delivery row is committed long before A190 picks its job up — at the
-   first attempt as much as at the sixth. So a `webhook_delivery` whose `next_attempt_at` has arrived
+   first attempt as much as at the ninth. So a `webhook_delivery` whose `next_attempt_at` has arrived
    may be minted for, the same exception A95 already makes for a reopened firing. Without it no
    delivery attempt is mintable and the schedule below is unreachable.
 
