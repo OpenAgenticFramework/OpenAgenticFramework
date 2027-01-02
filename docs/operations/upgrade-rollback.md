@@ -180,7 +180,8 @@ If they print the same, run bootstrap as above. If they differ:
    only containers and networks, and every volume stays as it was.
 
 3. **Until `upgrade` has finished, start Postgres only from the new release's file.** Open the
-   [maintenance session](backup-restore.md#open-a-maintenance-session) with it, and close it with it:
+   [maintenance session](backup-restore.md#open-a-maintenance-session) with it, on
+   [a published port](backup-restore.md#publish-postgres-on-a-port-instead), and close it with it:
 
    ```bash
    docker compose -f compose.<new version>.yaml -f maintenance.override.yaml up -d --no-deps postgres
@@ -504,7 +505,9 @@ else on the host uses the image.
 
 ## Roll back
 
-In a maintenance session, with the keys copied in as usual:
+In a maintenance session on
+[a published port](backup-restore.md#publish-postgres-on-a-port-instead), since the previous release
+is started while you are connected, with the keys copied in as usual:
 
 ```bash
 oaf-admin rollback --project oaf
