@@ -242,17 +242,23 @@ purpose `webhook_signing`, ruling R4 and README B1) and shown **once**, at `crea
 or `rotateWebhookSecret`. Every request carries **one** header,
 `OAF-Signature: t=<unix seconds>,v1=<hex hmac-sha256>`, whose `v1` is computed over
 `<t>.<raw body>`, with the secret read through `M03.use_secret` under the delivery's own `job`
-credential (ruling R6). A verifier rejects a timestamp more than five minutes old; the SDKs'
-`verify_webhook_signature` does exactly this and is the documented way to do it (ADR 0011 point 4).
+credential (ruling R6). A verifier rejects a timestamp more than five minutes old, and the SDKs'
+`verify_webhook_signature` is specified to do exactly this and to be the documented way to do it
+(ADR 0011 point 4). **It is not written yet**: measured 2027-01-02, the function is absent from both
+SDKs at `origin/main`, which have no `src` tree there yet at all, so that sentence describes what the
+SDKs owe a subscriber rather than what one can call today. The present tense was this section's from the start and read as a statement of fact;
+it is a requirement, and the amendment below is only able to say no subscriber has been told either
+spelling because it is still outstanding.
 
 **One header and not two** (amended 2027-01-02, see below). This section said
 `OAF-Signature: v1=<hex>` beside a separate `OAF-Timestamp: <unix seconds>`. Every other record that
 names the header says the combined form: `oaf-sdk-python` and `oaf-sdk-typescript` in both their SPEC
 and their `how-it-works`, `oaf-api`'s SPEC, and the design comment on `oaf-kernel#17`.
 The signed message is `<t>.<raw body>` either way, so only the encoding was ever in question. The
-combined form wins because the SDKs' own wording already assumed it — the receiver is handed the
-secret, the raw body and **the header**, singular — and a verifier that takes one string cannot be
-given two. The `t=` and `v1=` parameters are comma-separated, in that order, and a verifier reads
+combined form wins because the SDKs had already specified a verifier that can only take it:
+`oaf-sdk-typescript`'s SPEC gives the signature as
+`verifyWebhook(secret, rawBody, signatureHeader, opts?)` — **one** header parameter, a string — and a
+verifier built to that signature cannot be handed a second header at all. The `t=` and `v1=` parameters are comma-separated, in that order, and a verifier reads
 `t` from the header it is checking rather than from a second one a proxy may not have forwarded.
 
 **The delivery job, and the credential it holds.** Delivery is work with neither a user nor a run, so
