@@ -43,6 +43,7 @@ env | grep '^OAF_' | sort > "$T/admin.env"
 ls "$OAF_MASTER_KEY_DIR" > "$T/admin.keys"
 stat -c %a "$(dirname "$OAF_MASTER_KEY_DIR")" > "$T/admin.mode"
 [ -e "$T/admin_hangs" ] && { echo $$ > "$T/admin.started"; exec sleep 30; }
+[ -e "$T/stubborn_hangs" ] && { trap '' TERM; echo $$ > "$T/stubborn.started"; while :; do sleep 1; done; }
 [ -e "$T/admin_fails" ] && exit 9
 mkdir -p "$3"; echo {} > "$3/manifest.json"; echo rows > "$3/postgres.dump"
 """
@@ -151,8 +152,12 @@ class ScheduledBackup(unittest.TestCase):
     def test_a_stopped_backup_still_closes_the_session(self) -> None:
         """The signal goes to the script alone, as ``kill <pid>`` sends it, with its command hung."""
         self.postgres()
-        for step in ("admin", "copy"):
+        # The last one ignores the signal, so it is killed after a while, and a second signal that
+        # arrives meanwhile must not end the cleaning up.
+        for step in ("copy", "admin", "stubborn"):
             with self.subTest(step):
+                for hang in self.t.glob("*_hangs"):
+                    hang.unlink()
                 (self.t / f"{step}_hangs").touch()
                 (self.t / "chown.calls").unlink(missing_ok=True)
                 self.stop_during(self.t / f"{step}.started")
@@ -168,7 +173,9 @@ class ScheduledBackup(unittest.TestCase):
                 time.sleep(0.05)
             self.assertEqual(len(list((self.t / "home").iterdir())), 1)  # the control: it was open
             running.terminate()
-            running.wait(timeout=10)  # the command would hang for 30 s
+            time.sleep(0.5)
+            running.terminate()
+            running.wait(timeout=20)  # the command would hang for longer
         self.assertEqual(running.returncode, 143)
         pid = int(started.read_text())
         with self.assertRaises(ProcessLookupError, msg="the command was left running"):

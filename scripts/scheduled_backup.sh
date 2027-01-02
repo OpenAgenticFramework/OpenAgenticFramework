@@ -76,9 +76,14 @@ timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/5432"' _ "$address" 2>/dev/null \
 child=''
 session=$(mktemp -d "${OAF_SESSION_ROOT:-$HOME}/oaf-maintenance.XXXXXXXX")
 close_session() {
+  trap '' HUP INT TERM # a second signal would end this before the folder is gone
   if [ -n "$child" ]; then
     kill -TERM -- "-$child" 2>/dev/null || true
-    wait "$child" 2>/dev/null || true
+    for _ in {1..50}; do # 10 seconds to stop by itself
+      kill -0 -- "-$child" 2>/dev/null || break
+      sleep 0.2
+    done
+    kill -KILL -- "-$child" 2>/dev/null || true
   fi
   rm -rf "$session"
 }
