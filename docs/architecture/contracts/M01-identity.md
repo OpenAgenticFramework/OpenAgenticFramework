@@ -288,7 +288,32 @@ class BrokerGrant(BaseModel):
     expires_at: datetime | None = None  # the token's own expiry; the broker's cache cap (ruled 2026-11-16, oaf-runner#4, oaf-runner#53)
 
 class RateLimit(BaseModel):
-    requests_per_minute: int
+    requests_per_minute: int  # 1..1200; outside that range createApiKey raises request.validation
+
+class ApiKeyScope(BaseModel):
+    """Phase 5: what a narrow API key may do, always a narrowing of its own role.
+
+    `actions` are action names as declared by the owning module (`ActionSpec.name`); `targets`
+    `None` means every target the role and the sharing rules already allow, and an empty set is
+    not the same thing — it admits nothing, which is a scope worth refusing at creation rather
+    than issuing a key that can do nothing.
+    """
+
+    actions: frozenset[str]
+    targets: frozenset[TargetRef] | None = None
+
+class OAuthClientTokens(BaseModel):
+    """Phase 5: what the MCP OAuth token endpoint returns. The access token IS an M1 session.
+
+    Two values and not one, which is why `issue_oauth_client_session` no longer returns a bare
+    `SecretStr`: an OAuth client is given a short access token and a longer refresh token, and a
+    single secret cannot carry both or say when either expires.
+    """
+
+    access_token: SecretStr  # an ordinary `session`, 15 minutes
+    refresh_token: SecretStr  # 7 days idle, 30 days absolute, rotated on every refresh
+    expires_in: int  # seconds until access_token expires
+    token_type: Literal["Bearer"] = "Bearer"
 
 class MemberContact(BaseModel):
     user_id: str
@@ -435,15 +460,106 @@ class Credentials(Protocol):
         mint refuses (`auth.forbidden`) unless that run is the action's run; the link dies once its action
         is answered, by anyone."""
 
-    async def issue_oauth_client_session(self, ctx: TenantContext, client_id: str) -> SecretStr:
+    async def issue_oauth_client_session(self, ctx: TenantContext,
+                                         client_id: str) -> OAuthClientTokens:
         """Phase 5: M12 at the end of MCP OAuth sign-in; a `session` for ctx's user in the workspace
         ctx is in, bound to the OAuth client (design 8.1: "M12, with M1 issuing the sessions").
+        Returns `OAuthClientTokens` and not a bare `SecretStr` (amended 2027-01-01, oaf-kernel#17):
+        the client is given an access token and a refresh token, and one secret cannot carry both.
         The workspace comes from ctx, which M12 built from the authorization code's row, never from
         the client (M12 section 2b *MCP OAuth sign-in*, step 3). It is an ordinary `session`: M1's
         lifetime, M1's refresh, M1's revocation, and it dies when the user's access does. `client_id`
         is recorded on the credential so the user can see and revoke one client without the others;
         it grants nothing. There is no client-credentials path here and none is added: every session
         this issues is a person's."""
+
+    async def refresh_oauth_client_session(self, client_id: str,
+                                           refresh_token: SecretStr) -> OAuthClientTokens:
+        """Phase 5: exchange a refresh token for a new pair, rotating the refresh token.
+
+        **No `TenantContext`.** The refresh token is the authority, which is why this and
+        `revoke_oauth_client_session` are the only two operations in this module that take none:
+        an OAuth client refreshing at 3am holds a token and no session, and asking it for a
+        context would mean asking it to authenticate twice. They are served by `oaf-auth` on its
+        internal listener.
+
+        Refused with `auth.refresh_invalid` when the token is unknown, expired past its 7-day idle
+        or 30-day absolute bound, or issued to a different `client_id`; and with
+        `auth.refresh_reused` when it has already been rotated away, which also revokes the whole
+        chain, exactly as M1's ordinary refresh does. **A token whose chain has already been
+        revoked, and which was never itself rotated away, is `auth.refresh_invalid`**, even though
+        the value is known, unexpired and correctly bound: without that, the latest token of a
+        revoked chain matches no listed condition, and that is exactly the token a thief still holds
+        after the victim's presentation revoked the chain. A token that was **both** rotated away and
+        is in a revoked chain stays `auth.refresh_reused` **while the chain is still within its
+        absolute bound** — the chain is already gone, so the two codes differ only in what they tell
+        the caller, and the narrower, truer one is the reuse. Past that bound nothing about the chain
+        is remembered and every presentation is `auth.refresh_invalid`, as below.
+
+        **Order matters, because one of these codes revokes a chain.** The `client_id` binding is
+        checked **first**: a token issued to another client is `auth.refresh_invalid` and nothing
+        is revoked, or else a client could present a rival's spent token and take that rival's
+        chain down — the reuse rule would become the cross-client attack the binding exists to
+        stop. Once the token is known to be this client's, **reuse wins over expiry**: a token
+        rotated away *and* past its bound is `auth.refresh_reused` and takes the chain with it,
+        because reading a spent token as a plain expiry would leave a stolen token's chain alive.
+
+        **So a spent token is remembered for as long as its chain can live** — the chain's 30-day
+        absolute bound, not the token's own 7-day idle window. Purging a rotated token at its own
+        expiry would turn every late reuse into `auth.refresh_invalid`, which revokes nothing, and
+        the precedence rule above would be unimplementable for exactly the case it was written for.
+        Only the value's hash need be kept, not the value.
+
+        **Past that bound the precedence rule no longer applies, and `auth.refresh_invalid` is the
+        right answer.** The chain is dead of its own accord, so there is nothing left for
+        `auth.refresh_reused` to revoke and no retention obligation either: "reuse wins" is a rule
+        about which live chain to destroy, not a promise to recognise a token forever.
+
+        A refresh by a user who has since lost the workspace is `auth.refresh_invalid`, checked
+        after the binding and the reuse rule: the token is this client's and unspent, so there is
+        no chain to punish, and the session simply cannot be issued. The session it returns dies when the user's
+        access does, so a refresh after the user lost the workspace is refused even inside the
+        30-day window.
+        """
+
+    async def revoke_oauth_client_session(self, client_id: str, token: SecretStr) -> None:
+        """Phase 5: RFC 7009 revocation of one client's access or refresh token.
+
+        **The chain belongs to the user's session estate, not beside it.** M1's "revoke
+        everywhere" kills the refresh chain as well as the access session: otherwise the client
+        refreshes a minute later and is back in, which is what a user pressing that button means to
+        prevent. Access sessions already minted die with the chain rather than living out their
+        fifteen minutes. A user removed from the workspace and re-added does **not** recover the old
+        chain — it is revoked, not merely unusable while they are away — so coming back needs
+        consent again.
+
+        No context, for the reason above. **The caller must already have been authenticated as this `client_id` by the gateway**, and
+        the token must have been issued to it,
+        checked exactly as `refresh_oauth_client_session` checks it: without that, a client holding
+        another client's token could revoke its whole chain, and revocation would be a way to cut
+        off a competitor rather than to clean up after yourself. A token belonging to a different
+        client is treated as unknown.
+
+        **An expired access token is still accepted here and still revokes its chain**: its link to
+        the chain is kept for the chain's life, as a spent refresh token's is. Treating it as unknown
+        would make "a client that revokes its access token cannot refresh its way back in" false for
+        any client that logs out more than fifteen minutes after its last refresh, which is most of
+        them.
+
+        Revokes **the chain the presented token belongs to**, not the one value, so a client that
+        revokes its access token cannot refresh its way back in. If the same user has authorized the
+        same client more than once, each authorization is its own chain and **only the presented
+        one is revoked**: the others are separate grants, the client may well be holding them for
+        separate purposes, and a token is not evidence of intent about grants it does not name. The
+        per-client revocation `issue_oauth_client_session` promises — the user cutting off one
+        client — is the user's own action on their credentials, not this endpoint. Unknown, already-revoked and other clients' tokens
+        all return normally and say nothing: RFC 7009 requires 200, and a 404 here would tell an
+        unauthenticated caller which tokens exist — including, without the rule above, whose.
+
+        Revoking one client's chain leaves the user's other clients and their browser session
+        alone. The user revoking their own access everywhere is still M1's ordinary session
+        revocation, and that is what kills every chain at once.
+        """
 
 class BuyerApiKey(BaseModel):
     api_key_id: str                 # key_…
@@ -461,6 +577,38 @@ class Directory(Protocol):
 
     async def rate_limit_for(self, ctx: TenantContext) -> RateLimit | None:
         """The presented API key's own limit (phase 5); None means M12's default."""
+
+    async def permitted_actions(self, ctx: TenantContext) -> frozenset[str]:
+        """Phase 5: the actions this credential may attempt at all — role ∩ scope, with the kind
+        rules **and a suspended tenant** applied, and **targets and shares ignored**.
+
+        Suspension is applied and targets are not, and the line between them is whose data the
+        answer needs. A suspended tenant restricts by **action** (`reads_only` actions, owners
+        only; step 3) and M1 holds that state itself, so applying it costs nothing and keeps this
+        set honest about operations. Targets and shares would mean re-reading every other module's
+        rows on every listing, and M1 holds none of that data (step 4).
+
+        For MCP's `list_tools`, so that M12 keeps no list of who may see what: it asks this and
+        shows the tools whose operation is in the answer.
+
+        **Why targets are left out, against "a tool the caller may not call is not listed and is
+        not callable"** (M12 section 2b; the phase 5 consequence below). That promise is about the
+        **operation**: a tool whose operation this credential can never invoke is absent from this
+        set, so it is neither listed nor callable, and an unlisted tool and an unknown one give one
+        code. A tool whose operation the credential *can* invoke is listed, and a call is then
+        refused or allowed on its target — **which is the same answer the REST route gives for the
+        same request**, and M12 re-implements nothing either way. The listing therefore promises
+        that the operation is reachable, **not that any target for it exists or is reachable
+        today**: a scope naming a workflow that has since been deleted, or one whose shares have
+        been withdrawn, still lists the tool and refuses every call. That is the REST behaviour
+        too, and the alternative is a listing that re-reads every module's rows on every request. Filtering by target would mean
+        answering "which workflows may you run" for every tool on every listing, would make the
+        listing a permission check it is not, and would still not change what a call does.
+
+        **It is not an authorization decision and must not be used as one.** An action in this set
+        may still be refused by `authorize` on the target or the sharing rules. Anything that treats a membership of this set as permission has re-implemented the
+        check M12 exists not to re-implement (*Phase 5 start amendments (2027-01-01, glue#57)*, point 2).
+        """
 
     async def require_operator(self, ctx: TenantContext, *, recent_second_factor: bool = True) -> None:
         """Operator-only actions: the session's user is the operator, and (when asked) the family's
@@ -642,6 +790,50 @@ regex: ^oaf[skrdjal]_ten_[0-9a-f]{32}_[0-9a-f]{64}$     (106 characters, ASCII, 
 2. **Role.** The membership's role, or for an API key its own role; **re-read on every call**, so a
    lowered role applies at once (Review Focus 2). A key's scope (phase 5) narrows it: allowed = role ∩
    scope, never wider (6.1).
+
+   The scope is an `ApiKeyScope` (section 2), and it is checked **after the role and before sharing**
+   (step 4): a scope can only take away what the role gives, so checking it first would mean computing
+   a narrowing of something not yet known to be allowed. **The refusal is `auth.forbidden`, the code every other
+     *authorization* failure of `authorize` gives — the role, the scope and the sharing rules
+     alike**, so the order of those checks is not observable
+     on the wire: it decides which of them does the work, not which sentence comes back. (An entry
+     point may still map that refusal to its own code — MCP answers `mcp.tool_not_found` so that an
+     unlisted tool and an unknown one cannot be told apart — which is a choice about what a door
+     discloses, not about what `authorize` decided.) Telling a caller *"your role
+     allows this but your scope does not"* would tell them what their role allows, which is more
+     than a refusal should say. Two halves, both narrowings:
+
+   - **`actions`**: the action must be in the set. A `viewer` key with `run.start` in its scope still
+     cannot start a run — the role is the ceiling and the scope never raises it.
+   - **`targets`**: `None` means every target the role and the sharing rules already allow. A set
+     matches when the target's own `ref` is in it **or any of its `parents` is** (`Target.parents`,
+     section 2), so a scope naming workflow X admits a run *of* workflow X, which is what
+     "run workflow X only" means and the reason the check cannot be a plain action-set intersection.
+
+     **`targets` constrains the actions that take a target, and only those.** `authorize` takes
+     `target: Target | None`, so a workspace-level action — listing members, reading settings —
+     arrives with nothing to match against, and `actions` alone governs it.
+
+     A first version of this amendment refused such actions under a non-empty `targets`, reasoning
+     that a scope naming targets cannot have meant "and everything with no target". That rule was
+     withdrawn, because it made scopes that can never do anything: `{actions: {member.list},
+     targets: {wf_X}}` would permit nothing, forever, while being accepted at creation, and
+     `{actions: {run.start, run.list}, targets: {wf_X}}` could start a run of X and never list it.
+     Both are scopes a person would reasonably write. The discriminator is not "does this call have
+     a target" but "does this action take one", and that belongs to the action, not to the scope.
+
+   An **empty** `targets` set is not the same as `None`: it admits none of the actions it governs,
+   which is to say none of the targeted ones. An empty `actions` set
+   admits nothing either, whatever `targets` says. **Both are refused at creation** rather than
+   issued, because a key that can do nothing is a support ticket rather than a credential — and the
+   two are refused with `request.validation`, not `auth.scope_invalid`, because every name in such a
+   scope may be perfectly real and that code's message says an action or item does not exist.
+
+   A narrow scope narrows **every** door, the MCP server included, because every door reaches this
+   decision through `authorize` rather than re-deriving it (*Phase 5 start amendments (2027-01-01,
+   glue#57)*, point 2; M12 section 2b *The MCP server*). Where a route applies a check of its own
+   first — `revokeApiKey`'s `standing()` and its definer, for instance — that check narrows further
+   and never widens, so it cannot admit what a scope refuses.
 3. **Suspended tenant:** only `reads_only` actions, and only for owners (6.2).
 4. **Sharing** (`shareable` actions, below admin): allowed if the caller created the target, or a share
    to the caller or one of their teams lists the action. **Admins and owners see everything in the
@@ -998,7 +1190,7 @@ request's scheme or `X-Forwarded-Proto`, and `auth_health().plain_http` raises t
 | Method | Path | `operationId` | Request | Response | Errors | Credential kinds |
 |---|---|---|---|---|---|---|
 | GET | `/v1/api-keys` | `listApiKeys` | `limit`, `cursor` | `Page[ApiKey]` (never the value) | — | `session`, `api_key` (admin+) |
-| POST | `/v1/api-keys` | `createApiKey` | `{name, role, expires_at, scope? (phase 5), rate_limit? (phase 5)}` | `ApiKey` + `value` **shown once** (`key_…` id) | `auth.role_too_high`, `auth.expiry_required`, `request.validation` (also `expires_at` not in the future or more than one year out, raised by `oaf.mint_api_key` as 22023; ruled 2026-11-03 (run-ahead), oaf-api#16) | `session` (admin+) — a run, delegation or job credential cannot mint keys (ADR 0014) |
+| POST | `/v1/api-keys` | `createApiKey` | `{name, role, expires_at, scope? (phase 5), rate_limit? (phase 5)}` | `ApiKey` + `value` **shown once** (`key_…` id) | `auth.role_too_high`, `auth.expiry_required`, `auth.scope_invalid` (phase 5: `scope` names an action no module declares, or a target of an unknown kind; amended 2027-01-01, oaf-kernel#17), `request.validation` (also `expires_at` not in the future or more than one year out, raised by `oaf.mint_api_key` as 22023; ruled 2026-11-03 (run-ahead), oaf-api#16; phase 5: `rate_limit` outside 1–1,200, and an empty `actions` or `targets` set, whose names may all be real) | `session` (admin+) — a run, delegation or job credential cannot mint keys (ADR 0014) |
 | PATCH | `/v1/api-keys/{api_key_id}` | `updateApiKey` | `{name?, role?}` | `ApiKey` (a lowered role applies on the next call) | `auth.api_key_not_found`, `auth.role_too_high`, `request.validation` | `session` (admin+) |
 | DELETE | `/v1/api-keys/{api_key_id}` | `revokeApiKey` | — | 204 | `auth.api_key_not_found` (404; one answer for an unknown, an already revoked and another tenant's key, so there is no oracle; `oaf.revoke_api_key` returned false), `auth.forbidden` (403, a caller below `admin`, from `standing()` or from A130 itself; ruled 2026-11-03 (security check), review round 1) | `session`, `api_key` (admin+; checked by the application's `standing()` and again inside A130, which refuses `auth.forbidden`; ruled 2026-11-03 (run-ahead), oaf-api#16; ruled 2026-11-03 (security check)) |
 | POST | `/v1/api-keys/current/rotation` | `rotateCurrentApiKey` | — | `ApiKey` + `value` **shown once**: the successor of the presenting key (same role, scope and rate limit; expiry at most one year after issue, R39); the presenting key is revoked in the same transaction (`oaf.rotate_api_key()`) | `auth.rotation_not_allowed` (the key is not `self_rotating`) | `api_key` only (fix round 2, ruling R34: a no-human buyer's key rotates **itself**; audited in the key's own tenant — the buyer's log — with source `api_key`, or `publisher` when the key's lineage was issued to the publisher by `createBuyerTenant` (`api_keys.created_by` = the publisher's actor; minor m-G); emits `identity.api_key.created` and `identity.api_key.revoked`). A publisher has no operation that mints a buyer key after `createBuyerTenant` |
@@ -1103,6 +1295,7 @@ pattern, ruling R10):
 | `auth.broker_token_unbound` | 403 | Broker token is not bound to this box yet. | El token del intermediario todavía no está vinculado a este contenedor. |
 | `auth.broker_token_already_bound` | 409 | Broker token is already bound. | El token del intermediario ya está vinculado. |
 | `auth.run_credential_already_bound` | 409 | This run's credential is already bound to a runner. | La credencial de esta ejecución ya está vinculada a un ejecutor. |
+| `auth.scope_invalid` | 400 | This key scope names an action or item that does not exist. | El alcance de esta clave nombra una acción o un elemento que no existe. |
 | `auth.rotation_not_allowed` | 403 | This API key cannot rotate itself. Ask an admin for a new key. | Esta clave de API no puede rotarse a sí misma. Pide una nueva clave a un administrador. |
 
 Kernel codes raised as-is: `auth.unauthenticated`, `auth.forbidden`, `request.bad_id`,
@@ -2171,4 +2364,130 @@ later reader checks instead of the diff.
    permission system: `call_tool` runs the mapped public operation through the same service call the
    REST route makes, so `authorize` decides and the scope narrows the role there, once. `list_tools`
    asks the same question rather than keeping a list of who may see what, which is why a tool the
-   caller may not call is neither listed nor callable.
+   caller may not call is neither listed nor callable. **Amended 2027-01-01 (oaf-kernel#17): read
+   "may not call" as the operation, not the target.** `permitted_actions` answers about actions, so
+   a tool whose operation this credential can never invoke is neither listed nor callable, as
+   stated; a tool it can invoke is listed even when every target for it has been deleted or
+   unshared, and those calls are refused on the target exactly as the REST route refuses them. The
+   sentence was written before `permitted_actions` had a shape and read as a promise about targets,
+   which no listing can keep without re-reading every module's rows on every request.
+
+## Amendments (2027-01-01, oaf-kernel#17)
+
+The phase 5 row and `authorize` step 2 already said a key's scope narrows its role and that the
+narrowing happens in `authorize`. Neither said what a scope **is**, so `oaf-kernel` could not
+declare the type: a kernel type no contract specifies is a published shape invented in the wrong
+repository. These are the shapes. They were settled during the phase 5 design and are
+written down here rather than decided here; this document is where they become readable by the
+repositories that implement them. Two of them are exceptions and are labelled as such in place:
+the acceptance of an above-role scope, and the withdrawal of the untargeted-action rule, are
+**decisions taken here**, with their reasons, because the design did not reach them. Everything else
+is transcription. Where something remains genuinely open it is named as open at the end rather than
+given a value nobody chose.
+
+1. **`ApiKeyScope` is actions plus optional targets** (section 2), checked after the role and
+   before sharing. A target matches the target's own `ref` or any of its `parents`, which is what
+   makes "run workflow X only" expressible: a run of workflow X is not workflow X, and a plain
+   action-set intersection could not admit it. `targets: None` means "every target the role
+   already allows"; an **empty set** admits nothing and is refused at creation.
+
+2. **`auth.scope_invalid`, 400** — `scope` names an action no module declares, or a target of an
+   unknown **kind**. Not a well-formed id of a real kind that happens to name nothing: M1 holds no
+   other module's data (step 4 of *How `authorize` decides*), so it cannot tell a live `wf_…` from a
+   deleted one without asking every module on every key creation. Such a scope is accepted and the
+   calls it admits are refused on the target, as they would be for any other caller. The message is
+   therefore true of every refusal this code is raised for, and silent about a case it does not
+   judge. An
+   **empty** `actions` or `targets` set is `request.validation` instead: such a scope admits
+   nothing and is refused, but every name in it may be real, and a code whose message denies a
+   name's existence is the wrong answer for a scope that named nothing at all. A `rate_limit`
+   outside **1–1,200** is `request.validation` for the plainer reason that it is a number out of
+   range.
+
+   Where a scope earns both codes — `{actions: {"nope.x"}, targets: []}` names an action nothing
+   declares *and* is empty — **`request.validation` wins**, because the request is malformed before
+   its contents are worth judging. An id that is well formed for a real kind but names nothing is
+   accepted, as above; an id that is **malformed** for its kind is `request.bad_id`, the code this
+   document already gives for a malformed id anywhere else.
+
+3. **`Directory.permitted_actions(ctx) -> frozenset[str]`** — role ∩ scope, with the kind rules
+   **and a suspended tenant** applied, and targets and shares ignored. It exists so MCP's
+   `list_tools` keeps no list of who may see what. The line between what it applies and what it
+   ignores is whose data the answer needs: suspension restricts by action and M1 holds that state,
+   so it is applied; targets and shares would mean re-reading every other module's rows on every
+   listing, and M1 holds none of that data. It is **not** an authorization decision and the
+   docstring says so: an action in the set may still be refused by `authorize` on the target or the
+   shares.
+
+   **M12 asks it on `call_tool` as well as `list_tools`**, as the gate that makes an unlisted tool
+   and an unknown one give one code: without it a `viewer` naming the real tool for `run.start`
+   would get `auth.forbidden` from `authorize` and learn the tool exists, where M12 promises
+   `mcp.tool_not_found`. Used that way it only ever **refuses** — a tool in the set still goes
+   through `authorize` for the real decision — so it is a visibility gate in front of the
+   authorization check, never a substitute for it.
+
+4. **`issue_oauth_client_session` returns `OAuthClientTokens`, not `SecretStr`.** This is a
+   **signature change**, not an addition: the operation is declared in `oaf-kernel` today with the
+   old return type and the fake raises `NotImplementedError("phase 5")`. An OAuth client is given
+   an access token and a refresh token and a single secret can carry neither the second value nor
+   an expiry.
+
+5. **`refresh_oauth_client_session` and `revoke_oauth_client_session` take no `TenantContext`.**
+   The token is the authority. They are the only two operations in this module that take no
+   context, and it is deliberate: a client refreshing at 3am holds a token and no session.
+   Revocation takes the whole refresh chain rather than one value, and answers normally for an
+   unknown token, because RFC 7009 requires 200 and a 404 would tell an unauthenticated caller
+   which tokens exist.
+
+**What the ticket asked for and this does not add.** `oaf-kernel#17` lists eight error messages;
+**seven already existed** in both `messages/en.json` and `messages/es.json` since `d5ae753`, the
+initial public source. Only `auth.scope_invalid` was missing, here and in those files.
+
+Before this change the two sides held **the same codes**, and that is the fact worth recording
+rather than any total. This document's error table, **together with the codes it names as raised
+as-is** (`auth.unauthenticated` and `auth.forbidden`, which have no row because their text is the
+kernel's), is exactly the set of `auth.*` keys in `messages/en.json`, and `es.json` holds exactly
+the same keys as `en.json`. Compared as sets, both differences are empty, in both directions.
+
+**No count is given here on purpose.** Three successive drafts of this paragraph stated a total and
+each was wrong, because the table's rows and the message file's keys are not the same population:
+two codes live in a sentence rather than a row. A correct total *is* available — the rows plus those
+two equals the message keys, which is what the set equality above says — but every draft that
+reached for one reported the rows alone, and a reader checking the number against the table would
+agree with it while the claim it was attached to was about something else. What follows
+from it: a code added to one side without the other breaks a set equality that currently holds, and
+is the thing to avoid.
+
+**This change breaks it, deliberately and briefly.** `auth.scope_invalid` is added to the table
+above and the message files live in `oaf-kernel`, which this repository cannot change in the same
+commit. Until `oaf-kernel` adds the key to `en.json` and `es.json` — part of the same issue as this
+amendment — the contract names one code the message files do not carry, and a reader comparing the
+two sets will find exactly that one difference. It is named here so that difference reads as a
+known, closing gap rather than as the drift this paragraph warns about.
+
+**A scope may name an action above the key's own role, and creation succeeds. This is a decision,
+not a deduction.** A first draft of this amendment left it open and a second presented it as a
+consequence of the runtime intersection; neither was right. Creation-time validation and runtime
+intersection are independent — an implementation could refuse such a scope at creation and still
+honour every authorization rule above — so this is a rule being chosen here, and the reason is that
+the role is **re-read on every call**: refusing at creation would make `createApiKey` depend on the
+role at one instant, and a scope would have to be rewritten every time a role moved.
+
+**Why this does not contradict refusing a scope that admits nothing.** An empty `actions` or
+`targets` set admits nothing **under every role there is**, now and after any promotion; it cannot
+become useful. A scope naming an action above the role admits nothing **today** and starts working
+the moment an admin raises that role, which is a normal thing for an admin to do and the reason
+`createApiKey` takes a role at all. The two are refused or accepted on that difference, not on
+whether the key can currently do anything.
+
+**The consequence to be aware of:** raising a key's role with `updateApiKey` turns on every
+above-role action its scope already named, at once, and the admin raising it may not be the one who
+wrote the scope. A key created as `viewer` with `workflow.delete` in its scope gains deletion the
+moment someone makes it an `editor` to allow runs. That is the accepted cost of reading the role at
+call time rather than at creation, and it is not hidden: the scope is stored and readable on the
+`ApiKey`, and `updateApiKey` takes `{name?, role?}` only, so the scope cannot be quietly rewritten
+in the same request.
+
+Left open deliberately, because nothing in the estate turns on it yet: whether `updateApiKey` should
+**say** which scope actions a role change would newly permit. That is a question about what the
+response carries, not about what `authorize` decides.
