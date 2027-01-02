@@ -792,8 +792,9 @@ regex: ^oaf[skrdjal]_ten_[0-9a-f]{32}_[0-9a-f]{64}$     (106 characters, ASCII, 
 
    The scope is an `ApiKeyScope` (section 2), and it is checked **after the role and before sharing**
    (step 4): a scope can only take away what the role gives, so checking it first would mean computing
-   a narrowing of something not yet known to be allowed. **The refusal is `auth.forbidden`, the
-     code any other failure of `authorize` gives**, so the order is not observable on the wire: it
+   a narrowing of something not yet known to be allowed. **The refusal is `auth.forbidden`, the code every other
+     *authorization* failure of `authorize` gives — the role, the scope and the sharing rules
+     alike**, so the order is not observable on the wire: it
      decides which check does the work, not which sentence comes back. Telling a caller *"your role
      allows this but your scope does not"* would tell them what their role allows, which is more
      than a refusal should say. Two halves, both narrowings:
@@ -817,7 +818,8 @@ regex: ^oaf[skrdjal]_ten_[0-9a-f]{32}_[0-9a-f]{64}$     (106 characters, ASCII, 
      Both are scopes a person would reasonably write. The discriminator is not "does this call have
      a target" but "does this action take one", and that belongs to the action, not to the scope.
 
-   An **empty** `targets` set is not the same as `None`: it admits nothing. An empty `actions` set
+   An **empty** `targets` set is not the same as `None`: it admits none of the actions it governs,
+   which is to say none of the targeted ones. An empty `actions` set
    admits nothing either, whatever `targets` says. **Both are refused at creation** rather than
    issued, because a key that can do nothing is a support ticket rather than a credential — and the
    two are refused with `request.validation`, not `auth.scope_invalid`, because every name in such a
