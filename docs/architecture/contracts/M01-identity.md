@@ -496,11 +496,16 @@ class Credentials(Protocol):
         rotated away *and* past its bound is `auth.refresh_reused` and takes the chain with it,
         because reading a spent token as a plain expiry would leave a stolen token's chain alive.
 
-        **So a spent token is remembered for at least as long as it could still be presented** —
-        the 30-day absolute bound of the chain it belonged to, not the 7-day idle window. Purging a
-        rotated token at its own expiry would turn every late reuse into `auth.refresh_invalid`,
-        which revokes nothing, and the precedence rule above would then be unimplementable for
-        exactly the case it was written for. Only the value's hash need be kept, not the value.
+        **So a spent token is remembered for as long as its chain can live** — the chain's 30-day
+        absolute bound, not the token's own 7-day idle window. Purging a rotated token at its own
+        expiry would turn every late reuse into `auth.refresh_invalid`, which revokes nothing, and
+        the precedence rule above would be unimplementable for exactly the case it was written for.
+        Only the value's hash need be kept, not the value.
+
+        **Past that bound the precedence rule no longer applies, and `auth.refresh_invalid` is the
+        right answer.** The chain is dead of its own accord, so there is nothing left for
+        `auth.refresh_reused` to revoke and no retention obligation either: "reuse wins" is a rule
+        about which live chain to destroy, not a promise to recognise a token forever.
 
         A refresh by a user who has since lost the workspace is `auth.refresh_invalid`, checked
         after the binding and the reuse rule: the token is this client's and unspent, so there is
@@ -518,8 +523,13 @@ class Credentials(Protocol):
         off a competitor rather than to clean up after yourself. A token belonging to a different
         client is treated as unknown.
 
-        Revokes the whole refresh chain, not the one value, so a client that revokes its access
-        token cannot refresh its way back in. Unknown, already-revoked and other clients' tokens
+        Revokes **the chain the presented token belongs to**, not the one value, so a client that
+        revokes its access token cannot refresh its way back in. If the same user has authorized the
+        same client more than once, each authorization is its own chain and **only the presented
+        one is revoked**: the others are separate grants, the client may well be holding them for
+        separate purposes, and a token is not evidence of intent about grants it does not name. The
+        per-client revocation `issue_oauth_client_session` promises — the user cutting off one
+        client — is the user's own action on their credentials, not this endpoint. Unknown, already-revoked and other clients' tokens
         all return normally and say nothing: RFC 7009 requires 200, and a 404 here would tell an
         unauthenticated caller which tokens exist — including, without the rule above, whose.
 
@@ -546,8 +556,14 @@ class Directory(Protocol):
         """The presented API key's own limit (phase 5); None means M12's default."""
 
     async def permitted_actions(self, ctx: TenantContext) -> frozenset[str]:
-        """Phase 5: the actions this credential may attempt at all — role ∩ scope, kind rules
-        applied, **targets and shares ignored**.
+        """Phase 5: the actions this credential may attempt at all — role ∩ scope, with the kind
+        rules **and a suspended tenant** applied, and **targets and shares ignored**.
+
+        Suspension is applied and targets are not, and the line between them is whose data the
+        answer needs. A suspended tenant restricts by **action** (`reads_only` actions, owners
+        only; step 3) and M1 holds that state itself, so applying it costs nothing and keeps this
+        set honest about operations. Targets and shares would mean re-reading every other module's
+        rows on every listing, and M1 holds none of that data (step 4).
 
         For MCP's `list_tools`, so that M12 keeps no list of who may see what: it asks this and
         shows the tools whose operation is in the answer.
@@ -567,8 +583,7 @@ class Directory(Protocol):
         listing a permission check it is not, and would still not change what a call does.
 
         **It is not an authorization decision and must not be used as one.** An action in this set
-        may still be refused by `authorize` on the target, the sharing rules, or a suspended
-        tenant. Anything that treats a membership of this set as permission has re-implemented the
+        may still be refused by `authorize` on the target or the sharing rules. Anything that treats a membership of this set as permission has re-implemented the
         check M12 exists not to re-implement (*Phase 5 start amendments (2027-01-01, glue#57)*, point 2).
         """
 
@@ -2347,10 +2362,14 @@ open at the end rather than given a value nobody chose.
    outside **1–1,200** is `request.validation` for the plainer reason that it is a number out of
    range.
 
-3. **`Directory.permitted_actions(ctx) -> frozenset[str]`** — role ∩ scope, kind rules applied,
-   targets and shares ignored. It exists so MCP's `list_tools` keeps no list of who may see what.
-   It is **not** an authorization decision and the docstring says so: an action in the set may
-   still be refused by `authorize` on the target, the shares or a suspended tenant.
+3. **`Directory.permitted_actions(ctx) -> frozenset[str]`** — role ∩ scope, with the kind rules
+   **and a suspended tenant** applied, and targets and shares ignored. It exists so MCP's
+   `list_tools` keeps no list of who may see what. The line between what it applies and what it
+   ignores is whose data the answer needs: suspension restricts by action and M1 holds that state,
+   so it is applied; targets and shares would mean re-reading every other module's rows on every
+   listing, and M1 holds none of that data. It is **not** an authorization decision and the
+   docstring says so: an action in the set may still be refused by `authorize` on the target or the
+   shares.
 
 4. **`issue_oauth_client_session` returns `OAuthClientTokens`, not `SecretStr`.** This is a
    **signature change**, not an addition: the operation is declared in `oaf-kernel` today with the
@@ -2376,19 +2395,28 @@ kernel's), is exactly the set of `auth.*` keys in `messages/en.json`, and `es.js
 the same keys as `en.json`. Compared as sets, both differences are empty, in both directions.
 
 **No count is given here on purpose.** Three successive drafts of this paragraph stated a total and
-each was wrong — the table's rows and the message file's keys are not the same population, because
-two codes live in a sentence rather than a row, so any single number is right about one side and
-wrong about the other. The relationship is the claim; the arithmetic was the error. What follows
+each was wrong, because the table's rows and the message file's keys are not the same population:
+two codes live in a sentence rather than a row. A correct total *is* available — the rows plus those
+two equals the message keys, which is what the set equality above says — but every draft that
+reached for one reported the rows alone, and a reader checking the number against the table would
+agree with it while the claim it was attached to was about something else. What follows
 from it: a code added to one side without the other breaks a set equality that currently holds, and
 is the thing to avoid.
 
-**A scope may name an action above the key's own role, and creation succeeds.** This was left open
-in a first draft of this amendment and should not have been: it follows from the two rules already
-stated and does not need a new one. `allowed = role ∩ scope` is computed on every call and the role
-is **re-read** on every call, so an action above the role is simply never in the intersection — the
-key behaves exactly as if the scope had not named it, and begins to permit it only if an admin later
-raises the role. Refusing it at creation would instead make `createApiKey` depend on the role at one
-instant, and would mean a scope had to be rewritten every time a role moved.
+**A scope may name an action above the key's own role, and creation succeeds. This is a decision,
+not a deduction.** A first draft of this amendment left it open and a second presented it as a
+consequence of the runtime intersection; neither was right. Creation-time validation and runtime
+intersection are independent — an implementation could refuse such a scope at creation and still
+honour every authorization rule above — so this is a rule being chosen here, and the reason is that
+the role is **re-read on every call**: refusing at creation would make `createApiKey` depend on the
+role at one instant, and a scope would have to be rewritten every time a role moved.
+
+**Why this does not contradict refusing a scope that admits nothing.** An empty `actions` or
+`targets` set admits nothing **under every role there is**, now and after any promotion; it cannot
+become useful. A scope naming an action above the role admits nothing **today** and starts working
+the moment an admin raises that role, which is a normal thing for an admin to do and the reason
+`createApiKey` takes a role at all. The two are refused or accepted on that difference, not on
+whether the key can currently do anything.
 
 Left open deliberately, because nothing in the estate turns on it: whether `createApiKey` should
 **warn** that part of a scope is currently inert. That is a UI question about `ApiKey` responses,

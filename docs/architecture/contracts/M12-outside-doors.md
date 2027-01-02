@@ -370,7 +370,10 @@ oracle for what the workspace contains.
 
 **"May not call" is about the operation, not the target** (amended 2027-01-01, oaf-kernel#17, with
 M01's matching amendment). `M01.permitted_actions`, which `list_tools` asks, answers about actions:
-role ∩ scope with the kind rules applied and targets and shares ignored. So a tool whose operation
+role ∩ scope with the kind rules **and a suspended tenant** applied, and targets and shares ignored.
+Suspension is in because it restricts by action and M1 holds that state itself, so a suspended
+tenant is not shown write tools it could not call; targets and shares are out because they would
+mean re-reading every module's rows on every listing. So a tool whose operation
 this credential can never invoke is absent from the list and refused if named, as above; a tool it
 can invoke is listed even when every target for it has been deleted or unshared, and those calls are
 refused on the target exactly as the REST route refuses them. Filtering the list by target would
