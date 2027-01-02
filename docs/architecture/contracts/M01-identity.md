@@ -486,11 +486,19 @@ class Credentials(Protocol):
         Refused with `auth.refresh_invalid` when the token is unknown, expired past its 7-day idle
         or 30-day absolute bound, or issued to a different `client_id`; and with
         `auth.refresh_reused` when it has already been rotated away, which also revokes the whole
-        chain, exactly as M1's ordinary refresh does. **Reuse is checked first and wins**: a token
-        that was rotated away *and* is now past its expiry is `auth.refresh_reused` and takes the
-        chain with it. The codes differ in what they do, not only in what they say, so a presented
-        token that was already used must revoke the chain whether or not it has also expired —
-        reading it as a plain expiry would leave a stolen token's chain alive. The session it returns dies when the user's
+        chain, exactly as M1's ordinary refresh does.
+
+        **Order matters, because one of these codes revokes a chain.** The `client_id` binding is
+        checked **first**: a token issued to another client is `auth.refresh_invalid` and nothing
+        is revoked, or else a client could present a rival's spent token and take that rival's
+        chain down — the reuse rule would become the cross-client attack the binding exists to
+        stop. Once the token is known to be this client's, **reuse wins over expiry**: a token
+        rotated away *and* past its bound is `auth.refresh_reused` and takes the chain with it,
+        because reading a spent token as a plain expiry would leave a stolen token's chain alive.
+
+        A refresh by a user who has since lost the workspace is `auth.refresh_invalid`, checked
+        after the binding and the reuse rule: the token is this client's and unspent, so there is
+        no chain to punish, and the session simply cannot be issued. The session it returns dies when the user's
         access does, so a refresh after the user lost the workspace is refused even inside the
         30-day window.
         """
@@ -542,9 +550,13 @@ class Directory(Protocol):
         not callable"** (M12 section 2b; the phase 5 consequence below). That promise is about the
         **operation**: a tool whose operation this credential can never invoke is absent from this
         set, so it is neither listed nor callable, and an unlisted tool and an unknown one give one
-        code. A tool the caller can invoke on *some* target is listed, and a call naming a target
-        they may not reach is refused — **which is the same answer the REST route gives for the
-        same request**, and M12 re-implements nothing either way. Filtering by target would mean
+        code. A tool whose operation the credential *can* invoke is listed, and a call is then
+        refused or allowed on its target — **which is the same answer the REST route gives for the
+        same request**, and M12 re-implements nothing either way. The listing therefore promises
+        that the operation is reachable, **not that any target for it exists or is reachable
+        today**: a scope naming a workflow that has since been deleted, or one whose shares have
+        been withdrawn, still lists the tool and refuses every call. That is the REST behaviour
+        too, and the alternative is a listing that re-reads every module's rows on every request. Filtering by target would mean
         answering "which workflows may you run" for every tool on every listing, would make the
         listing a permission check it is not, and would still not change what a call does.
 
@@ -2303,7 +2315,12 @@ open at the end rather than given a value nobody chose.
    already allows"; an **empty set** admits nothing and is refused at creation.
 
 2. **`auth.scope_invalid`, 400** — `scope` names an action no module declares, or a target of an
-   unknown kind. Its message says an action or item does not exist, so it covers exactly that. An
+   unknown **kind**. Not a well-formed id of a real kind that happens to name nothing: M1 holds no
+   other module's data (step 4 of *How `authorize` decides*), so it cannot tell a live `wf_…` from a
+   deleted one without asking every module on every key creation. Such a scope is accepted and the
+   calls it admits are refused on the target, as they would be for any other caller. The message is
+   therefore true of every refusal this code is raised for, and silent about a case it does not
+   judge. An
    **empty** `actions` or `targets` set is `request.validation` instead: such a scope admits
    nothing and is refused, but every name in it may be real, and a code whose message denies a
    name's existence is the wrong answer for a scope that named nothing at all. A `rate_limit`
@@ -2330,10 +2347,20 @@ open at the end rather than given a value nobody chose.
 
 **What the ticket asked for and this does not add.** `oaf-kernel#17` lists eight error messages;
 **seven already existed** in both `messages/en.json` and `messages/es.json` since `d5ae753`, the
-initial public source. Only `auth.scope_invalid` was missing, here and in those files, which held
-the same 51 `auth.*` codes each before this change. That parity is itself the evidence the contract
-and the message files are kept in step, so adding a code to one without the other is the thing to
-avoid.
+initial public source. Only `auth.scope_invalid` was missing, here and in those files.
+
+Before this change the two sides held **the same codes**, and that is the fact worth recording
+rather than any total. This document's error table, **together with the codes it names as raised
+as-is** (`auth.unauthenticated` and `auth.forbidden`, which have no row because their text is the
+kernel's), is exactly the set of `auth.*` keys in `messages/en.json`, and `es.json` holds exactly
+the same keys as `en.json`. Compared as sets, both differences are empty, in both directions.
+
+**No count is given here on purpose.** Three successive drafts of this paragraph stated a total and
+each was wrong — the table's rows and the message file's keys are not the same population, because
+two codes live in a sentence rather than a row, so any single number is right about one side and
+wrong about the other. The relationship is the claim; the arithmetic was the error. What follows
+from it: a code added to one side without the other breaks a set equality that currently holds, and
+is the thing to avoid.
 
 **Not settled here.** Whether a scope may name an action a **higher** role could perform, so that
 the key keeps working if its role is later raised, or whether `createApiKey` refuses that too. The
