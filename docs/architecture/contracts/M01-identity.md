@@ -491,9 +491,10 @@ class Credentials(Protocol):
         the value is known, unexpired and correctly bound: without that, the latest token of a
         revoked chain matches no listed condition, and that is exactly the token a thief still holds
         after the victim's presentation revoked the chain. A token that was **both** rotated away and
-        is in a revoked chain stays `auth.refresh_reused`, by the precedence below — the chain is
-        already gone, so the two codes differ only in what they tell the caller, and the narrower,
-        truer one is the reuse.
+        is in a revoked chain stays `auth.refresh_reused` **while the chain is still within its
+        absolute bound** — the chain is already gone, so the two codes differ only in what they tell
+        the caller, and the narrower, truer one is the reuse. Past that bound nothing about the chain
+        is remembered and every presentation is `auth.refresh_invalid`, as below.
 
         **Order matters, because one of these codes revokes a chain.** The `client_id` binding is
         checked **first**: a token issued to another client is `auth.refresh_invalid` and nothing
@@ -794,8 +795,11 @@ regex: ^oaf[skrdjal]_ten_[0-9a-f]{32}_[0-9a-f]{64}$     (106 characters, ASCII, 
    (step 4): a scope can only take away what the role gives, so checking it first would mean computing
    a narrowing of something not yet known to be allowed. **The refusal is `auth.forbidden`, the code every other
      *authorization* failure of `authorize` gives — the role, the scope and the sharing rules
-     alike**, so the order is not observable on the wire: it
-     decides which check does the work, not which sentence comes back. Telling a caller *"your role
+     alike**, so the order of those checks is not observable
+     on the wire: it decides which of them does the work, not which sentence comes back. (An entry
+     point may still map that refusal to its own code — MCP answers `mcp.tool_not_found` so that an
+     unlisted tool and an unknown one cannot be told apart — which is a choice about what a door
+     discloses, not about what `authorize` decided.) Telling a caller *"your role
      allows this but your scope does not"* would tell them what their role allows, which is more
      than a refusal should say. Two halves, both narrowings:
 
