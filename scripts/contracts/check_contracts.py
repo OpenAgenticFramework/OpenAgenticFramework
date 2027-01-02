@@ -237,18 +237,19 @@ for n in NEW:
 SIG_RE = re.compile(r"`((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
 SQL_TYPE = re.compile(r"^(?:uuid|text|int|integer|bigint|smallint|boolean|bool|jsonb|json|bytea|"
                       r"timestamptz|timestamp|numeric|inet|date|interval)(?:\[\])?$", re.I)
-def type_sig(sig: str) -> str | None:
-    """The signature as types, or None if this is a call site rather than a declaration."""
+def type_sig(sig: str, *, zero_arg_ok: bool = False) -> str | None:
+    """The signature as types, or None if this is a call site rather than a declaration.
+
+    `foo()` names no types, so on its own it asserts nothing: in prose this corpus writes it as
+    shorthand for the function, which is what made `create_file_key_for_link()` contradict the
+    three-argument form it abbreviates. But zero-argument definers are real here, so ignoring it
+    everywhere leaves their arity unguarded. `zero_arg_ok` is passed only for the cells where a
+    contract DECLARES a function rather than mentioning it (see `declaring_cells`), and there
+    `foo()` is read as the claim of no arguments that it is."""
     name, args = sig.split("(", 1)
     parts = [x.strip() for x in args.rstrip(")").split(",") if x.strip()]
     if not parts:
-        # `foo()` names no types, so it asserts nothing: in this corpus it is shorthand for the
-        # function, not a claim that it takes no arguments. Reading it as a claim made
-        # `create_file_key_for_link()` contradict the three-argument form it is shorthand for.
-        # The cost is that a genuinely zero-argument definer is not compared by this rule, which is
-        # honest: there is no way to tell the two apart from the text, and a rule that guessed would
-        # be wrong one way or the other. `oaf.dequeue_delivery_job()` is the one such definer today.
-        return None
+        return f"{name}()" if zero_arg_ok else None
     out = []
     for a in parts:
         t = a.split()[-1] if len(a.split()) > 1 else a   # drop p_-style parameter names
@@ -273,6 +274,25 @@ for l in m01_tab.splitlines():
     if l.startswith("|") and l.count("|") > 2:
         m01_first_col |= set(def_re.findall(l.split("|")[1]))
 
+# Where a bare `()` is a declaration rather than shorthand.
+A_LINE0 = README[:README.index(asec)].count("\n") + 1
+A_LINES = set(range(A_LINE0, A_LINE0 + asec.count("\n") + 1))
+def declaring_cells(mod: str, lineno: int, line: str) -> str:
+    """The part of a line where `foo()` claims no arguments instead of abbreviating the function.
+
+    A table row's FIRST cell is what that row is about, and a numbered list A row names its
+    function in the second. Everywhere else -- prose, and the later cells of other tables, which
+    describe rather than declare -- `foo()` is shorthand. That is what separates
+    `create_file_key_for_link()`, mentioned in M03 prose and inside a list C row's description,
+    from `dequeue_delivery_job()`, declared in M01's definer table and in list A row 190."""
+    if not line.lstrip().startswith("|"):
+        return ""
+    cells = line.split("|")
+    out = cells[1] if len(cells) > 1 else ""
+    if mod == "README" and lineno in A_LINES and len(cells) > 2 and re.match(r"^\| \d+ \| ", line):
+        out += " " + cells[2]
+    return out
+
 # README is in this scan, not just the module contracts: list A and the dependency index both live
 # there, and they are two of the three places the pairwise checks used to compare.
 # Every type declaration anywhere in the corpus, grouped by name and then by the set of signatures
@@ -286,24 +306,49 @@ for mod, text in sorted({**FILES, "README": README}.items()):
             t = type_sig(raw)
             if t:
                 per_name.setdefault(t.split("(")[0], set()).add(t)
+        for raw in SIG_RE.findall(declaring_cells(mod, i, line)):
+            t = type_sig(raw, zero_arg_ok=True)     # here `foo()` is a claim of no arguments
+            if t:
+                per_name.setdefault(t.split("(")[0], set()).add(t)
         for name, sigs in per_name.items():
             sig_lines.setdefault(name, {}).setdefault(frozenset(sigs), []).append(f"{mod}:{i}")
-# A signature with its own numbered entry in list A: the first function a row's function cell names
-# is what that row declares.
+# An overload has to be DECLARED, not inferred from two rows existing. A forgotten stale row in
+# list A is indistinguishable from a deliberate second overload if membership is all the rule asks,
+# and a stale row beside a current one is the normal shape of an un-propagated amendment -- so
+# "two rows exist" converts the very defect this check is for into an exemption. An omission cannot
+# write a sentence, which is the asymmetry the rule needs: the declaring row has to say it is an
+# overload and name the other form. README row 135 already does, and so do M17:120, M01:877 and
+# M01:882 in prose; the row is what is read, because list A entries are numbered, owned and cited,
+# and a sentence anywhere in 18 contracts is none of those things.
+#
+# Both conditions are required. The declaration closes the hole on its own, and the rows are kept
+# because ADR 0014 puts every definer on the allowlist anyway, so a real overload has them: the
+# exemption then rests on two owned numbered entries AND an assertion, which is narrower than
+# either alone. An overload of three forms is not expressed by this and will fail rather than be
+# guessed at; there are none, and one should be read by a person before it is excused.
+OVERLOAD_OF = re.compile(r"overload of `((?:oaf|m\d\d_[a-z]+)\.[a-z_]+\([^)]*\))`")
 a_row_sig: set[str] = set()
+declared_overload: set[frozenset] = set()
 for l in asec.splitlines():
     m = re.match(r"^\| (\d+) \| (.*?) \| [^|]* \| [^|]* \|$", l)
-    if m:
-        for raw in SIG_RE.findall(m.group(2))[:1]:
-            if (t := type_sig(raw)):
-                a_row_sig.add(t)
+    if not m:
+        continue
+    cell = m.group(2)
+    own = next((t for raw in SIG_RE.findall(cell)[:1] if (t := type_sig(raw, zero_arg_ok=True))), None)
+    if not own:
+        continue
+    a_row_sig.add(own)
+    for other in OVERLOAD_OF.findall(cell):
+        t = type_sig(other, zero_arg_ok=True)
+        if t and t != own and t.split("(")[0] == own.split("(")[0]:
+            declared_overload.add(frozenset({own, t}))
 sig_overloads = 0
 for name, groups in sorted(sig_lines.items()):
     if len(groups) == 1:
         continue
     all_sigs = set().union(*groups)
-    if all(sig in a_row_sig for sig in all_sigs):
-        sig_overloads += 1          # a declared overload: every form is its own numbered entry
+    if frozenset(all_sigs) in declared_overload and all(s in a_row_sig for s in all_sigs):
+        sig_overloads += 1          # declared an overload by its own row, and every form has one
         continue
     spelt = "; ".join(f"{sorted(g)} at {', '.join(locs[:2])}" for g, locs in sorted(
         groups.items(), key=lambda kv: sorted(kv[0])))
@@ -328,6 +373,7 @@ for line in asec.splitlines():
     if schema == "oaf" and f not in m01_first_col:
         fails["owner_def"].append(f"A{n} {f}: oaf definer has no row in M01 section 2's oaf table")
 print(f"README A definers checked against their owner's contract: {owner_checked}; "
+      f"definer names whose signatures were compared: {len(sig_lines)}; "
       f"declared overloads: {sig_overloads}; problems: {len(fails['owner_def'])}")
 
 # ---- 8. the walkthrough names only operations that exist, every arrow names one, and every

@@ -56,7 +56,9 @@ EXPECT = {"expected": "expected", "mref": "mref", "events": "events", "payload":
           # The exception mechanism itself. An exception excuses one pair, not a name, and it has
           # to fall over when it stops applying; both are easy to build the other way round and
           # neither failure would show up anywhere.
-          "sig-overload-needs-two-rows": ("owner_def", "one definer, more than one signature"),
+          "sig-overload-needs-a-declaration": ("owner_def", "one definer, more than one signature"),
+          "sig-zero-arg-arity-is-guarded": ("owner_def", "one definer, more than one signature"),
+          "sig-declaration-degraded-to-bare-parens": ("owner_def", "one definer, more than one signature"),
           "owner-def-index-signature": ("owner_def", "one definer, more than one signature")}
 faults = {
  "expected": ("M05-tools.md", "| `M01.authorize` |", "| `M01.authorize` (expected) |"),
@@ -199,14 +201,22 @@ faults = {
  # that exists and reported nothing.
  "owner-def-signature": ("M01-identity.md",
      "`oaf.finish_delivery_job(uuid, integer, text)`", "`oaf.finish_delivery_job(uuid, boolean)`", ALL),
- # Two forms of one name where only ONE has a numbered entry in list A. That is the shape of a
- # disagreement rather than an overload, so taking row 33 off the one-argument form and leaving
- # both rows on the two-argument one must fail again, the way it did before overloads were read.
- # Renaming row 33's parameter would prove nothing: type_sig drops parameter names, so
- # `(p_token text)` is still `(text)` and the row still covers it.
- "sig-overload-needs-two-rows": ("README.md",
-     "| 33 | `oaf.check_setup_token(text)` | M17 | M17 2c |",
-     "| 33 | `oaf.check_setup_token(text, text)` | M17 | M17 2c |"),
+ # An overload whose row no longer declares it one. Two rows existing is not evidence -- a stale
+ # list A row left behind by an un-propagated amendment looks exactly the same -- so the exemption
+ # rests on row 135 saying it is an overload and naming the other form. Strip that clause and the
+ # two forms must read as the disagreement they would otherwise be.
+ "sig-overload-needs-a-declaration": ("README.md",
+     "the purpose-taking overload of `oaf.check_setup_token(text)`", "the purpose-taking form"),
+ # A definer that really does take no arguments, with its declaration corrupted to take one. Its
+ # correct `()` declarations have to still be in the comparison for this to be caught, which is why
+ # a bare `()` is read as a claim in a declaring cell and as shorthand only in prose.
+ "sig-zero-arg-arity-is-guarded": ("README.md",
+     "| 190 | `oaf.dequeue_delivery_job()`", "| 190 | `oaf.dequeue_delivery_job(uuid)`"),
+ # The same rule from the other side: an authoritative signature degraded to a bare `()`. Ignoring
+ # `()` everywhere would make this row simply vanish from the comparison instead of contradicting
+ # the form M01 and M02 declare.
+ "sig-declaration-degraded-to-bare-parens": ("README.md",
+     "| 24 | `oaf.mint_restore_session(uuid, text, uuid, uuid)`", "| 24 | `oaf.mint_restore_session()`"),
  # A signature that disagrees only in the dependency index: list A and M01 agree, so comparing
  # those two says nothing about it.
  "owner-def-index-signature": ("README.md",
