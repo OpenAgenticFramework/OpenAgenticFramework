@@ -246,8 +246,9 @@ credential (ruling R6). A verifier rejects a timestamp more than five minutes ol
 `verify_webhook_signature` does exactly this and is the documented way to do it (ADR 0011 point 4).
 
 **One header and not two** (amended 2027-01-02, see below). This section said
-`OAF-Signature: v1=<hex>` beside a separate `OAF-Timestamp: <unix seconds>`, and four other records
-said the combined form: both SDK SPECs, `oaf-api`'s SPEC and the design comment on `oaf-kernel#17`.
+`OAF-Signature: v1=<hex>` beside a separate `OAF-Timestamp: <unix seconds>`. Every other record that
+names the header says the combined form: `oaf-sdk-python` and `oaf-sdk-typescript` in both their SPEC
+and their `how-it-works`, `oaf-api`'s SPEC, and the design comment on `oaf-kernel#17`.
 The signed message is `<t>.<raw body>` either way, so only the encoding was ever in question. The
 combined form wins because the SDKs' own wording already assumed it — the receiver is handed the
 secret, the raw body and **the header**, singular — and a verifier that takes one string cannot be
@@ -858,9 +859,12 @@ its job. What changed, and why each was wrong:
 
 ## Amendments (2027-01-02, oaf-kernel#17)
 
-Two values this contract stated were each contradicted by every other record that named them — four
-for the signature, three for the schedule — and the kernel could not implement both. Ruled in favour of the records and the contract brought into line; `decisions.md` and
-`oaf-api`'s SPEC already said what is now written here and did not change.
+Two values this contract stated were each contradicted by **every** other record that named them, and
+the kernel could not implement both. Ruled in favour of the records and the contract brought into line.
+The signature is named by `oaf-sdk-python` and `oaf-sdk-typescript` in both their SPEC and their
+`how-it-works`, by `oaf-api`'s SPEC and by the design comment on `oaf-kernel#17`; the schedule by
+`docs/overview/decisions.md`'s P5-1b row, `oaf-api`'s SPEC and the same comment. None of them changed,
+because none of them was wrong.
 
 1. **The signature is one header, not two.** `OAF-Signature: t=<unix seconds>,v1=<hex hmac-sha256>`,
    `v1` over `<t>.<raw body>`. There is no `OAF-Timestamp` header and nothing should send one. The
@@ -874,8 +878,15 @@ for the signature, three for the schedule — and the kernel could not implement
 
 **Both were found by implementing, not by reading.** Neither contradiction is visible from this
 document alone: each needed the kernel, the SDK SPECs and `decisions.md` open beside it. A value
-stated in four places has four chances to be right and one to be consistent, and the only reliable
-check is somebody trying to build against all four.
+restated across documents gets a fresh chance to be right in each of them and one chance to be
+consistent across all of them, and the only reliable check on the second is somebody trying to build
+against every copy at once.
+
+**The sources above are named and not counted**, deliberately. Three successive corrections to this
+section were all arithmetic: a count that said three while listing four, then a count right for one
+value and wrong for the other, then a total the previous two corrections had falsified. None touched
+the ruling. A count of the documents stating a value is a second fact to keep in step with the list of
+them, and keeping two facts in step is the thing this whole amendment exists because nobody did.
 
 **No subscriber has been told either spelling.** The kernel has implemented the combined header —
 that is what the two entries above record — but nothing has yet put it on a wire a subscriber reads:
