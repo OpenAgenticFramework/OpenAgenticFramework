@@ -239,11 +239,27 @@ is allowed to fetch with its own credential. That also keeps a delivery small en
 
 **Signing.** Each subscription has one signing secret, stored encrypted by M3 (`M03.create_secret`,
 purpose `webhook_signing`, ruling R4 and README B1) and shown **once**, at `createWebhookSubscription`
-or `rotateWebhookSecret`. Every request carries `OAF-Signature: v1=<hex hmac-sha256>` over
-`<timestamp>.<raw body>` and `OAF-Timestamp: <unix seconds>`, with the secret read through
-`M03.use_secret` under the delivery's own `job` credential (ruling R6). A verifier rejects a timestamp
-more than five minutes old; the SDKs' `verify_webhook_signature` does exactly this and is the
-documented way to do it (ADR 0011 point 4).
+or `rotateWebhookSecret`. Every request carries **one** header,
+`OAF-Signature: t=<unix seconds>,v1=<hex hmac-sha256>`, whose `v1` is computed over
+`<t>.<raw body>`, with the secret read through `M03.use_secret` under the delivery's own `job`
+credential (ruling R6). A verifier rejects a timestamp more than five minutes old, and the SDKs'
+`verify_webhook_signature` is specified to do exactly this and to be the documented way to do it
+(ADR 0011 point 4). **It is not written yet**: measured 2027-01-02, the function is absent from both
+SDKs at `origin/main`, which have no `src` tree there yet at all, so that sentence describes what the
+SDKs owe a subscriber rather than what one can call today. The present tense was this section's from the start and read as a statement of fact;
+it is a requirement, and the amendment below is only able to say no subscriber has been told either
+spelling because it is still outstanding.
+
+**One header and not two** (amended 2027-01-02, see below). This section said
+`OAF-Signature: v1=<hex>` beside a separate `OAF-Timestamp: <unix seconds>`. Every other record that
+names the header says the combined form: `oaf-sdk-python` and `oaf-sdk-typescript` in both their SPEC
+and their `how-it-works`, `oaf-api`'s SPEC, and the design comment on `oaf-kernel#17`.
+The signed message is `<t>.<raw body>` either way, so only the encoding was ever in question. The
+combined form wins because the SDKs had already specified a verifier that can only take it:
+`oaf-sdk-typescript`'s SPEC gives the signature as
+`verifyWebhook(secret, rawBody, signatureHeader, opts?)` — **one** header parameter, a string — and a
+verifier built to that signature cannot be handed a second header at all. The `t=` and `v1=` parameters are comma-separated, in that order, and a verifier reads
+`t` from the header it is checking rather than from a second one a proxy may not have forwarded.
 
 **The delivery job, and the credential it holds.** Delivery is work with neither a user nor a run, so
 it follows the shape M11's firings already have, definer for definer (ruling R6, README C67):
@@ -299,11 +315,19 @@ it follows the shape M11's firings already have, definer for definer (ruling R6,
    may be minted for, the same exception A95 already makes for a reopened firing. Without it no
    delivery attempt is mintable and the schedule below is unreachable.
 
-**Retries.** 2xx is delivered. Anything else, and any transport failure, is retried at **1 min, 5 min,
-30 min, 2 h, 6 h and 24 h** — six attempts after the first, about 33 hours — then the delivery is
-`failed` and stays in the log. A 410 from the target is `dropped` at once with no retry, and the
-subscription is deactivated: 410 is the target saying the endpoint is gone, and retrying it for 33
-hours is how a decommissioned URL becomes an outage somebody has to notice. Every attempt is a row in
+**Retries.** 2xx is delivered. Anything else, and any transport failure, is retried at **30 s, 2 min,
+10 min, 30 min, 1 h, 3 h, 6 h and 12 h** — eight attempts after the first, nine in all, the last about
+23 hours out — then the delivery is `failed` and stays in the log. A 410 from the target is `dropped`
+at once with no retry, and the subscription is deactivated: 410 is the target saying the endpoint is
+gone, and retrying it for a day is how a decommissioned URL becomes an outage somebody has to notice.
+
+**Nine attempts and not seven** (amended 2027-01-02, see below). This section said six retries at
+1 min, 5 min, 30 min, 2 h, 6 h and 24 h, about 33 hours. Three other records said the schedule above:
+`docs/overview/decisions.md`'s P5-1b row, `oaf-api`'s SPEC and the design comment on `oaf-kernel#17`.
+The nine win on weight of record, and the first attempt in that schedule is written as `0` because it
+is sent immediately, so the eight delays here and the nine attempts are the same statement counted two
+ways. The reasoning this section previously gave for 410 — that a day and a half of retries hides a
+dead endpoint — survives the change and reads better at 23 hours than at 33. Every attempt is a row in
 `webhook_delivery_attempts` with its response code and outcome; none is overwritten, and the delivery
 row's `attempt_count` is a count of them rather than the record of them.
 
@@ -838,3 +862,44 @@ its job. What changed, and why each was wrong:
 9. **A187 could not tell a 410 from a reset.** It took a boolean, and the rule turns on which failure
    it was: one deactivates the subscription, the other retries.
 10. **Every attempt was promised a row with nowhere to put it.** `webhook_delivery_attempts` exists.
+
+## Amendments (2027-01-02, oaf-kernel#17)
+
+Two values this contract stated were each contradicted by **every** other record that named them, and
+the kernel could not implement both. Ruled in favour of the records and the contract brought into line.
+The signature is named by `oaf-sdk-python` and `oaf-sdk-typescript` in both their SPEC and their
+`how-it-works`, by `oaf-api`'s SPEC and by the design comment on `oaf-kernel#17`; the schedule by
+`docs/overview/decisions.md`'s P5-1b row, `oaf-api`'s SPEC and the same comment. None of them changed,
+because none of them was wrong.
+
+1. **The signature is one header, not two.** `OAF-Signature: t=<unix seconds>,v1=<hex hmac-sha256>`,
+   `v1` over `<t>.<raw body>`. There is no `OAF-Timestamp` header and nothing should send one. The
+   signed message is unchanged, so a digest computed under the old wording is still correct; only the
+   encoding moved. Shipped in `oaf-kernel#72` as `sign_payload` and `verify_payload`, pinned against a
+   digest computed outside Python so the wire format cannot drift silently.
+2. **The retry schedule is nine attempts**, at 0, 30 s, 2 min, 10 min, 30 min, 1 h, 3 h, 6 h and 12 h,
+   totalling 22 h 42 m 30 s after the first send. Shipped in `oaf-kernel#74` as `RETRY_DELAYS`, whose
+   tests name the losing schedule so that a future change in that direction reads as a decision rather
+   than a typo.
+
+**Both were found by implementing, not by reading.** Neither contradiction is visible from this
+document alone: each needed the kernel, the SDK SPECs and `decisions.md` open beside it. A value
+restated across documents gets a fresh chance to be right in each of them and one chance to be
+consistent across all of them, and the only reliable check on the second is somebody trying to build
+against every copy at once.
+
+**The sources above are named and not counted**, deliberately. Three successive corrections to this
+section were all arithmetic: a count that said three while listing four, then a count right for one
+value and wrong for the other, then a total the previous two corrections had falsified. None touched
+the ruling. A count of the documents stating a value is a second fact to keep in step with the list of
+them, and keeping two facts in step is the thing this whole amendment exists because nobody did.
+
+**No subscriber has been told either spelling.** The kernel has implemented the combined header —
+that is what the two entries above record — but nothing has yet put it on a wire a subscriber reads:
+measured 2027-01-02, `verify_webhook_signature` is absent from both SDKs at `origin/main`, and M12's
+delivery job is unbuilt. So this amendment changes a document and a library and no integration.
+
+That is the whole reason it went ahead of `oaf-kernel#17`'s remaining work rather than after it. The
+digest is unaffected either way, but the **header a receiver parses** is not: had an SDK shipped the
+two-header form first, correcting it would have been a breaking change for every receiver that had
+integrated, and the window for making it a documentation fix instead closes the moment one does.
