@@ -32,7 +32,9 @@ case "$1 $2" in
   "run --rm")
     [ -e "$T/copy_fails" ] && exit 1
     for a in "$@"; do case $a in *:/out) out=${a%:/out} ;; esac; done
-    mkdir "$out/keys" "$out/files"; echo key > "$out/keys/k"; echo pw > "$out/vault-service.password" ;;
+    # The container's own script, on this host: its two fixed folders become these.
+    while [ "$1" != -c ]; do shift; done
+    exec sh -c "$(echo "$2" | sed "s#/out/#$out/#g; s#/src/#$T/src/#g")" sh "$4" ;;
 esac
 """
 
@@ -40,9 +42,19 @@ ADMIN = r"""#!/bin/sh
 env | grep '^OAF_' | sort > "$T/admin.env"
 ls "$OAF_MASTER_KEY_DIR" > "$T/admin.keys"
 stat -c %a "$(dirname "$OAF_MASTER_KEY_DIR")" > "$T/admin.mode"
-[ -e "$T/admin_hangs" ] && { touch "$T/admin.started"; exec sleep 30; }
+[ -e "$T/admin_hangs" ] && { echo $$ > "$T/admin.started"; exec sleep 30; }
 [ -e "$T/admin_fails" ] && exit 9
 mkdir -p "$3"; echo {} > "$3/manifest.json"; echo rows > "$3/postgres.dump"
+"""
+
+# The copy can hang, and giving the files away is only written down: a test is not root.
+CP = r"""#!/bin/sh
+[ -e "$T/copy_hangs" ] && { echo $$ > "$T/copy.started"; exec sleep 30; }
+exec /bin/cp "$@"
+"""
+
+CHOWN = r"""#!/bin/sh
+echo "$*" >> "$T/chown.calls"
 """
 
 AWS = r"""#!/bin/sh
@@ -59,7 +71,11 @@ class ScheduledBackup(unittest.TestCase):
         (self.t / "bin").mkdir()
         (self.t / "home").mkdir()
         (self.t / "container").write_text("abc123\n")
-        for name, body in (("docker", DOCKER), ("oaf-admin", ADMIN), ("aws", AWS)):
+        for name in ("keys/k", "files/f", "secrets/oaf_vault_service.password"):
+            (self.t / "src" / name).parent.mkdir(parents=True)
+            (self.t / "src" / name).write_text("x\n")
+        for name, body in (("docker", DOCKER), ("oaf-admin", ADMIN), ("aws", AWS),
+                           ("cp", CP), ("chown", CHOWN)):
             path = self.t / "bin" / name
             path.write_text(body)
             path.chmod(0o755)
@@ -135,17 +151,28 @@ class ScheduledBackup(unittest.TestCase):
     def test_a_stopped_backup_still_closes_the_session(self) -> None:
         """The signal goes to the script alone, as ``kill <pid>`` sends it, with its command hung."""
         self.postgres()
-        (self.t / "admin_hangs").touch()
+        for step in ("admin", "copy"):
+            with self.subTest(step):
+                (self.t / f"{step}_hangs").touch()
+                (self.t / "chown.calls").unlink(missing_ok=True)
+                self.stop_during(self.t / f"{step}.started")
+                # Also when the copy was cut short, or its files would stay root's.
+                self.assertIn(f"{os.getuid()}:{os.getgid()}", (self.t / "chown.calls").read_text())
+
+    def stop_during(self, started: Path) -> None:
         with subprocess.Popen([str(SCRIPT)], env=self.env, cwd=self.t, start_new_session=True,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as running:
             for _ in range(200):
-                if (self.t / "admin.started").exists():
+                if started.exists() and started.read_text():
                     break
                 time.sleep(0.05)
             self.assertEqual(len(list((self.t / "home").iterdir())), 1)  # the control: it was open
             running.terminate()
             running.wait(timeout=10)  # the command would hang for 30 s
         self.assertEqual(running.returncode, 143)
+        pid = int(started.read_text())
+        with self.assertRaises(ProcessLookupError, msg="the command was left running"):
+            os.kill(pid, 0)
         self.assert_closed()
 
     def refused(self, code: str) -> None:

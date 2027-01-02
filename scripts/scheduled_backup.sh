@@ -75,27 +75,47 @@ timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/5432"' _ "$address" 2>/dev/null \
 
 child=''
 session=$(mktemp -d "${OAF_SESSION_ROOT:-$HOME}/oaf-maintenance.XXXXXXXX")
-trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi; rm -rf "$session"' EXIT
+close_session() {
+  if [ -n "$child" ]; then
+    kill -TERM -- "-$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  rm -rf "$session"
+}
+trap close_session EXIT
 # In the background and waited for: bash runs a trap only once a foreground command has ended, so a
 # signal to this script alone would leave the copied keys on disk for as long as an upload hangs.
+# `set -m` gives the command a process group of its own, so stopping it stops what it started too.
+set -m
 run() {
   "$@" &
   child=$!
-  wait "$child"
+  local status=0
+  wait "$child" || status=$?
+  child=''
+  return "$status"
 }
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Step 3 of "Open a maintenance session": read-only mounts, no network.
-run docker run --rm --network none \
+# Step 3 of "Open a maintenance session": read-only mounts, no network. `--init`, or the shell in it
+# would be process 1 and ignore the signal that stops this script. What it copied is given to this
+# user also when it is cut short, or this user could not delete it.
+run docker run --rm --init --network none \
   -v "${project}_oaf-master-keys":/src/keys:ro -v "${project}_oaf-secrets":/src/secrets:ro \
   -v "${project}_oaf-files":/src/files:ro -v "$session":/out --entrypoint sh "$image" -c '
-    set -eu; umask 077
-    mkdir /out/keys /out/files; cp -a /src/keys/. /out/keys/; cp -a /src/files/. /out/files/
-    cat /src/secrets/oaf_vault_service.password > /out/vault-service.password
-    chown -R "$1" /out/keys /out/files /out/vault-service.password
-    chmod 0700 /out/keys /out/files' sh "$(id -u):$(id -g)" \
+    set -eu; umask 077; owner=$1; copy=""
+    mkdir /out/keys /out/files; : > /out/vault-service.password
+    give() {
+      [ -z "$copy" ] || { kill "$copy" 2>/dev/null || true; wait "$copy" 2>/dev/null || true; }
+      chown -R "$owner" /out/keys /out/files /out/vault-service.password
+      chmod 0700 /out/keys /out/files
+    }
+    trap give EXIT; trap "exit 143" TERM
+    cp -a /src/keys/. /out/keys/ & copy=$!; wait "$copy"
+    cp -a /src/files/. /out/files/ & copy=$!; wait "$copy"
+    cat /src/secrets/oaf_vault_service.password > /out/vault-service.password' sh "$(id -u):$(id -g)" \
   || refuse backup.session_copy_failed \
     "the one-shot container that copies the master keys, the vault password and the stored files" \
     "failed. Nothing was dumped."
