@@ -379,6 +379,12 @@ can invoke is listed even when every target for it has been deleted or unshared,
 refused on the target exactly as the REST route refuses them. Filtering the list by target would
 mean re-reading every module's rows on every listing, and would still not change what a call does.
 
+`call_tool` asks `permitted_actions` too, before it dispatches, and that is what makes an unlisted
+tool and an unknown one give one code: without it a `viewer` naming the real tool for `run.start`
+would be refused by `M01.authorize` with `auth.forbidden` and would learn the tool exists, where the
+promise above is `mcp.tool_not_found`. The gate only ever refuses — a tool in the set still goes
+through `authorize` for the real decision — so nothing here is a second authorization path.
+
 **Audit.** Every call is audited with `source = mcp` (ruling R5), set by this entry point and carried
 in the call context; M1's source table (section 2 of M01) already gives `mcp` precedence over the
 credential's own source for any request on this endpoint.
